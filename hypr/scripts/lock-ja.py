@@ -164,10 +164,15 @@ def time_ja_markup(now, fg, suf):
     m = now.minute
     if m:
         tens, units = divmod(m, 10)
-        num = MIN_TENS.get(tens, "") + MIN_UNITS_NUM[units]
-        out += sp(" ", fg) + sp(num, fg)
-        if units:
-            out += sp(MIN_SUFFIX[units], suf)
+        if units == 0:
+            # Dizaine exacte : じゅう → じゅっ + ぷん (じゅっぷん), comme
+            # minutes_ja — sinon l'écran de lock affichait « じゅう » seul.
+            num = MIN_TENS[tens].replace("じゅう", "じゅっ")
+            suffix = "ぷん"
+        else:
+            num = MIN_TENS.get(tens, "") + MIN_UNITS_NUM[units]
+            suffix = MIN_SUFFIX[units]
+        out += sp(" ", fg) + sp(num, fg) + sp(suffix, suf)
     return out
 
 

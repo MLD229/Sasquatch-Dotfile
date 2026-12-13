@@ -187,10 +187,11 @@ QtObject {
     }
 
     function readBattery(txt) {
+        // Positions fixes, lignes vides CONSERVÉES : batteryProc émet une
+        // ligne par fichier, vide si absent. Filtrer les vides décalait
+        // tout (sans power_now, energy_now devenait la « puissance »).
         var lines = (txt || "").split("\n").map(function (s) {
             return s.trim();
-        }).filter(function (s) {
-            return s.length > 0;
         });
         function num(i) {
             var v = parseFloat(lines[i]);
@@ -206,12 +207,12 @@ QtObject {
     }
 
     property Process batteryProc: Process {
+        // Une ligne par fichier, vide si absent (positions fixes, voir
+        // readBattery) : un simple `cat` absent ne produit aucune ligne.
         command: ["/bin/sh", "-c",
-                  "cat /sys/class/power_supply/BAT0/capacity 2>/dev/null; " +
-                  "cat /sys/class/power_supply/BAT0/status 2>/dev/null; " +
-                  "cat /sys/class/power_supply/BAT0/power_now 2>/dev/null; " +
-                  "cat /sys/class/power_supply/BAT0/energy_now 2>/dev/null; " +
-                  "cat /sys/class/power_supply/BAT0/energy_full 2>/dev/null"]
+                  "for f in capacity status power_now energy_now energy_full; do " +
+                  "v=$(cat /sys/class/power_supply/BAT0/$f 2>/dev/null); " +
+                  "printf '%s\\n' \"$v\"; done"]
         stdout: StdioCollector {
             onStreamFinished: env.readBattery(this.text || "")
         }

@@ -569,7 +569,10 @@ def kill_previous():
     try:
         with open(PIDFILE) as f:
             old = int(f.read().strip())
-        if old != os.getpid():
+        # Garde anti-réutilisation de PID : ne tuer que si c'est bien un
+        # wallclock (même logique que fastview.take_over).
+        cmd = open(f"/proc/{old}/cmdline", "rb").read().decode(errors="ignore")
+        if old != os.getpid() and "wallclock-ja" in cmd:
             try:
                 os.kill(old, signal.SIGTERM)
                 time.sleep(0.3)

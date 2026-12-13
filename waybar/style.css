@@ -106,7 +106,7 @@ tooltip label {
 }
 
 /* Clock */
-#clock {
+#custom-clock-ja {
     color: @foreground;
     font-weight: 600;
     padding: 0 14px;

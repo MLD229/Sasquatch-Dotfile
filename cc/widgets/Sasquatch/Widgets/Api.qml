@@ -55,7 +55,9 @@ QtObject {
                 return;
             }
             if (left > 0) {
-                api._call(method, path, body, cb, left - 1);
+                // timeoutMs transmis : sans lui, la relance retombait sur le
+                // défaut 3000 ms et coupait les routes lentes.
+                api._call(method, path, body, cb, left - 1, timeoutMs);
                 return;
             }
             api.failCount += 1;

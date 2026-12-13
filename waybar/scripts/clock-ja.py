@@ -173,7 +173,7 @@ def main():
     # Tooltip : lecture + traduction + date + calendrier
     tooltip = (
         f"{time_ja}  —  {now:%H:%M}\n"
-        f"<small>{now:%Y}ねん {now.month}がつ {now.day}にち  ({wd_k})  —  {now:%d %B %Y}</small>\n\n"
+        f"<small>{now:%Y}ねん {now.month}がつ {now.day}にち  ({wd_k})  —  {now.day} {MONTHS_FR[now.month]} {now.year}</small>\n\n"
         f"<tt>{calendar_text(now.year, now.month)}</tt>"
     )
 

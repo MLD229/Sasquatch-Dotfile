@@ -129,8 +129,10 @@ Item {
             if (d.ok === true) {
                 studio.lastError = "";
                 studio.postCount += 1;
-                if (typeof d.revision === "number")
-                    studio.revision = d.revision;
+                // NE PAS poser studio.revision ici : applyText ignore une
+                // révision identique à nombre d'instances égal, donc la
+                // relecture serait jetée et l'aperçu garderait les anciennes
+                // positions (l'autoplace ne change pas le nombre d'instances).
                 studio.file.reload();
             }
         }, 15000);
@@ -293,9 +295,13 @@ Item {
                 studio.apAuto = parsed.placement.auto !== false;
             }
         }
-        if (studio.selId.length > 0 && studio.byId(studio.selId) === null) {
-            studio.selId = "";
-            studio.sel = null;
+        // Resynchroniser la sélection sur la version relue : sans ça, un
+        // drag dans l'aperçu (POST du canvas, pas de cette page) laissait le
+        // panneau de droite sur l'ancienne géométrie/style.
+        if (studio.selId.length > 0) {
+            studio.sel = studio.byId(studio.selId);
+            if (studio.sel === null)
+                studio.selId = "";
         }
     }
 
@@ -340,8 +346,10 @@ Item {
             }
             studio.lastError = "";
             studio.postCount += 1;
-            if (typeof d.revision === "number")
-                studio.revision = d.revision;
+            // Idem autoplace : ne pas poser studio.revision avant la
+            // relecture, sinon applyText la jette (même révision, même
+            // nombre d'instances) et les changements hors `instance`
+            // renvoyée ne sont jamais relus.
             if (d.instance && typeof d.instance.id === "string")
                 studio.applyInstance(d.instance);
             studio.file.reload();

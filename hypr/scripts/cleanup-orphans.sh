@@ -33,15 +33,19 @@ old_sig() {
 }
 
 # Passe 1 : TERM (fermeture propre — fcitx5 emmène mozc_server avec lui)
+KILLED=0
 for pid in $MY_PIDS; do
     [ "$pid" = "$$" ] && continue
     sig=$(old_sig "$pid")
     if [ -n "$sig" ] && [ "$sig" != "$CUR_INST" ]; then
-        kill "$pid" 2>/dev/null
+        kill "$pid" 2>/dev/null && KILLED=1
     fi
 done
 
-# Passe 2 : 1.5 s pour sortir proprement, puis KILL les survivants
+# Passe 2 : 1.5 s pour sortir proprement, puis KILL les survivants.
+# Rien tué (login propre, cas normal) → pas d'attente : autostart enchaîne
+# sans le délai systématique de 1.5 s à chaque login.
+[ "$KILLED" = 1 ] || { echo "cleanup-orphans: aucun orphelin"; exit 0; }
 sleep 1.5
 for pid in $MY_PIDS; do
     [ "$pid" = "$$" ] && continue
