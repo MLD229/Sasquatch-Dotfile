@@ -5,7 +5,6 @@ theme-apply.py — palette dynamique depuis le wallpaper (Sasquatch-Dotfile)
 
 Extrait les couleurs dominantes d'un wallpaper (PIL) et réécrit les blocs
 délimités par les marqueurs SASQUATCH-PALETTE-BEGIN/END dans :
-  - waybar/style.css          (palette @define-color)
   - kitty/kitty.conf          (foreground/background/accents/cursor)
   - hypr/theme.lua            (col.active_border / col.inactive_border — Lua,
                               chargé en fin de hypr/hyprland.lua)
@@ -42,7 +41,6 @@ CMT_BEGIN = "# === SASQUATCH-PALETTE-BEGIN ===\n"
 CMT_END = "# === SASQUATCH-PALETTE-END ===\n"
 
 FILES = {
-    "waybar": f"{CONFIG}/waybar/style.css",
     "kitty": f"{CONFIG}/kitty/kitty.conf",
     "hypr": f"{CONFIG}/hypr/theme.lua",
     "hyprlock": f"{CONFIG}/hypr/hyprlock.conf",
@@ -578,7 +576,6 @@ def main():
         return 0
 
     blocks = (
-        ("waybar", FILES["waybar"], CSS_BEGIN, CSS_END, b_waybar(p)),
         ("kitty", FILES["kitty"], CMT_BEGIN, CMT_END, b_kitty(p)),
         ("hyprlock", FILES["hyprlock"], CMT_BEGIN, CMT_END, b_hyprlock(p, _clock)),
         ("mako", FILES["mako"], CMT_BEGIN, CMT_END, b_mako(p)),

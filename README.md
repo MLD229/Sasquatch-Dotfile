@@ -135,7 +135,7 @@ Sans ça : `iwctl station wlan0 connect <SSID>` associe le WiFi mais aucune IP n
   <summary>Keybinds</summary>
 
 Source de vérité : `hypr/hyprland.lua` (parsé par Settings → RACCOURCIS ;
-les anciens `hypr/keybinds.conf` et `hypr/conf.d/*.conf` ne sont plus lus).
+les anciens `hypr/keybinds.conf` et `hypr/conf.d/*.conf` sont archivés dans `_archive/hypr-conf/`).
 
 <details>
   <summary>Here's an image, just in case:</summary>

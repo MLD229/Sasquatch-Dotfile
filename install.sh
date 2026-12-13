@@ -436,7 +436,6 @@ fi
 header "Création des symlinks"
 
 link "$DOTDIR/hypr"                     "$CONFIG/hypr"
-link "$DOTDIR/waybar"                   "$CONFIG/waybar"
 link "$DOTDIR/rofi"                     "$CONFIG/rofi"
 link "$DOTDIR/mako"                     "$CONFIG/mako"
 link "$DOTDIR/kitty"                    "$CONFIG/kitty"
@@ -572,7 +571,7 @@ fi
 # Le service vit dans le repo : le repo est lié dans ~/.config/cc, donc le
 # fichier .service pointe vers le Python du repo via WorkingDirectory.
 
-# Service USER waybar — LIÉ, JAMAIS ACTIVÉ (2026-10-31, v4 §10).
+# Waybar archivée dans _archive/waybar (2026-12-13) : plus aucun lien créé.
 #
 # La barre verticale Quickshell (cc/bar, Super+J) remplace waybar. L'unité
 # reste présente dans ~/.config/systemd/user (retour arrière possible en une
@@ -584,9 +583,8 @@ fi
 #     avant de la désactiver plus bas : deux écritures pour un résultat nul) ;
 #   - l'info « waybar déjà activée », qui laissait croire à une activation.
 #
-# Retour arrière (une seule commande, écrite dans cc/bar/README.md §8) :
+# Retour arrière : restaurer _archive/waybar vers waybar/, relier, puis
 #   systemctl --user enable --now waybar && systemctl --user stop sasquatch-bar
-link "$DOTDIR/waybar/waybar.service" "$SD_USER/waybar.service"
 systemctl --user daemon-reload 2>/dev/null || true
 if systemctl --user is-active --quiet waybar 2>/dev/null; then
     if systemctl --user stop waybar 2>/dev/null; then
@@ -599,10 +597,9 @@ if systemctl --user is-enabled --quiet waybar 2>/dev/null; then
     # `disable` enlève le lien de démarrage automatique, pas le fichier
     # d'unité ; on re-lie juste après pour qu'il reste là (piège v1 #7).
     systemctl --user disable waybar 2>/dev/null && \
-        info "waybar retirée du démarrage automatique (unité toujours liée)" || \
+        info "waybar retirée du démarrage automatique (archivée dans _archive/waybar)" || \
         warning "waybar : désactivation impossible (à faire à la main)"
-    link "$DOTDIR/waybar/waybar.service" "$SD_USER/waybar.service"
-    systemctl --user daemon-reload 2>/dev/null || true
+        systemctl --user daemon-reload 2>/dev/null || true
 fi
 info "waybar n'est plus lancée par theme-apply.sh ni par apply-lang.sh (gardes en place)"
 
