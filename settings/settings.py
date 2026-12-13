@@ -63,13 +63,15 @@ BAR_POSITIONS = ("left", "top", "right")
 
 # Lectures (symlinks de dossier : équivalents repo/live).
 PALETTE_QML = os.path.join(HOME, ".config", "cc", "qml", "Palette.qml")
-KEYBINDS_CONF = os.path.join(REPO, "hypr", "keybinds.conf")
 THEME_APPLY = os.path.join(HOME, ".config", "scripts", "theme-apply.sh")
 
-# ── Système (gaps/rounding/animations — section SYSTÈME du panneau) ────────
-GENERAL_CONF = os.path.join(REPO, "hypr", "conf.d", "general.conf")
-DECORATION_CONF = os.path.join(REPO, "hypr", "conf.d", "decoration.conf")
-ANIMATIONS_CONF = os.path.join(REPO, "hypr", "conf.d", "animations.conf")
+# ── Source unique Hyprland (raccourcis + défauts système du panneau) ───────
+# hypr/hyprland.lua est la config vivante (Hyprland >= 0.57) : le panneau la
+# PARSE (Python stdlib, sans exécuter le Lua) pour les raccourcis et pour les
+# défauts gaps/rounding/animations. Les anciens hypr/keybinds.conf et
+# hypr/conf.d/*.conf ne sont plus lus ici (conservés dans le repo comme
+# référence historique, à archiver séparément si Moha le décide).
+HYPRLAND_LUA = os.path.join(REPO, "hypr", "hyprland.lua")
 
 # ---------------------------------------------------------------------------
 # Palette (qml/Palette.qml régénéré par theme-apply.py)
@@ -85,10 +87,94 @@ PALETTE_DEFAULTS = {
 _RE_PALETTE = re.compile(r'readonly property color (\w+): "?(#[0-9a-fA-F]{6,8})"?')
 
 # ---------------------------------------------------------------------------
-# Keybinds (hypr/keybinds.conf)
+# Keybinds (hypr/hyprland.lua)
 # ---------------------------------------------------------------------------
-_RE_BIND = re.compile(r"^(bind|bindl|binde|bindel|bindr|bindm)\s*=\s*(.+)$")
+# Types exposés par l'API (héritage hyprlang, le front QML en dépend) et leur
+# équivalent en flags Lua hl.bind(..., { locked/repeating/release/mouse }).
 _BIND_TYPES = ("bind", "bindl", "binde", "bindel", "bindr", "bindm")
+
+# Migration des ids d'override antérieurs au chantier Lua (2026-12-13).
+# Avant : id = md5(ligne de hypr/keybinds.conf strippée)[:8], et les
+# surcharges de settings.json["keybinds"] sont indexées par cet id.
+# Après : id = md5("type|mods|key|dispatcher|arg")[:8] calculé sur le bind
+# parsé depuis hyprland.lua (voir _parse_keybinds_text).
+# Cette table traduit chaque ancien id vers le COMBO (type, mods, key) du
+# bind correspondant dans hyprland.lua, pour qu'aucune surcharge existante
+# ne soit perdue silencieusement : la résolution se fait à la lecture
+# (_resolve_overrides, aucun GET n'écrit settings.json) et la migration est
+# matérialisée dans settings.json au prochain POST /api/keybinds.
+# Table générée le 2026-12-13 en appariant les 66 binds de keybinds.conf
+# (état commité b1b1172) aux 66 binds parsés de hyprland.lua par combo
+# (key insensible à la casse : SUPER_L conf -> Super_L Lua). À retirer le
+# jour où plus aucun settings.json antérieur ne circule.
+_LEGACY_KEYBIND_IDS = {
+    "dcbb9bc9": ("bind", "SUPER", "t"),  # bind SUPER t -> exec, kitty
+    "6e0c52e0": ("bind", "SUPER", "b"),  # bind SUPER b -> exec, ~/.config/scripts/bluetooth-manager.sh
+    "a53fc9c9": ("bind", "SUPER", "e"),  # bind SUPER e -> exec, dolphin
+    "c29086ae": ("bind", "SUPER", "o"),  # bind SUPER o -> exec, code
+    "40c6e85f": ("bind", "SUPER", "y"),  # bind SUPER y -> exec, ~/.config/wp/wp.sh
+    "72a29008": ("bind", "SUPER", "p"),  # bind SUPER p -> exec, ~/.config/pl/pl.sh
+    "bd299f66": ("bind", "SUPER", "w"),  # bind SUPER w -> exec, brave --load-extension=~/.config/cc/browser-bridge
+    "104fabc3": ("bind", "SUPER", "H"),  # bind SUPER H -> exec, ~/.config/scripts/obsidian-toggle.sh
+    "b195247d": ("bind", "SUPER", "S"),  # bind SUPER S -> exec, ~/.config/subpage/subpage.sh
+    "9f82c0b8": ("bind", "SUPER ALT", "S"),  # bind SUPER ALT S -> exec, ~/.config/subpage/send.sh
+    "14ce0e28": ("bindr", "SUPER", "Super_L"),  # bindr SUPER Super_L -> exec, pkill rofi || ~/.config/rofi/scripts/launcher.sh
+    "5278201e": ("bind", "SUPER", "comma"),  # bind SUPER comma -> exec, pkill rofi || ~/.config/scripts/keybinds-reminder.sh
+    "77d97f4d": ("bind", "SUPER", "L"),  # bind SUPER L -> exec, hyprlock
+    "93cca721": ("bind", "SUPER", "Q"),  # bind SUPER Q -> killactive
+    "889a25e1": ("bind", "SUPER SHIFT", "M"),  # bind SUPER SHIFT M -> exit
+    "93fb2355": ("bind", "SUPER", "Escape"),  # bind SUPER Escape -> exec, ~/.config/rofi/scripts/powermenu.sh
+    "29954d2f": ("bind", "SUPER", "F"),  # bind SUPER F -> fullscreen
+    "d295397b": ("bind", "SUPER", "V"),  # bind SUPER V -> exec, ~/.config/scripts/clipboard.sh
+    "506e5742": ("bind", "SUPER SHIFT", "V"),  # bind SUPER SHIFT V -> togglefloating
+    "7e441dcd": ("bind", "SUPER SHIFT", "P"),  # bind SUPER SHIFT P -> pseudo
+    "38e522f4": ("bind", "SUPER", "R"),  # bind SUPER R -> layoutmsg, togglesplit
+    "12f79d50": ("bind", "SUPER", "J"),  # bind SUPER J -> exec, ~/.config/cc/bar/bar.sh
+    "58aaaaf4": ("bind", "SUPER", "U"),  # bind SUPER U -> exec, ~/.config/scripts/calc.sh
+    "66336515": ("bind", "SUPER", "Z"),  # bind SUPER Z -> movefocus, up
+    "e8f3e2fa": ("bind", "SUPER", "D"),  # bind SUPER D -> fullscreen, 1
+    "e80694b6": ("bind", "SUPER SHIFT", "Z"),  # bind SUPER SHIFT Z -> movewindow, up
+    "13a83980": ("bind", "SUPER SHIFT", "S"),  # bind SUPER SHIFT S -> movewindow, down
+    "8be19f80": ("bind", "SUPER SHIFT", "Q"),  # bind SUPER SHIFT Q -> movewindow, left
+    "3270954c": ("bind", "SUPER SHIFT", "D"),  # bind SUPER SHIFT D -> movewindow, right
+    "9daf308e": ("bind", "SUPER", "ampersand"),  # bind SUPER ampersand -> workspace, 1
+    "16da3209": ("bind", "SUPER", "eacute"),  # bind SUPER eacute -> workspace, 2
+    "239f919e": ("bind", "SUPER", "quotedbl"),  # bind SUPER quotedbl -> workspace, 3
+    "0f954353": ("bind", "SUPER", "apostrophe"),  # bind SUPER apostrophe -> workspace, 4
+    "1aa9c9e7": ("bind", "SUPER", "parenleft"),  # bind SUPER parenleft -> workspace, 5
+    "5c5b74b4": ("bind", "SUPER SHIFT", "ampersand"),  # bind SUPER SHIFT ampersand -> movetoworkspace, 1
+    "dc5a8064": ("bind", "SUPER SHIFT", "eacute"),  # bind SUPER SHIFT eacute -> movetoworkspace, 2
+    "84cb04b9": ("bind", "SUPER SHIFT", "quotedbl"),  # bind SUPER SHIFT quotedbl -> movetoworkspace, 3
+    "d70752cf": ("bind", "SUPER SHIFT", "apostrophe"),  # bind SUPER SHIFT apostrophe -> movetoworkspace, 4
+    "ffd45337": ("bind", "SUPER SHIFT", "parenleft"),  # bind SUPER SHIFT parenleft -> movetoworkspace, 5
+    "af4889eb": ("bind", "SUPER", "Left"),  # bind SUPER Left -> lua, ws_clamp(-1)
+    "04791eff": ("bind", "SUPER", "Right"),  # bind SUPER Right -> lua, ws_clamp(1)
+    "abc06456": ("bind", "SUPER SHIFT", "Left"),  # bind SUPER SHIFT Left -> lua, win_clamp(-1)
+    "6e6b6ffd": ("bind", "SUPER SHIFT", "Right"),  # bind SUPER SHIFT Right -> lua, win_clamp(1)
+    "6f714054": ("bind", "SUPER", "mouse_down"),  # bind SUPER mouse_down -> lua, ws_clamp(1)
+    "5f8ebb77": ("bind", "SUPER", "mouse_up"),  # bind SUPER mouse_up -> lua, ws_clamp(-1)
+    "d271f5b8": ("binde", "SUPER CTRL", "D"),  # binde SUPER CTRL D -> resizeactive, 30 0
+    "d2f9b7da": ("binde", "SUPER CTRL", "Q"),  # binde SUPER CTRL Q -> resizeactive, -30 0
+    "fcef568a": ("binde", "SUPER CTRL", "Z"),  # binde SUPER CTRL Z -> resizeactive, 0 -30
+    "49af8b47": ("binde", "SUPER CTRL", "S"),  # binde SUPER CTRL S -> resizeactive, 0 30
+    "634f738a": ("bindel", "", "XF86AudioRaiseVolume"),  # bindel  XF86AudioRaiseVolume -> exec, ~/.config/scripts/volume.sh up
+    "7dc65568": ("bindel", "", "XF86AudioLowerVolume"),  # bindel  XF86AudioLowerVolume -> exec, ~/.config/scripts/volume.sh down
+    "71c14cae": ("bindl", "", "XF86AudioMute"),  # bindl  XF86AudioMute -> exec, ~/.config/scripts/volume.sh mute
+    "12a85aa0": ("bindl", "", "XF86AudioPlay"),  # bindl  XF86AudioPlay -> exec, ~/.config/hypr/scripts/media-ctl.sh toggle
+    "dd6f0a20": ("bindl", "", "XF86AudioNext"),  # bindl  XF86AudioNext -> exec, ~/.config/hypr/scripts/media-ctl.sh next
+    "9c3868c5": ("bindl", "", "XF86AudioPrev"),  # bindl  XF86AudioPrev -> exec, ~/.config/hypr/scripts/media-ctl.sh prev
+    "a53cc123": ("bindel", "", "XF86MonBrightnessUp"),  # bindel  XF86MonBrightnessUp -> exec, ~/.config/scripts/brightness.sh up
+    "8f893ede": ("bindel", "", "XF86MonBrightnessDown"),  # bindel  XF86MonBrightnessDown -> exec, ~/.config/scripts/brightness.sh down
+    "0081acb6": ("bind", "", "Print"),  # bind  Print -> exec, ~/.config/scripts/screenshot.sh full
+    "22e57c3d": ("bind", "SUPER", "Print"),  # bind SUPER Print -> exec, ~/.config/scripts/screenshot.sh area
+    "2bef37da": ("bind", "SUPER", "G"),  # bind SUPER G -> exec, ~/.config/cc/cc.sh
+    "3fa77026": ("bind", "SUPER", "X"),  # bind SUPER X -> exec, ~/.config/scripts/showdesktop.sh
+    "d1465909": ("bind", "SUPER", "C"),  # bind SUPER C -> exec, ~/.config/cc/sidebar/sidebar.sh
+    "029ecbde": ("bindm", "SUPER", "mouse:272"),  # bindm SUPER mouse:272 -> movewindow
+    "94b394e3": ("bindm", "SUPER", "mouse:273"),  # bindm SUPER mouse:273 -> resizewindow
+    "b1fb4e63": ("bind", "SUPER", "I"),  # bind SUPER I -> exec, ~/.config/settings/settings.sh
+    "5409a639": ("bind", "SUPER", "N"),  # bind SUPER N -> exec, ~/.config/aiko/aiko.sh
+}
 
 # ---------------------------------------------------------------------------
 # hyprlang → Lua (Hyprland >= 0.57 : plus de hyprlang, dispatchers hl.dsp.*)
@@ -120,6 +206,12 @@ def _lua_dispatcher(dispatcher, arg):
     d = re.sub(r"\s+", " ", (dispatcher or "")).strip().lower()
     a = re.sub(r"\s+", " ", (arg or "")).strip()
 
+    if d == "lua":
+        # Bind Lua local non traduisible (ws_clamp/win_clamp de hyprland.lua :
+        # fonctions locales, inaccessibles depuis keybinds-user.lua).
+        # None -> ligne commentée à la génération, SANS hl.unbind : le bind
+        # d'origine reste actif, rien ne casse.
+        return None
     if d == "exec":
         return "hl.dsp.exec_cmd(%s)" % _lua_str(a)
     if d in ("killactive", "closewindow"):
@@ -136,6 +228,11 @@ def _lua_dispatcher(dispatcher, arg):
     if d == "togglespecialworkspace":
         return "hl.dsp.workspace.toggle_special(%s)" % _lua_str(a)
     if d in ("movewindow", "movefocus"):
+        if not a:
+            # « movewindow » sans direction = drag à la souris (bindm,
+            # hl.dsp.window.drag() dans hyprland.lua). movefocus sans
+            # direction n'a pas d'équivalent : commentaire à la génération.
+            return "hl.dsp.window.drag()" if d == "movewindow" else None
         target = "hl.dsp.window.move" if d == "movewindow" else "hl.dsp.focus"
         return "%s({ direction = %s })" % (target, _lua_str(_DIRECTIONS.get(a, a)))
     if d in ("resizeactive", "resizewindow"):
@@ -164,6 +261,356 @@ def _lua_dispatcher(dispatcher, arg):
 def _lua_dispatcher_from_command(command):
     d, _, a = (command or "").partition(",")
     return _lua_dispatcher(d, a)
+
+
+# ---------------------------------------------------------------------------
+# Parsing Lua léger (stdlib, SANS exécution) — hyprland.lua -> API panneau
+# ---------------------------------------------------------------------------
+# On ne parse que les formes réellement utilisées par le dotfile :
+#   local mod = "SUPER" ; local ws_keys = { "ampersand", ... }
+#   hl.bind(mod .. " + t", hl.dsp.exec_cmd("kitty"))
+#   hl.bind("XF86AudioMute", hl.dsp.exec_cmd("..."), { locked = true })
+#   for i, key in ipairs(ws_keys) do hl.bind(...) end   (dépliée)
+#   hl.config({ general = { gaps_in = 5, ... }, ... })  (défauts système)
+# Tout le reste (hl.env, hl.window_rule, hl.animation, fonctions locales…)
+# est ignoré. Les scanners ci-dessous respectent les chaînes Lua : un
+# « -- », une virgule ou une parenthèse DANS une chaîne ne compte pas.
+
+def _lua_scan_string(text, i):
+    """Index juste après la chaîne Lua commençant en i (guillemet simple/double)."""
+    quote = text[i]
+    i += 1
+    while i < len(text):
+        if text[i] == "\\":
+            i += 2
+            continue
+        if text[i] == quote:
+            return i + 1
+        i += 1
+    return len(text)
+
+
+def _strip_lua_comment(line):
+    """Retire un commentaire -- de fin de ligne (hors chaînes)."""
+    i = 0
+    while i < len(line):
+        if line[i] in "\"'":
+            i = _lua_scan_string(line, i)
+            continue
+        if line.startswith("--", i):
+            return line[:i].rstrip()
+        i += 1
+    return line
+
+
+def _collapse_ws_outside_strings(text):
+    """Espaces multiples -> un seul, sans toucher au contenu des chaînes."""
+    out = []
+    i = 0
+    pending_space = False
+    while i < len(text):
+        if text[i] in "\"'":
+            if pending_space and out:
+                out.append(" ")
+            pending_space = False
+            j = _lua_scan_string(text, i)
+            out.append(text[i:j])
+            i = j
+            continue
+        if text[i].isspace():
+            pending_space = True
+            i += 1
+            continue
+        if pending_space and out:
+            out.append(" ")
+        pending_space = False
+        out.append(text[i])
+        i += 1
+    return "".join(out)
+
+
+def _lua_balanced_end(text, start):
+    """Index juste après le délimiteur fermant correspondant à text[start]
+    (un de « ( { [ »), chaînes respectées. len(text) si jamais fermé."""
+    pairs = {"(": ")", "{": "}", "[": "]"}
+    stack = [pairs[text[start]]]
+    i = start + 1
+    while i < len(text) and stack:
+        c = text[i]
+        if c in "\"'":
+            i = _lua_scan_string(text, i)
+            continue
+        if c in pairs:
+            stack.append(pairs[c])
+        elif c == stack[-1]:
+            stack.pop()
+            if not stack:
+                return i + 1
+        i += 1
+    return len(text)
+
+
+def _split_lua_top(text, sep):
+    """Découpe sur sep (« , » ou « .. ») au niveau 0 (hors chaînes/tables)."""
+    parts = []
+    depth = 0
+    start = 0
+    i = 0
+    while i < len(text):
+        c = text[i]
+        if c in "\"'":
+            i = _lua_scan_string(text, i)
+            continue
+        if c in "({[":
+            depth += 1
+        elif c in ")}]":
+            depth -= 1
+        elif depth == 0 and text.startswith(sep, i):
+            # « .. » ne doit pas mordre sur un nombre décimal (0.92) : la
+            # concaténation Lua s'écrit avec des espaces dans le dotfile,
+            # mais on exige quand même un non-chiffre autour.
+            if sep != ".." or not (text[i - 1:i].isdigit()
+                                   or text[i + 2:i + 3].isdigit()):
+                parts.append(text[start:i])
+                i += len(sep)
+                start = i
+                continue
+        i += 1
+    parts.append(text[start:])
+    return parts
+
+
+def _lua_unquote(token):
+    """Chaîne Lua littérale -> valeur Python (None si ce n'en est pas une)."""
+    token = (token or "").strip()
+    if len(token) < 2 or token[0] not in "\"'" or token[-1] != token[0]:
+        return None
+    body = token[1:-1]
+    escapes = {"n": "\n", "t": "\t", "r": "\r", "\\": "\\",
+               '"': '"', "'": "'"}
+    out = []
+    i = 0
+    while i < len(body):
+        if body[i] == "\\" and i + 1 < len(body):
+            nxt = body[i + 1]
+            if nxt.isdigit():                      # \ddd (jusqu'à 3 chiffres)
+                j = i + 1
+                while j < len(body) and j < i + 4 and body[j].isdigit():
+                    j += 1
+                out.append(chr(int(body[i + 1:j]) % 256))
+                i = j
+                continue
+            out.append(escapes.get(nxt, nxt))
+            i += 2
+            continue
+        out.append(body[i])
+        i += 1
+    return "".join(out)
+
+
+def _lua_string_expr(expr, env):
+    """Évalue une expression chaîne simple : littéraux, variables connues
+    (env : nom -> valeur) et concaténations « .. ». None si non évaluable
+    (appel de fonction, variable inconnue…) : l'appelant garde le brut."""
+    parts = _split_lua_top((expr or "").strip(), "..")
+    out = []
+    for part in parts:
+        part = part.strip()
+        value = _lua_unquote(part)
+        if value is not None:
+            out.append(value)
+        elif re.fullmatch(r"[A-Za-z_]\w*", part) and part in env:
+            out.append(str(env[part]))
+        elif re.fullmatch(r"-?\d+", part):
+            out.append(part)
+        else:
+            return None
+    return "".join(out)
+
+
+def _lua_table_fields(inner):
+    """Champs de premier niveau d'une table Lua : {clé: valeur brute}.
+
+    inner = contenu SANS les accolades externes. Les sous-tables restent en
+    valeur brute (« { ... } ») : c'est ce qui empêche de confondre, par
+    exemple, decoration.shadow.enabled avec animations.enabled, ou le
+    rounding = 0 d'une window_rule avec decoration.rounding."""
+    fields = {}
+    i = 0
+    n = len(inner)
+    while i < n:
+        while i < n and inner[i] in " \t\r\n,;":
+            i += 1
+        if i >= n:
+            break
+        # Clé : identifiant, ou ["clé"].
+        key = None
+        m = re.match(r"([A-Za-z_]\w*)\s*=", inner[i:])
+        if m:
+            key = m.group(1)
+            i += m.end()
+        else:
+            m = re.match(r"\[\s*(\"[^\"]*\"|'[^']*')\s*\]\s*=", inner[i:])
+            if m:
+                key = _lua_unquote(m.group(1))
+                i += m.end()
+        if key is None:
+            # Entrée positionnelle (liste) : on saute jusqu'à la virgule
+            # de premier niveau suivante, sans l'enregistrer.
+            depth = 0
+            while i < n:
+                c = inner[i]
+                if c in "\"'":
+                    i = _lua_scan_string(inner, i)
+                    continue
+                if c in "({[":
+                    depth += 1
+                elif c in ")}]":
+                    depth -= 1
+                elif c == "," and depth == 0:
+                    break
+                i += 1
+            continue
+        # Valeur : jusqu'à la virgule de premier niveau (ou la fin).
+        start = i
+        depth = 0
+        while i < n:
+            c = inner[i]
+            if c in "\"'":
+                i = _lua_scan_string(inner, i)
+                continue
+            if c in "({[":
+                depth += 1
+            elif c in ")}]":
+                if depth == 0:
+                    break
+                depth -= 1
+            elif c == "," and depth == 0:
+                break
+            i += 1
+        fields[key] = inner[start:i].strip()
+    return fields
+
+
+def _lua_table_inner(raw):
+    """Contenu d'une table « { ... } » brute, ou None si ce n'en est pas une."""
+    raw = (raw or "").strip()
+    if not raw.startswith("{"):
+        return None
+    end = _lua_balanced_end(raw, 0)
+    return raw[1:end - 1] if end <= len(raw) and raw[end - 1:end] == "}" else None
+
+
+def _lua_scalar(raw, env):
+    """Valeur brute Lua -> Python (str/int/bool), None si non simple."""
+    raw = (raw or "").strip()
+    value = _lua_unquote(raw)
+    if value is not None:
+        return value
+    if raw in ("true", "false"):
+        return raw == "true"
+    if re.fullmatch(r"-?\d+", raw):
+        return int(raw)
+    if re.fullmatch(r"[A-Za-z_]\w*", raw) and raw in env:
+        return env[raw]
+    return None
+
+
+def _dispatcher_from_lua(expr, env):
+    """Expression dispatcher Lua -> (dispatcher, arg) hyprlang historique.
+
+    Inverse de _lua_dispatcher() pour les formes de hyprland.lua, afin que
+    le panneau affiche/édite « exec, kitty » comme avant. Tout ce qui n'a
+    pas d'équivalent hyprlang fidèle (ws_clamp/win_clamp, hl.dsp inconnu,
+    variante non gérée) devient ("lua", <expression d'origine>) : explicite
+    à l'affichage, et _lua_dispatcher("lua", ...) renvoie None, donc la
+    génération keybinds-user.lua le commente sans hl.unbind (le bind
+    d'origine reste actif)."""
+    expr = _collapse_ws_outside_strings(expr or "")
+    fallback = ("lua", expr)
+    m = re.match(r"hl\.dsp\.([A-Za-z_][\w.]*)\s*\(", expr)
+    if not m:
+        return fallback
+    name = m.group(1)
+    open_idx = expr.index("(", m.start())
+    end = _lua_balanced_end(expr, open_idx)
+    if expr[end:].strip():
+        return fallback                      # expression composée : prudence
+    args = [a.strip() for a in _split_lua_top(expr[open_idx + 1:end - 1], ",")
+            if a.strip()]
+    first = args[0] if args else ""
+    fields = {}
+    table_inner = _lua_table_inner(first)
+    if table_inner is not None:
+        fields = _lua_table_fields(table_inner)
+
+    def field_str(key):
+        value = _lua_scalar(fields.get(key, ""), env)
+        return value if isinstance(value, str) else None
+
+    if name == "exec_cmd":
+        cmd = _lua_string_expr(first, env)
+        return ("exec", cmd) if cmd is not None else fallback
+    if name == "window.close":
+        return ("killactive", "")
+    if name == "exit":
+        return ("exit", "")
+    if name == "window.pseudo":
+        return ("pseudo", "")
+    if name == "window.drag":
+        return ("movewindow", "")            # bindm : voir _lua_dispatcher
+    if name == "layout":
+        msg = _lua_string_expr(first, env)
+        return ("layoutmsg", msg) if msg is not None else fallback
+    if name == "workspace.toggle_special":
+        ws = _lua_string_expr(first, env) if first else ""
+        return ("togglespecialworkspace", ws) if ws is not None else fallback
+    if name == "window.alter_zorder":
+        mode = field_str("mode")
+        return ("alterzorder", mode or "top")
+    if name == "window.fullscreen":
+        if field_str("action") not in (None, "toggle"):
+            return fallback
+        mode = field_str("mode")
+        if mode is None:
+            return ("fullscreen", "")
+        if mode == "maximized":
+            return ("fullscreen", "1")       # hyprlang historique
+        return fallback
+    if name == "window.float":
+        if field_str("action") in (None, "toggle"):
+            return ("togglefloating", "")
+        return fallback
+    if name == "focus":
+        direction = field_str("direction")
+        if direction is not None:
+            return ("movefocus", direction)
+        if "workspace" in fields:
+            ws = _lua_scalar(fields["workspace"], env)
+            if ws is not None:
+                return ("workspace", str(ws))
+        return fallback
+    if name == "window.move":
+        direction = field_str("direction")
+        if direction is not None:
+            return ("movewindow", direction)
+        if "workspace" in fields:
+            ws = _lua_scalar(fields["workspace"], env)
+            if ws is not None:
+                follow = _lua_scalar(fields.get("follow", ""), env)
+                disp = "movetoworkspacesilent" if follow is False \
+                    else "movetoworkspace"
+                return (disp, str(ws))
+        return fallback
+    if name == "window.resize":
+        if not fields:
+            return ("resizewindow", "")      # resize à la souris (bindm)
+        x = _lua_scalar(fields.get("x", ""), env)
+        y = _lua_scalar(fields.get("y", ""), env)
+        if isinstance(x, int) and isinstance(y, int):
+            return ("resizeactive", "%d %d" % (x, y))
+        return fallback
+    return fallback
 
 # ---------------------------------------------------------------------------
 # Template hypridle.conf (timeouts en SECONDES = minutes × 60)
@@ -293,72 +740,260 @@ def _read_palette():
 # ---------------------------------------------------------------------------
 # keybinds
 # ---------------------------------------------------------------------------
-def _parse_keybinds():
-    """Parse hypr/keybinds.conf.
+def _bind_type_from_flags(raw):
+    """Table de flags hl.bind -> type hyprlang (bind/bindl/binde/bindel/
+    bindr/bindm). Combinaison inconnue : on garde le flag le plus
+    contraignant (mouse > release > locked+repeating > locked > repeating)
+    plutôt que de perdre le bind."""
+    inner = _lua_table_inner(raw or "")
+    flags = set()
+    if inner is not None:
+        for key, value in _lua_table_fields(inner).items():
+            if value.strip() == "true":
+                flags.add(key)
+    if "mouse" in flags:
+        return "bindm"
+    if "release" in flags:
+        return "bindr"
+    if "locked" in flags and "repeating" in flags:
+        return "bindel"
+    if "locked" in flags:
+        return "bindl"
+    if "repeating" in flags:
+        return "binde"
+    return "bind"
 
-    Pour chaque ligne bind/bindl/binde/bindel/bindr/bindm (hors commentaires,
-    gesture et source) : {"id": md5(8), "type", "mods" ($mod→SUPER),
-    "key", "dispatcher", "arg", "section" (dernier en-tête "# ──"), "line"}.
-    L'id est calculé sur la ligne stripée (stable GET → POST).
-    """
+
+def _lua_paren_depth(text):
+    """Profondeur de parenthèses hors chaînes (> 0 = instruction inachevée)."""
+    depth = 0
+    i = 0
+    while i < len(text):
+        if text[i] in "\"'":
+            i = _lua_scan_string(text, i)
+            continue
+        if text[i] == "(":
+            depth += 1
+        elif text[i] == ")":
+            depth -= 1
+        i += 1
+    return depth
+
+
+def _substitute_env_outside_strings(text, env):
+    """Remplace les identifiants connus par leur valeur (hors chaînes) :
+    rend concrète la ligne d'un bind déplié depuis une boucle."""
+    out = []
+    i = 0
+    while i < len(text):
+        if text[i] in "\"'":
+            j = _lua_scan_string(text, i)
+            out.append(text[i:j])
+            i = j
+            continue
+        m = re.match(r"[A-Za-z_]\w*", text[i:])
+        if m:
+            name = m.group(0)
+            if name in env:
+                value = env[name]
+                out.append(_lua_str(value) if isinstance(value, str)
+                           else str(value))
+            else:
+                out.append(name)
+            i += len(name)
+            continue
+        out.append(text[i])
+        i += 1
+    return "".join(out)
+
+
+def _parse_bind_statement(statement, section, env, seen_ids, concrete=False):
+    """Un hl.bind(...) -> dict API, ou None si illisible.
+
+    env : variables connues (local mod = "SUPER", variables de boucle
+    dépliée). seen_ids : ids déjà émis, pour désambiguïser les doublons
+    strictement identiques (l'ancien md5 de ligne les confondait)."""
+    statement = _collapse_ws_outside_strings(statement)
+    m = re.match(r"hl\.bind\s*\(", statement)
+    if not m:
+        return None
+    open_idx = statement.index("(", m.start())
+    end = _lua_balanced_end(statement, open_idx)
+    args = [a.strip() for a in
+            _split_lua_top(statement[open_idx + 1:end - 1], ",") if a.strip()]
+    if len(args) < 2:
+        return None
+    combo = _lua_string_expr(args[0], env)
+    if combo is None:
+        combo = args[0]                      # brut, visible plutôt que perdu
+    dispatcher, arg = _dispatcher_from_lua(args[1], env)
+    bind_type = _bind_type_from_flags(args[2]) if len(args) > 2 else "bind"
+    tokens = [t.strip() for t in combo.split("+") if t.strip()]
+    if not tokens:
+        return None
+    mods = " ".join(t.upper() for t in tokens[:-1])
+    key = tokens[-1]
+    # Id stable GET -> POST : identité sémantique du bind, insensible au
+    # formatage du Lua et au nom de section. Éditer le dispatcher/arg dans
+    # hyprland.lua change l'id (même comportement qu'avant avec la ligne
+    # .conf) ; les anciens ids .conf sont migrés via _LEGACY_KEYBIND_IDS.
+    canonical = "|".join((bind_type, mods, key, dispatcher, arg))
+    bind_id = hashlib.md5(canonical.encode("utf-8")).hexdigest()[:8]
+    if bind_id in seen_ids:
+        n = seen_ids[bind_id] + 1
+        seen_ids[bind_id] = n
+        bind_id = hashlib.md5(
+            ("%s#%d" % (canonical, n)).encode("utf-8")).hexdigest()[:8]
+    else:
+        seen_ids[bind_id] = 1
+    return {
+        "id": bind_id,
+        "type": bind_type,
+        "mods": mods,
+        "key": key,
+        "dispatcher": dispatcher,
+        "arg": arg,
+        "section": section,
+        # Boucle dépliée : ligne concrète (variables substituées), sinon
+        # la ligne Lua d'origine telle quelle.
+        "line": _substitute_env_outside_strings(statement, env)
+                if concrete else statement,
+    }
+
+
+def _parse_keybinds_text(text):
+    """Parse le texte de hyprland.lua -> liste de binds au format API.
+
+    Sections : dernier en-tête « -- ── NOM ── » avant le bind (à défaut, le
+    grand en-tête « -- ═══ NOM ═══ », parenthèse d'origine retirée).
+    Boucles « for i, key in ipairs(liste_connue) do ... end » dépliées en
+    binds individuels affichables (workspaces azerty 1..5). Les hl.gesture
+    sont ignorés, comme avant."""
     binds = []
+    seen_ids = {}
     section = ""
-    try:
-        with open(KEYBINDS_CONF, encoding="utf-8") as f:
-            lines = f.readlines()
-    except OSError:
-        return binds
-
-    for raw in lines:
-        line = raw.strip()
-        if not line:
+    env = {}                                 # local nom = "chaîne"
+    lists = {}                               # local nom = { "a", "b" }
+    lines = text.splitlines()
+    i = 0
+    while i < len(lines):
+        raw = lines[i]
+        i += 1
+        stripped = raw.strip()
+        if stripped.startswith("--"):
+            m = re.match(r"--\s*─+\s*(.+?)\s*─+\s*$", stripped)
+            if m:
+                section = m.group(1).strip()
+                continue
+            m = re.match(r"--\s*═+\s*(.+?)\s*═+\s*$", stripped)
+            if m:
+                section = re.sub(r"\s*\(.*\)\s*$", "", m.group(1)).strip()
             continue
-        if line.startswith("#"):
-            if line.startswith("# ──"):
-                s = line.strip("# ").strip("─").strip()
-                if s:
-                    section = s
+        code = _strip_lua_comment(stripped)
+        if not code:
             continue
-        if line.startswith("gesture") or line.startswith("source"):
+        m = re.match(r"local\s+([A-Za-z_]\w*)\s*=\s*(\"[^\"]*\"|'[^']*')\s*$",
+                     code)
+        if m:
+            env[m.group(1)] = _lua_unquote(m.group(2))
             continue
-        m = _RE_BIND.match(line)
-        if not m:
+        m = re.match(r"local\s+([A-Za-z_]\w*)\s*=\s*\{(.*)\}\s*$", code)
+        if m:
+            items = [_lua_unquote(p) for p in _split_lua_top(m.group(2), ",")
+                     if p.strip()]
+            if items and all(v is not None for v in items):
+                lists[m.group(1)] = items
             continue
-        bind_type = m.group(1)
-        body = m.group(2)
-        # commentaire inline
-        if "#" in body:
-            body = body.split("#", 1)[0]
-        parts = [p.strip() for p in body.split(",")]
-        mods = parts[0] if len(parts) > 0 else ""
-        key = parts[1] if len(parts) > 1 else ""
-        dispatcher = parts[2] if len(parts) > 2 else ""
-        arg = ",".join(parts[3:]).strip() if len(parts) > 3 else ""
-        # espaces multiples nettoyés (résout aussi "resizeactive,  30 0")
-        mods = re.sub(r"\s+", " ", mods).strip()
-        key = re.sub(r"\s+", " ", key).strip()
-        dispatcher = re.sub(r"\s+", " ", dispatcher).strip()
-        arg = re.sub(r"\s+", " ", arg).strip()
-        binds.append({
-            "id": hashlib.md5(line.encode("utf-8")).hexdigest()[:8],
-            "type": bind_type,
-            "mods": re.sub(r"\s+", " ", mods.replace("$mod", "SUPER")).strip(),
-            "key": key,
-            "dispatcher": dispatcher,
-            "arg": arg,
-            "section": section,
-            "line": line,
-        })
+        m = re.match(r"for\s+([A-Za-z_]\w*)\s*,\s*([A-Za-z_]\w*)\s+in\s+"
+                     r"ipairs\(\s*([A-Za-z_]\w*)\s*\)\s+do\s*$", code)
+        if m and m.group(3) in lists:
+            # Capture du corps jusqu'au « end » correspondant, puis dépliage.
+            body = []
+            depth = 1
+            while i < len(lines) and depth:
+                inner = lines[i].strip()
+                i += 1
+                if re.search(r"\b(do|then|function)\s*$", inner) or \
+                        re.match(r"(for|while|if)\b.*\b(do|then)\b", inner):
+                    depth += 1
+                elif inner == "end":
+                    depth -= 1
+                    if not depth:
+                        break
+                body.append(inner)
+            for index, value in enumerate(lists[m.group(3)], start=1):
+                loop_env = dict(env)
+                loop_env[m.group(1)] = index
+                loop_env[m.group(2)] = value
+                for stmt in body:
+                    stmt = _strip_lua_comment(stmt)
+                    if stmt.startswith("hl.bind"):
+                        bind = _parse_bind_statement(
+                            stmt, section, loop_env, seen_ids, concrete=True)
+                        if bind:
+                            binds.append(bind)
+            continue
+        if code.startswith("hl.bind"):
+            # hl.bind éventuellement sur plusieurs lignes : on accumule
+            # jusqu'à parenthèses équilibrées.
+            statement = code
+            while _lua_paren_depth(statement) > 0 and i < len(lines):
+                statement += " " + _strip_lua_comment(lines[i].strip())
+                i += 1
+            bind = _parse_bind_statement(statement, section, env, seen_ids)
+            if bind:
+                binds.append(bind)
     return binds
 
 
-def _keybinds_with_overrides():
-    """Binds effectifs : keybinds.conf + overrides enregistrés dans settings.json.
+def _parse_keybinds(path=None):
+    """Binds de hypr/hyprland.lua (source unique), format API inchangé :
+    {"id", "type", "mods" (majuscules), "key", "dispatcher", "arg"
+    (hyprlang), "section", "line" (ligne Lua d'origine)}."""
+    try:
+        with open(path or HYPRLAND_LUA, encoding="utf-8") as f:
+            text = f.read()
+    except OSError:
+        return []
+    return _parse_keybinds_text(text)
 
-    Le panneau affiche donc ce qui est RÉELLEMENT actif, pas la ligne d'origine.
-    Les ids restent ceux de keybinds.conf (stables pour les POST)."""
+
+def _resolve_overrides(overrides, binds):
+    """Overrides settings.json traduits vers les ids courants.
+
+    Un id déjà courant gagne ; un ancien id .conf est traduit via
+    _LEGACY_KEYBIND_IDS (combo -> bind courant) ; un id inconnu est CONSERVÉ
+    tel quel (jamais supprimé silencieusement : la génération le commente).
+    En cas de collision ancien/nouveau pour le même bind, le nouveau gagne
+    (c'est le format écrit par le panneau actuel)."""
+    if not isinstance(overrides, dict):
+        return {}
+    by_id = {b["id"]: b for b in binds}
+    by_combo = {(b["type"], b["mods"], b["key"]): b for b in binds}
+    resolved = {}
+    for bid, command in overrides.items():
+        if bid in by_id:
+            resolved[bid] = command
+    for bid, command in overrides.items():
+        if bid in by_id:
+            continue
+        combo = _LEGACY_KEYBIND_IDS.get(bid)
+        target = by_combo.get(combo) if combo else None
+        if target is not None:
+            resolved.setdefault(target["id"], command)
+        else:
+            resolved.setdefault(bid, command)
+    return resolved
+
+
+def _keybinds_with_overrides():
+    """Binds effectifs : hyprland.lua + overrides de settings.json.
+
+    Le panneau affiche donc ce qui est RÉELLEMENT actif, pas la ligne
+    d'origine. Les ids sont ceux de hyprland.lua (stables pour les POST) ;
+    les anciens ids .conf des overrides sont traduits à la lecture."""
     binds = _parse_keybinds()
-    overrides = _read_settings().get("keybinds") or {}
+    overrides = _resolve_overrides(_read_settings().get("keybinds"), binds)
     for bind in binds:
         command = overrides.get(bind["id"])
         if not command:
@@ -381,7 +1016,10 @@ def _keybinds_user_lua(settings=None):
     """
     settings = settings if settings is not None else _read_settings()
     system = _read_system()
-    overrides = settings.get("keybinds") or {}
+    binds = _parse_keybinds()
+    # Anciens ids .conf traduits ici aussi : un override antérieur au
+    # chantier Lua continue de générer son hl.bind sans attendre un POST.
+    overrides = _resolve_overrides(settings.get("keybinds"), binds)
     lines = [
         "-- keybinds-user.lua — généré par le panneau Settings (Super+I)",
         "-- REMPLACÉ EN ENTIER à chaque écriture : ne pas éditer à la main.",
@@ -396,13 +1034,21 @@ def _keybinds_user_lua(settings=None):
         "",
         "-- ── Raccourcis surchargés ──",
     ]
-    by_id = {b["id"]: b for b in _parse_keybinds()}
+    by_id = {b["id"]: b for b in binds}
     for bid, command in overrides.items():
+        # Commande réduite à une ligne avant tout usage en commentaire Lua
+        # (un \n dans settings.json ne doit pas devenir du code).
+        command = " ".join(str(command).splitlines()).strip()
         target = by_id.get(bid)
         if not target:
-            continue                     # keybinds.conf a changé depuis l'override
+            # hyprland.lua a changé depuis l'override (ou id inconnu) :
+            # commenté explicitement, jamais perdu en silence.
+            lines.append("-- override ignoré (bind introuvable, id %s) : %s"
+                         % (bid, command))
+            continue
         # Hyprland Lua : chaque modificateur séparé par " + "
-        # (« $mod SHIFT » → « SUPER + SHIFT »).
+        # (« SUPER SHIFT » + « V » → « SUPER + SHIFT + V », chaîne exacte
+        # passée à hl.bind dans hyprland.lua, casse de la touche incluse).
         combo = " + ".join((target["mods"] or "").split() + [target["key"]])
         lua = _lua_dispatcher_from_command(command)
         if lua is None:
@@ -437,12 +1083,16 @@ def _post_keybinds(body):
     """Enregistre un override de bind (settings.json) puis réécrit le Lua."""
     bid = (body.get("id") or "").strip()
     command = (body.get("command") or "").strip()
-    if not any(b["id"] == bid for b in _parse_keybinds()):
+    binds = _parse_keybinds()
+    if not any(b["id"] == bid for b in binds):
         return {"ok": False, "error": "bind introuvable"}
     if not command:
         return {"ok": False, "error": "commande vide"}
     settings = _read_settings()
-    overrides = dict(settings.get("keybinds") or {})
+    # Migration matérialisée à l'écriture (jamais pendant un GET) : les
+    # anciens ids .conf encore présents deviennent des ids courants, les
+    # ids inconnus sont conservés tels quels.
+    overrides = _resolve_overrides(settings.get("keybinds"), binds)
     overrides[bid] = command
     settings["keybinds"] = overrides
     _write_settings(settings)
@@ -669,34 +1319,56 @@ def _safe_int(v, default):
         return default
 
 
+def _lua_system_defaults(text):
+    """Défauts gaps/rounding/animations lus dans les hl.config de hyprland.lua.
+
+    Seuls les champs de PREMIER niveau de general/decoration/animations
+    comptent : le gaps_out = 16 de hl.workspace_rule({ workspace =
+    "special:subpage", ... }), le rounding = 0 des window_rule overlays et
+    les enabled des sous-tables shadow/blur/animation ne sont jamais pris
+    pour les défauts système. Plusieurs hl.config : le dernier qui définit
+    une clé gagne (comme Hyprland). Repli codé en dur : 5, 10, 12, True."""
+    out = {"gaps_in": 5, "gaps_out": 10, "rounding": 12, "animations": True}
+    clean = "\n".join(_strip_lua_comment(line)
+                      for line in (text or "").splitlines())
+    for m in re.finditer(r"hl\.config\s*\(", clean):
+        open_idx = clean.index("(", m.start())
+        end = _lua_balanced_end(clean, open_idx)
+        args = clean[open_idx + 1:end - 1].strip()
+        table_inner = _lua_table_inner(args)
+        if table_inner is None:
+            continue
+        sections = _lua_table_fields(table_inner)
+        for section, keys in (("general", ("gaps_in", "gaps_out")),
+                              ("decoration", ("rounding",)),
+                              ("animations", ("animations",))):
+            inner = _lua_table_inner(sections.get(section, ""))
+            if inner is None:
+                continue
+            fields = _lua_table_fields(inner)
+            for key in keys:
+                # animations.enabled se lit dans le champ « enabled ».
+                raw = fields.get("enabled" if key == "animations" else key)
+                value = _lua_scalar(raw, {}) if raw is not None else None
+                if key == "animations":
+                    if isinstance(value, bool):
+                        out[key] = value
+                elif isinstance(value, int) and not isinstance(value, bool):
+                    out[key] = value
+    return out
+
+
 def _read_system():
     """Valeurs gaps/rounding/animations effectives.
 
-    Priorité : settings.json["system"] (ce que le panneau a écrit) ; sinon les
-    .conf d'origine, conservés comme référence/rollback (plus lus par Hyprland).
-    """
-    def _grab(fpath, pat, default):
-        try:
-            with open(fpath, encoding="utf-8") as f:
-                m = re.search(pat, f.read())
-            return int(m.group(1)) if m else default
-        except OSError:
-            return default
-
-    anim = True
+    Priorité : settings.json["system"] (ce que le panneau a écrit, régénéré
+    en hl.config dans keybinds-user.lua) ; sinon les défauts parsés dans
+    hypr/hyprland.lua, source unique."""
     try:
-        with open(ANIMATIONS_CONF, encoding="utf-8") as f:
-            am = re.search(r"enabled\s*=\s*(true|false)", f.read())
-        anim = am.group(1) != "false" if am else True
+        with open(HYPRLAND_LUA, encoding="utf-8") as f:
+            out = _lua_system_defaults(f.read())
     except OSError:
-        pass
-
-    out = {
-        "gaps_in": _grab(GENERAL_CONF, r"gaps_in\s*=\s*(\d+)", 5),
-        "gaps_out": _grab(GENERAL_CONF, r"gaps_out\s*=\s*(\d+)", 10),
-        "rounding": _grab(DECORATION_CONF, r"rounding\s*=\s*(\d+)", 12),
-        "animations": anim,
-    }
+        out = _lua_system_defaults("")
     saved = _read_settings().get("system")
     if isinstance(saved, dict):
         for key in out:

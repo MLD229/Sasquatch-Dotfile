@@ -357,11 +357,12 @@ for i = 1, 10 do
     hl.workspace_rule({ workspace = tostring(i), persistent = true })
 end
 
--- ═══════ KEYBINDS (keybinds.conf) ═══════
--- Traduction manuelle : dispatchers hl.dsp.* de Hyprland 0.57.
+-- ═══════ KEYBINDS ═══════
+-- Dispatchers hl.dsp.* de Hyprland 0.57. Source unique des raccourcis :
+-- le panneau Settings parse ce fichier (sections « -- ── NOM ── » ci-dessous).
 local mod = "SUPER"
 
--- Essentiels
+-- ── Essentiels ──
 hl.bind(mod .. " + t", hl.dsp.exec_cmd("kitty"))
 hl.bind(mod .. " + b", hl.dsp.exec_cmd("~/.config/scripts/bluetooth-manager.sh"))
 hl.bind(mod .. " + e", hl.dsp.exec_cmd("dolphin"))
@@ -380,7 +381,7 @@ hl.bind(mod .. " + Q", hl.dsp.window.close())
 hl.bind(mod .. " + SHIFT + M", hl.dsp.exit())
 hl.bind(mod .. " + Escape", hl.dsp.exec_cmd("~/.config/rofi/scripts/powermenu.sh"))
 
--- Fenetres
+-- ── Fenetres ──
 -- keybinds.conf:29 `fullscreen` sans argument = TOGGLE plein ecran classique
 -- (mode 0). Sans action explicite le dispatch est un `set` : la fenetre passait
 -- en plein ecran mais ne revenait jamais (2e appui sans effet).
@@ -392,24 +393,25 @@ hl.bind(mod .. " + R", hl.dsp.layout("togglesplit"))
 hl.bind(mod .. " + J", hl.dsp.exec_cmd("~/.config/cc/bar/bar.sh"))
 hl.bind(mod .. " + U", hl.dsp.exec_cmd("~/.config/scripts/calc.sh"))
 
--- Focus (ZQSD azerty)
+-- ── Focus (ZQSD azerty) ──
 hl.bind(mod .. " + Z", hl.dsp.focus({ direction = "up" }))
 -- Super+D : agrandissement interne (barre visible) = fullscreen mode 1
 hl.bind(mod .. " + D", hl.dsp.window.fullscreen({ action = "toggle", mode = "maximized" }))
 
--- Deplacement de fenetre
+-- ── Deplacement de fenetre ──
 hl.bind(mod .. " + SHIFT + Z", hl.dsp.window.move({ direction = "up" }))
 hl.bind(mod .. " + SHIFT + S", hl.dsp.window.move({ direction = "down" }))
 hl.bind(mod .. " + SHIFT + Q", hl.dsp.window.move({ direction = "left" }))
 hl.bind(mod .. " + SHIFT + D", hl.dsp.window.move({ direction = "right" }))
 
--- Workspaces (touches azerty 1..5)
+-- ── Workspaces (touches azerty 1..5) ──
 local ws_keys = { "ampersand", "eacute", "quotedbl", "apostrophe", "parenleft" }
 for i, key in ipairs(ws_keys) do
     hl.bind(mod .. " + " .. key, hl.dsp.focus({ workspace = i }))
     hl.bind(mod .. " + SHIFT + " .. key, hl.dsp.window.move({ workspace = i, follow = true }))
 end
 
+-- ── Workspaces relatifs (fleches / molette) ──
 -- Fleches : workspaces relatifs, SANS debordement.
 -- En 0.57 `focus({workspace = "e-1"})` depuis le workspace 1 saute au 10
 -- (comportement cyclique) : plus de « blockage » au premier. On borne donc
@@ -448,13 +450,13 @@ hl.bind(mod .. " + mouse_up", ws_clamp(-1))
 hl.gesture({ fingers = 3, direction = "horizontal", action = "workspace" })
 hl.gesture({ fingers = 4, direction = "horizontal", action = "workspace" })
 
--- Resize (binde = repetition)
+-- ── Resize (binde = repetition) ──
 hl.bind(mod .. " + CTRL + D", hl.dsp.window.resize({ x = 30, y = 0 }), { repeating = true })
 hl.bind(mod .. " + CTRL + Q", hl.dsp.window.resize({ x = -30, y = 0 }), { repeating = true })
 hl.bind(mod .. " + CTRL + Z", hl.dsp.window.resize({ x = 0, y = -30 }), { repeating = true })
 hl.bind(mod .. " + CTRL + S", hl.dsp.window.resize({ x = 0, y = 30 }), { repeating = true })
 
--- Media / son
+-- ── Media / son ──
 hl.bind("XF86AudioRaiseVolume", hl.dsp.exec_cmd("~/.config/scripts/volume.sh up"), { locked = true, repeating = true })
 hl.bind("XF86AudioLowerVolume", hl.dsp.exec_cmd("~/.config/scripts/volume.sh down"), { locked = true, repeating = true })
 hl.bind("XF86AudioMute", hl.dsp.exec_cmd("~/.config/scripts/volume.sh mute"), { locked = true })
@@ -462,22 +464,22 @@ hl.bind("XF86AudioPlay", hl.dsp.exec_cmd("~/.config/hypr/scripts/media-ctl.sh to
 hl.bind("XF86AudioNext", hl.dsp.exec_cmd("~/.config/hypr/scripts/media-ctl.sh next"), { locked = true })
 hl.bind("XF86AudioPrev", hl.dsp.exec_cmd("~/.config/hypr/scripts/media-ctl.sh prev"), { locked = true })
 
--- Luminosite (bindel = repeat + locked)
+-- ── Luminosite (bindel = repeat + locked) ──
 hl.bind("XF86MonBrightnessUp", hl.dsp.exec_cmd("~/.config/scripts/brightness.sh up"), { locked = true, repeating = true })
 hl.bind("XF86MonBrightnessDown", hl.dsp.exec_cmd("~/.config/scripts/brightness.sh down"), { locked = true, repeating = true })
 
--- Screenshot
+-- ── Screenshot ──
 hl.bind("Print", hl.dsp.exec_cmd("~/.config/scripts/screenshot.sh full"))
 hl.bind(mod .. " + Print", hl.dsp.exec_cmd("~/.config/scripts/screenshot.sh area"))
 
--- Panneaux
+-- ── Panneaux ──
 hl.bind(mod .. " + G", hl.dsp.exec_cmd("~/.config/cc/cc.sh"))
 hl.bind(mod .. " + X", hl.dsp.exec_cmd("~/.config/scripts/showdesktop.sh"))
 hl.bind(mod .. " + C", hl.dsp.exec_cmd("~/.config/cc/sidebar/sidebar.sh"))
 hl.bind(mod .. " + I", hl.dsp.exec_cmd("~/.config/settings/settings.sh"))
 hl.bind(mod .. " + N", hl.dsp.exec_cmd("~/.config/aiko/aiko.sh"))
 
--- Souris : deplacer / redimensionner
+-- ── Souris : deplacer / redimensionner ──
 hl.bind(mod .. " + mouse:272", hl.dsp.window.drag(), { mouse = true })
 hl.bind(mod .. " + mouse:273", hl.dsp.window.resize(), { mouse = true })
 

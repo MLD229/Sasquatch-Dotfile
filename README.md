@@ -24,7 +24,7 @@
   - **Panneaux Quickshell faits main** — Control Center (perf + musique + égaliseur), Settings, Sidebar IA 愛子, Playlist MPD
   - **IA locale avec vision (optionnelle, en développement)** — llama.cpp + Qwen2.5-VL, capture de zone → description ; CUDA et les dépendances sont **skippables** à l'installation
   - **MPD local** — socket user isolé, now-playing partout, cava synchronisé, Shazam intégré
-  - **Raccourcis éditables** depuis le panneau Settings (57 binds, sans toucher aux fichiers)
+  - **Raccourcis éditables** depuis le panneau Settings (66 binds, sans toucher aux fichiers)
 
 </details>
 
@@ -134,7 +134,8 @@ Sans ça : `iwctl station wlan0 connect <SSID>` associe le WiFi mais aucune IP n
 <details>
   <summary>Keybinds</summary>
 
-Source de vérité : `hypr/keybinds.conf` (éditable via Settings → RACCOURCIS).
+Source de vérité : `hypr/hyprland.lua` (parsé par Settings → RACCOURCIS ;
+les anciens `hypr/keybinds.conf` et `hypr/conf.d/*.conf` ne sont plus lus).
 
 <details>
   <summary>Here's an image, just in case:</summary>
@@ -199,8 +200,8 @@ systemd user permanent (`sasquatch-cc`, logs : `journalctl --user -u sasquatch-c
 
 **⚙️ Panneau Settings — `Super+I`**
 Sections : **VEILLE** (timeouts hypridle), **APPARENCE** (palette auto/manuelle),
-**HORLOGE** (format waybar + hyprlock), **RACCOURCIS** (57 binds éditables →
-overrides dans `keybinds-user.conf`), **CONTROL PANEL**, **SYSTÈME** (gaps,
+**HORLOGE** (format waybar + hyprlock), **RACCOURCIS** (66 binds éditables, parsés depuis `hypr/hyprland.lua` →
+overrides dans `hypr/keybinds-user.lua`), **CONTROL PANEL**, **SYSTÈME** (gaps,
 rounding, animations). Sauvegarde automatique dans `settings/settings.json`.
 
 **🤖 Sidebar 愛子 Aiko — `Super+N`**
@@ -228,7 +229,7 @@ Sasquatch-Dotfile/
 ├── fastfetch/     ← logo + palette dynamique (bloc SASQUATCH-PALETTE)
 ├── fcitx5/        ← IME japonais (bascule Ctrl+Shift+1, optionnel)
 ├── fish/          ← config.fish (alias, MPD_HOST socket user)
-├── hypr/          ← hyprland.conf → conf.d/, keybinds.conf, hypridle/hyprlock/
+├── hypr/          ← hyprland.lua (source unique), hypridle/hyprlock/
 │                   hyprpaper.conf + scripts (autostart, lock-ja, media-ctl…)
 ├── install.sh     ← installateur (symlinks + paquets + services)
 ├── kitty/ mako/   ← thèmes (bloc SASQUATCH-PALETTE)
