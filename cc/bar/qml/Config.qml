@@ -28,7 +28,7 @@ QtObject {
             radius: 14,
             spacing: 8,
             blockInset: 4,
-            blur: true,
+            blur: false,
             blurRadius: 10,
             persistentWorkspaces: 10
         },
@@ -55,7 +55,10 @@ QtObject {
     // ── Accès typés (les modules n'utilisent que ceux-là) ─────────────────
     readonly property var barOpts: cfg.data.bar || cfg.defaults.bar
     readonly property bool enabled: cfg.optBool(cfg.barOpts, "enabled", true)
-    readonly property string position: cfg.optStr(cfg.barOpts, "position", "left")
+    readonly property string position: {
+        var p = cfg.optStr(cfg.barOpts, "position", "left");
+        return (p === "top" || p === "right") ? p : "left";
+    }
     readonly property int width: cfg.optInt(cfg.barOpts, "width", 40, 32, 240)
     readonly property int marginTop: cfg.optInt(cfg.barOpts, "marginTop", 8, 0, 200)
     readonly property int marginBottom: cfg.optInt(cfg.barOpts, "marginBottom", 8, 0, 200)
@@ -78,7 +81,7 @@ QtObject {
     readonly property int radius: cfg.optInt(cfg.barOpts, "radius", 14, 0, 40)
     readonly property int spacing: cfg.optInt(cfg.barOpts, "spacing", 8, 0, 40)
     readonly property int inset: cfg.optInt(cfg.barOpts, "blockInset", 4, 0, 20)
-    readonly property bool blur: cfg.optBool(cfg.barOpts, "blur", true)
+    readonly property bool blur: cfg.optBool(cfg.barOpts, "blur", false)
     readonly property int blurRadius: cfg.optInt(cfg.barOpts, "blurRadius", 10, 0, 40)
     // v4 §9 : points de workspaces PERSISTANTS (défaut 10, comme l'ancienne
     // waybar). 0 = comportement v3 : on n'affiche que les workspaces existants.
@@ -130,7 +133,10 @@ QtObject {
     readonly property var clockOpts: cfg.data.clock || cfg.defaults.clock
     readonly property string hourFormat: cfg.optStr(cfg.clockOpts, "hourFormat", "HH")
     readonly property string minuteFormat: cfg.optStr(cfg.clockOpts, "minuteFormat", "mm")
-    readonly property string period: cfg.optStr(cfg.clockOpts, "period", "AP")
+    // "" = masquer AM/PM (README §2) : optStr() rejetterait la chaîne vide.
+    readonly property string period: (cfg.clockOpts
+                                      && typeof cfg.clockOpts.period === "string")
+                                     ? cfg.clockOpts.period : "AP"
     readonly property bool calendarIcon: cfg.optBool(cfg.clockOpts, "calendarIcon", true)
 
     readonly property var apps: Array.isArray(cfg.data.apps)
@@ -163,7 +169,7 @@ QtObject {
     readonly property real blockAlpha: cfg.optNum(cfg.appearance, "blockAlpha", 0.0, 0.0, 1.0)
     readonly property real cardAlpha: cfg.optNum(cfg.appearance, "cardAlpha", 0.86, 0.05, 1.0)
     readonly property real hoverAlpha: cfg.optNum(cfg.appearance, "hoverAlpha", 0.16, 0.0, 1.0)
-    readonly property real activeAlpha: cfg.optNum(cfg.appearance, "activeAlpha", 0.95, 0.05, 1.0)
+    readonly property real activeAlpha: cfg.optNum(cfg.appearance, "activeAlpha", 0.30, 0.05, 1.0)
     readonly property real borderAlpha: cfg.optNum(cfg.appearance, "borderAlpha", 0.0, 0.0, 1.0)
     readonly property real borderHoverAlpha: cfg.optNum(cfg.appearance, "borderHoverAlpha", 0.18, 0.0, 1.0)
     // Tailles : glyphes d'icônes, icônes d'app, chiffres de l'horloge, débit.
@@ -216,7 +222,8 @@ QtObject {
             clock: Object.assign({}, d.clock, root.clock || {}),
             apps: Array.isArray(root.apps) ? root.apps : d.apps,
             popups: Object.assign({}, d.popups, root.popups || {}),
-            appearance: Object.assign({}, d.appearance, root.appearance || {})
+            appearance: Object.assign({}, d.appearance, root.appearance || {}),
+            runningApps: Object.assign({}, d.runningApps, root.runningApps || {})
         };
     }
 

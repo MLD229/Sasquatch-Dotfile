@@ -296,11 +296,20 @@ QtObject {
     }
 
     // Fenêtres de la classe, triées par récence (focusHistoryID croissant).
-    function pick(list, cls) {
-        var k = hypr.norm(cls);
+    // Même matching que l'affichage (appWindows) : clés classe + id .desktop
+    // + classe de l'index, et repli classe fenêtre -> id .desktop. Sans ça,
+    // une app épinglée affichée ouverte (dolphin : bar.json dit
+    // org.kde.dolphin, la fenêtre dit dolphin) était relancée au clic au
+    // lieu d'être focalisée.
+    function pick(list, cls, desktopId) {
+        var keys = desktopId ? hypr.appKeys(cls, desktopId) : ({});
+        if (!desktopId)
+            keys[hypr.norm(cls)] = true;
         var out = [];
         for (var i = 0; i < list.length; i++) {
-            if (hypr.norm(list[i].class) === k) {
+            var c = list[i].class;
+            var id = keys[hypr.norm(c)] ? "" : AppIndex.idForClass(c);
+            if (keys[hypr.norm(c)] || (id && keys[hypr.norm(id)])) {
                 var h = (typeof list[i].focusHistoryID === "number")
                         ? list[i].focusHistoryID : 9999;
                 out.push({ win: list[i], hist: h });
@@ -311,11 +320,12 @@ QtObject {
     }
 
     function handle(r, list) {
-        var found = hypr.pick(list, r.cls);
+        var found = hypr.pick(list, r.cls, r.desktop || "");
         if (r.kind === "cycle" && found.length > 1) {
             var idx = r.delta > 0 ? 1 : found.length - 1;
             var t = found[idx % found.length].win;
-            hypr.apply(t.address, t.workspace ? t.workspace.id : -1, r.cls, "cycle");
+            hypr.apply(t.address, t.workspace ? t.workspace.id : -1, r.cls, "cycle",
+                       r.desktop || "");
             return;
         }
         if (found.length === 0) {
@@ -328,12 +338,21 @@ QtObject {
             return;
         }
         var w = found[0].win;
-        hypr.apply(w.address, w.workspace ? w.workspace.id : -1, r.cls, "focus");
+        hypr.apply(w.address, w.workspace ? w.workspace.id : -1, r.cls, "focus",
+                   r.desktop || "");
     }
 
     // Repli sans hyprctl : on relit les toplevels Quickshell.
     function fallback(r) {
-        var w = hypr.bestWindow(r.cls);
+        var w = null;
+        if (r.desktop) {
+            var wins = hypr.appWindows(r.cls, r.desktop);
+            for (var i = 0; i < wins.length; i++)
+                if (!w || hypr.histOf(wins[i]) < hypr.histOf(w))
+                    w = wins[i];
+        } else {
+            w = hypr.bestWindow(r.cls);
+        }
         if (!w) {
             if (r.kind === "activate" && ("" + (r.desktop || "")).length > 0) {
                 AppIndex.launch(r.desktop);
@@ -342,29 +361,32 @@ QtObject {
             hypr.miss(r.cls + " : aucune fenêtre ouverte");
             return;
         }
-        hypr.apply(hypr.addressOf(w), hypr.wsIdOf(w), r.cls, "repli QML");
+        hypr.apply(hypr.addressOf(w), hypr.wsIdOf(w), r.cls, "repli QML",
+                   r.desktop || "");
     }
 
     // Dispatch effectif : workspace cible puis focus de l'adresse (0x…).
-    function apply(addr, ws, cls, why) {
+    function apply(addr, ws, cls, why, desktopId) {
         var cur = hypr.focusedWsId();
         if (ws > 0 && ws !== cur)
             Hyprland.dispatch("workspace " + ws);
         Hyprland.dispatch("focuswindow address:" + hypr.addr0x(addr));
         hypr.note(why + " " + cls + " → " + hypr.addr0x(addr)
                   + " (ws " + ws + ", depuis ws " + cur + ")");
-        hypr.check(hypr.addr0x(addr), cls, true);
+        hypr.check(hypr.addr0x(addr), cls, true, desktopId || "");
     }
 
     // ── Vérification différée (repli unique) ──────────────────────────────
     // Pas un timer de données : une seule vérification 250 ms après un clic.
     property string pendingAddr: ""
     property string pendingCls: ""
+    property string pendingDesktop: ""
     property bool retryAllowed: false
 
-    function check(addr, cls, allowRetry) {
+    function check(addr, cls, allowRetry, desktopId) {
         hypr.pendingAddr = hypr.addr0x(addr);
         hypr.pendingCls = cls || "";
+        hypr.pendingDesktop = desktopId || "";
         hypr.retryAllowed = allowRetry !== false;
         hypr.retryTimer.restart();
     }
@@ -390,7 +412,7 @@ QtObject {
             return;
         hypr.retryAllowed = false;
         hypr.note("cible disparue (" + addr + ") → nouvelle résolution " + cls);
-        hypr.request({ kind: "focus", cls: cls });
+        hypr.request({ kind: "focus", cls: cls, desktop: hypr.pendingDesktop });
     }
 
     property QtObject retryTimer: Timer {
