@@ -95,7 +95,11 @@ fi
 
 # ─── yay ───────────────────────────────
 header "Vérification de yay"
-if ! command -v yay &>/dev/null; then
+if [ "$NO_PACKAGES" = 1 ] && ! command -v yay &>/dev/null; then
+    # --no-packages = test du câblage : ne pas builder yay pour rien.
+    # install_group vérifie la présence via pacman -Qi (toujours là sur Arch).
+    warning "yay absent — ignoré (--no-packages, aucun paquet ne sera installé)"
+elif ! command -v yay &>/dev/null; then
     info "yay non trouvé — installation..."
     sudo pacman -S --needed git base-devel || {
         error "git/base-devel indisponibles (pacman en échec) — corrige puis relance."
@@ -268,14 +272,16 @@ PKGS_AI=(
 )
 
 PKGS_FAILED=()
+PKGS_SKIPPED=()    # absents mais volontairement non installés (--no-packages)
 LINKS_SKIPPED=()   # liens refusés/écrasés-non : à rappeler dans le récapitulatif
 
 # Installe un groupe SANS bloquer : échec → warning + collecte + CONTINUE.
+# Présence vérifiée via pacman -Qi (base locale, pas besoin de yay).
 install_group() {
     local label="$1"; shift
     local missing=() pkg
     for pkg in "$@"; do
-        if ! yay -Qi "$pkg" &>/dev/null; then
+        if ! pacman -Qi "$pkg" &>/dev/null; then
             missing+=("$pkg")
         fi
     done
@@ -285,7 +291,7 @@ install_group() {
     fi
     if [ "$NO_PACKAGES" = 1 ]; then
         warning "$label : ${missing[*]} — non installés (--no-packages)"
-        PKGS_FAILED+=("${missing[@]}")
+        PKGS_SKIPPED+=("${missing[@]}")
         return 1
     fi
     warning "$label manquants : ${missing[*]}"
@@ -296,7 +302,7 @@ install_group() {
     # Échec (partiel ou total) : on identifie ce qui manque encore.
     local still=()
     for pkg in "${missing[@]}"; do
-        yay -Qi "$pkg" &>/dev/null || still+=("$pkg")
+        pacman -Qi "$pkg" &>/dev/null || still+=("$pkg")
     done
     if [ ${#still[@]} -gt 0 ]; then
         error "$label : échec sur ${still[*]} — je continue, à réinstaller ensuite"
@@ -330,8 +336,12 @@ mkdir -p "$CONFIG"
 mkdir -p "$HOME/.local/share/icons"
 mkdir -p "$HOME/songs"                 # bibliothèque musicale (mpd.conf music_directory)
 mkdir -p "$HOME/.local/share/mpd/playlists"   # MPD : socket + state PAR USER (mpd.conf) — sinon mpd refuse de démarrer
-xdg-user-dirs-update
-success "Dossiers XDG créés"
+if command -v xdg-user-dirs-update &>/dev/null; then
+    xdg-user-dirs-update
+    success "Dossiers XDG créés"
+else
+    warning "xdg-user-dirs-update absent (paquet xdg-user-dirs) — dossiers XDG non initialisés"
+fi
 
 # ─── Fonction symlink ───────────────────
 # Vérifie que la source EXISTE avant de créer le lien
@@ -381,10 +391,13 @@ if [ ! -f "${LOGIND}.bak-sasquatch" ]; then
     info "Backup créé : ${LOGIND}.bak-sasquatch"
 fi
 
+# Lignes commentées ET déjà réglées (ex. HandleLidSwitch=suspend) : sans
+# les formes non commentées, un réglage existant restait en place en silence
+# et le capot ne verrouillait pas, malgré le backup et l'intention affichée.
 sudo sed -i \
-    -e 's/^#HandleLidSwitch=.*/HandleLidSwitch=lock/' \
-    -e 's/^#HandleLidSwitchExternalPower=.*/HandleLidSwitchExternalPower=lock/' \
-    -e 's/^#HandleLidSwitchDocked=.*/HandleLidSwitchDocked=lock/' \
+    -e 's/^#\?HandleLidSwitch=.*/HandleLidSwitch=lock/' \
+    -e 's/^#\?HandleLidSwitchExternalPower=.*/HandleLidSwitchExternalPower=lock/' \
+    -e 's/^#\?HandleLidSwitchDocked=.*/HandleLidSwitchDocked=lock/' \
     "$LOGIND"
 
 grep -q "^HandleLidSwitch=" "$LOGIND" || \
@@ -486,8 +499,15 @@ if [ -f "$BRAVE_DESKTOP_SRC" ]; then
     mkdir -p "$(dirname "$BRAVE_DESKTOP_DST")"
     if [ ! -f "$BRAVE_DESKTOP_DST" ] || ! grep -q 'load-extension' "$BRAVE_DESKTOP_DST"; then
         cp "$BRAVE_DESKTOP_SRC" "$BRAVE_DESKTOP_DST"
-        sed -i "s|^Exec=brave |Exec=brave --load-extension=$HOME/.config/cc/browser-bridge |" "$BRAVE_DESKTOP_DST"
-        success "brave-browser.desktop patché (extension CC chargée)"
+        # Le .desktop de brave-bin peut écrire Exec=/usr/bin/brave (ou
+        # brave-browser[-stable]) : l'ancien motif ^Exec=brave ne matchait
+        # alors rien, et le succès était annoncé quand même.
+        sed -i -E "s#^Exec=(/usr/bin/)?(brave|brave-browser|brave-browser-stable)([[:space:]])#Exec=\1\2 --load-extension=$HOME/.config/cc/browser-bridge\3#" "$BRAVE_DESKTOP_DST"
+        if grep -q 'load-extension' "$BRAVE_DESKTOP_DST"; then
+            success "brave-browser.desktop patché (extension CC chargée)"
+        else
+            warning "brave-browser.desktop NON patché (forme Exec= non reconnue) — extension CC absente via rofi, présente via Super+W"
+        fi
     else
         success "brave-browser.desktop déjà patché"
     fi
@@ -727,6 +747,8 @@ header "Récapitulatif"
 if [ ${#PKGS_FAILED[@]} -gt 0 ]; then
     warning "Paquets NON installés (${#PKGS_FAILED[@]}) : ${PKGS_FAILED[*]}"
     warning "  → Relance : yay -S --needed --noconfirm ${PKGS_FAILED[*]}"
+elif [ ${#PKGS_SKIPPED[@]} -gt 0 ]; then
+    warning "Paquets absents, volontairement non installés (--no-packages, ${#PKGS_SKIPPED[@]}) : ${PKGS_SKIPPED[*]}"
 else
     success "Tous les paquets requis sont présents"
 fi
@@ -741,5 +763,9 @@ if [ ! -x "$HOME/.local/bin/llama-server" ] && ! command -v llama-server >/dev/n
     info "Aiko (Super+N) : llama-server absent — bash $DOTDIR/aiko/installer.sh (build Vulkan ~80 tok/s, ou paquet CPU seul 12,8 tok/s)"
 fi
 
-echo -e "\n${GREEN}${BOLD}━━━ Sasquatch-Dotfile installé avec succès ! ━━━${NC}"
+if [ ${#PKGS_FAILED[@]} -gt 0 ] || [ ${#LINKS_SKIPPED[@]} -gt 0 ]; then
+    echo -e "\n${YELLOW}${BOLD}━━━ Sasquatch-Dotfile installé AVEC des manques (voir récapitulatif ci-dessus) ━━━${NC}"
+else
+    echo -e "\n${GREEN}${BOLD}━━━ Sasquatch-Dotfile installé avec succès ! ━━━${NC}"
+fi
 echo -e "${YELLOW}  → Redémarre ta session pour appliquer tous les changements.${NC}\n"
