@@ -143,6 +143,12 @@ def _safe_int(v, default=0):
         return default
 
 
+def _safe_str(v):
+    """Chaîne ou "" : un champ JSON mal typé (nombre, liste…) ne doit pas
+    couper la connexion sur .strip(), la route répond son 400 habituel."""
+    return v.strip() if isinstance(v, str) else ""
+
+
 def _not_found(self):
     self.send_response(404)
     self.send_header("Content-Type", "text/plain")
@@ -375,14 +381,28 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
     def _body_json(self):
-        length = int(self.headers.get("Content-Length", 0) or 0)
+        try:
+            length = int(self.headers.get("Content-Length", 0) or 0)
+        except (TypeError, ValueError):
+            self.close_connection = True
+            return {}
         if length <= 0:
+            return {}
+        if length > 1024 * 1024:
+            # Aucun POST légitime n'approche 1 Mio (widgets, notes, pont web) :
+            # ne pas lire un corps démesuré, et fermer plutôt que désynchroniser
+            # le keep-alive HTTP/1.1 sur des octets non consommés.
+            self.close_connection = True
             return {}
         raw = self.rfile.read(length)
         try:
-            return json.loads(raw.decode("utf-8"))
+            data = json.loads(raw.decode("utf-8"))
         except Exception:
             return {}
+        # Toutes les routes attendent un objet : une liste/nombre/chaîne JSON
+        # donnait un AttributeError (connexion coupée, traceback) au lieu du
+        # 400 JSON de la route.
+        return data if isinstance(data, dict) else {}
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -592,7 +612,7 @@ class Handler(BaseHTTPRequestHandler):
             # {mode: dnd|lite|bluesun|blur|gaming|nosleep, on: bool, kelvin?}
             # La réponse contient `real` : l'état RELU après application, que
             # le widget affiche (jamais une supposition optimiste).
-            mode = (body.get("mode") or "").strip()
+            mode = _safe_str(body.get("mode"))
             on = bool(body.get("on"))
             if mode not in ("dnd", "lite", "bluesun", "blur", "gaming", "nosleep"):
                 self._json({"ok": False, "error": "mode inconnu: %s" % mode}, 400)
@@ -624,7 +644,7 @@ class Handler(BaseHTTPRequestHandler):
 
         if path == "/api/notifications":
             # {op: "dismiss-all"} | {op: "dismiss", id: N} → état RELU ensuite.
-            op = (body.get("op") or "").strip()
+            op = _safe_str(body.get("op"))
             if op not in ("dismiss-all", "dismiss"):
                 self._json({"ok": False, "error": "op inconnue: %r" % op}, 400)
                 return
@@ -776,7 +796,12 @@ class Handler(BaseHTTPRequestHandler):
             self._json(do_translate())
             return
         if path == "/api/imgsearch":
-            q = (body.get("q") or "").strip()
+            if "q" in body and not isinstance(body.get("q"), str):
+                # q mal typé ≠ q absent : absent lance l'OCR de sélection,
+                # un nombre ne doit pas déclencher slurp.
+                self._json({"ok": False, "error": "q doit être une chaîne"}, 400)
+                return
+            q = _safe_str(body.get("q"))
             self._json(do_imgsearch(q if q else None))
             return
         if path == "/api/close":
@@ -814,6 +839,7 @@ def main():
         _stop_cava()
     threading.Thread(target=_cava_idle_watchdog, daemon=True).start()
     httpd = ThreadingHTTPServer((HOST, PORT), Handler)
+    httpd.daemon_threads = True  # comme sidebar/aiko : arrêt non retardé par un thread
     httpd.serve_forever()
 
 

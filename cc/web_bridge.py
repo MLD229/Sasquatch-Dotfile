@@ -44,6 +44,17 @@ _STALE_AFTER = 5.0     # au-delà : la source web est considérée morte
 _CMD_TIMEOUT = 3.0     # au-delà : la commande en attente est périmée
 
 
+def _f(v):
+    try:
+        return float(v or 0)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _s(v):
+    return v if isinstance(v, str) and v else None
+
+
 def _fresh():
     return time.time() - _state["last_seen"] <= _STALE_AFTER
 
@@ -64,14 +75,14 @@ def handle_web_post(body):
             "token_ok": True,
             "playing": playing,
             "paused": bool(body.get("paused")),
-            "title": body.get("title") or None,
-            "artist": body.get("artist") or None,
-            "album": body.get("album") or None,
-            "art": body.get("art") or None,
-            "duration": float(body.get("duration") or 0),
-            "position": float(body.get("position") or 0),
-            "url": body.get("url") or None,
-            "player": body.get("player") or None,
+            "title": _s(body.get("title")),
+            "artist": _s(body.get("artist")),
+            "album": _s(body.get("album")),
+            "art": _s(body.get("art")),
+            "duration": _f(body.get("duration")),
+            "position": _f(body.get("position")),
+            "url": _s(body.get("url")),
+            "player": _s(body.get("player")),
             "last_seen": time.time(),
         })
         cmd = _command

@@ -179,7 +179,7 @@ def tasks(action="list", **kw):
     d = _tasks_read()
     items = d["items"]
     if action == "add":
-        t = (kw.get("text") or "").strip()
+        t = kw.get("text").strip() if isinstance(kw.get("text"), str) else ""
         if t:
             items.append({"id": int(time.time() * 1000), "text": t[:200],
                           "done": False, "at": time.strftime("%Y-%m-%d %H:%M")})
