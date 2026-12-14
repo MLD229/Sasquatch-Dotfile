@@ -382,6 +382,95 @@ def _fit_place(targets, width, height, mx, my, gx, gy):
     return cases, cols, rows, cw, ch
 
 
+class _Space(object):
+    """Espace de travail de l'hôte : pixels (fond) ou cellules (cc)."""
+
+    def __init__(self, host, margin, gap, scr_w, scr_h):
+        self.cells = (host == "cc")
+        self.margin = margin
+        self.gap = gap
+        if self.cells:
+            col_px = scr_w / float(CC_COLUMNS)
+            self.width = float(CC_COLUMNS)
+            self.height = float(max(1, int(scr_h // CC_ROW_PX)))
+            self.mx = float(math.ceil(margin / col_px))
+            self.my = float(math.ceil(margin / CC_ROW_PX))
+            self.gx = float(max(0, int(round(gap / col_px))))
+            self.gy = float(max(0, int(round(gap / CC_ROW_PX))))
+            self.unit = "cellules"
+            self.marg_txt, self.gap_txt = int(round(self.mx)), int(round(self.gy))
+        else:
+            self.width, self.height = scr_w, scr_h
+            self.mx = self.my = margin
+            self.gx = self.gy = gap
+            self.unit = "px"
+            self.marg_txt, self.gap_txt = int(round(margin)), int(round(gap))
+
+
+def _select(instances, host, ids):
+    """(instances de l'hôte, cibles, raisons d'échec déjà connues, erreur ou None).
+
+    `ids` absent = tous les widgets de l'hôte ; sinon seuls ceux listés sont
+    déplacés, les autres deviennent des OBSTACLES. Un id inconnu est une
+    raison d'échec (donc tout ou rien)."""
+    host_insts = [i for i in instances
+                  if isinstance(i, dict) and i.get("host") == host]
+    if ids is None:
+        return host_insts, list(host_insts), {}, None
+    if not isinstance(ids, (list, tuple)):
+        return host_insts, [], {}, "`ids` doit être une liste"
+    wanted = [str(v) for v in ids]
+    wanted_set = set(wanted)
+    known = set(i.get("id") for i in host_insts)
+    targets = [i for i in host_insts if i.get("id") in wanted_set]
+    reasons = {}
+    for missing in wanted:
+        if missing not in known:
+            reasons[missing] = "instance absente de l'hôte %s" % host
+    return host_insts, targets, reasons, None
+
+
+def _candidates(effective, w, h, index, sp, smap, corner, target_y, cols, rows, count):
+    """(positions à essayer dans l'ordre de préférence, raison d'échec) du widget."""
+    step = 1.0 if sp.cells else CELL_PX
+    if effective in ("theme", "auto"):
+        cands = _theme_order(w, h, sp.width, sp.height, smap)
+        if effective == "auto":
+            cands = cands + _grid_order(w, h, sp.width, sp.height, sp.mx, sp.my, step)
+        return cands, "plus de zone libre avec ces marges"
+    if effective == "grid":
+        return (_grid_order(w, h, sp.width, sp.height, sp.mx, sp.my, step),
+                "plus de cellule libre sur la grille")
+    if effective == "stack":
+        return (_stack_order(w, h, sp.width, sp.height, sp.mx, sp.my, sp.gy, corner),
+                "plus de colonne disponible — écran saturé depuis le coin %s "
+                "(marges %d %s, espacement %d %s)"
+                % (corner, sp.marg_txt, sp.unit, sp.gap_txt, sp.unit))
+    if effective == "center":
+        return (_center_order(w, h, sp.width, sp.height, sp.mx, sp.my, sp.gy, target_y),
+                "plus de colonne disponible — écran saturé autour du centre "
+                "(marges %d %s, espacement %d %s)"
+                % (sp.marg_txt, sp.unit, sp.gap_txt, sp.unit))
+    return (_spread_order(w, h, index, sp.width, sp.height, sp.mx, sp.my, sp.gy, cols, rows),
+            "case de la répartition trop petite (%d colonnes pour %d widgets)"
+            % (cols, count))
+
+
+def _entries(placed, sp):
+    """Géométries de sortie : cellules entières (cc) ou fractions floor 4 déc. (fond)."""
+    entries = []
+    for iid, (x, y, w, h) in placed:
+        if sp.cells:
+            entries.append({"id": iid, "col": int(x), "row": int(y),
+                            "w": int(w), "h": int(h)})
+        else:
+            entries.append({"id": iid,
+                            "x": math.floor(x / sp.width * 10000.0) / 10000.0,
+                            "y": math.floor(y / sp.height * 10000.0) / 10000.0,
+                            "w": int(round(w)), "h": int(round(h))})
+    return entries
+
+
 def place(instances, host="background", strategy="auto", margin=24, gap=12,
           corner="tr", ids=None, screen=(1920, 1080),
           wallpaper=None, lumgrid=None):
@@ -403,37 +492,12 @@ def place(instances, host="background", strategy="auto", margin=24, gap=12,
     except (TypeError, ValueError, IndexError):
         return _fail(strategy, {}, "paramètres numériques invalides (margin/gap/screen)")
 
-    host_insts = [i for i in instances
-                  if isinstance(i, dict) and i.get("host") == host]
-    known = set(i.get("id") for i in host_insts)
-    reasons = {}
-    if ids is None:
-        targets = list(host_insts)
-    else:
-        if not isinstance(ids, (list, tuple)):
-            return _fail(strategy, {}, "`ids` doit être une liste")
-        wanted = [str(v) for v in ids]
-        targets = [i for i in host_insts if i.get("id") in set(wanted)]
-        for missing in wanted:
-            if missing not in known:
-                reasons[missing] = "instance absente de l'hôte %s" % host
+    host_insts, targets, reasons, error = _select(instances, host, ids)
+    if error:
+        return _fail(strategy, {}, error)
     if not targets and not reasons:
         return _fail(strategy, {}, "aucun widget à placer sur l'hôte %s" % host)
-
-    # Espace de travail : pixels (fond) ou cellules (cc).
-    cells = (host == "cc")
-    if cells:
-        col_px = scr_w / float(CC_COLUMNS)
-        width = float(CC_COLUMNS)
-        height = float(max(1, int(scr_h // CC_ROW_PX)))
-        mx = float(math.ceil(margin / col_px))
-        my = float(math.ceil(margin / CC_ROW_PX))
-        gx = float(max(0, int(round(gap / col_px))))
-        gy = float(max(0, int(round(gap / CC_ROW_PX))))
-    else:
-        width, height = scr_w, scr_h
-        mx = my = margin
-        gx = gy = gap
+    sp = _Space(host, margin, gap, scr_w, scr_h)
 
     # ── Stratégie `fit` (« Remplir ») ───────────────────────────────────────
     # Le seul mode qui MODIFIE la taille : la surface utile est découpée en n
@@ -442,36 +506,28 @@ def place(instances, host="background", strategy="auto", margin=24, gap=12,
     # widgets de taille fixe posés au hasard. `cc` est un board en cellules qui
     # défile → pas de fit (refus explicite, jamais un géo bancale).
     if strategy == "fit":
-        if cells:
+        if sp.cells:
             return _fail(strategy, {"": "hôte cc (board en cellules)"},
                          "Remplir : réservé au fond d'écran")
-        fitted = _fit_place(targets, width, height, mx, my, gx, gy)
+        fitted = _fit_place(targets, sp.width, sp.height, sp.mx, sp.my, sp.gx, sp.gy)
         if fitted is None:
             return _fail(strategy, {"": "cases < %dx%d px" % (FIT_MIN_W, FIT_MIN_H)},
                          "pas assez de place pour %d widget(s) avec ces marges"
                          % len(targets))
         cases, cols, rows, cw, ch = fitted
-        entries = []
-        for iid, (x, y, w, h) in cases:
-            entries.append({
-                "id": iid,
-                "x": math.floor(x / width * 10000.0) / 10000.0,
-                "y": math.floor(y / height * 10000.0) / 10000.0,
-                "w": int(round(w)), "h": int(round(h)),
-            })
-        return {"ok": True, "strategy": strategy, "placed": entries,
+        return {"ok": True, "strategy": strategy, "placed": _entries(cases, sp),
                 "unplaced": [], "reason": "",
                 "note": "%d×%d cases de %d×%d px"
                         % (cols, rows, int(round(cw)), int(round(ch)))}
 
     target_ids = set(id(i) for i in targets)
-    obstacles = []
+    occupied = []                      # obstacles d'abord, puis les widgets posés
     for inst in host_insts:
         if id(inst) in target_ids:
             continue
         rect = _rect_of(inst, host, scr_w, scr_h)
         if rect is not None:
-            obstacles.append(rect)
+            occupied.append(rect)
 
     # `theme` sans grille de score (ni lumgrid ni PIL) : repli empilé en haut à
     # droite, comme le wallclock qui retombe au centre bas sans imagerie.
@@ -486,17 +542,10 @@ def place(instances, host="background", strategy="auto", margin=24, gap=12,
         note = "pas de luminance disponible : ordre de balayage pur"
 
     placed = []
-    occupied = list(obstacles)
     total_h = sum((_size_of(i, host) or (0.0, 0.0))[1] for i in targets)
-    target_y = max(my, (height - (total_h + gy * max(0, len(targets) - 1))) / 2.0)
+    target_y = max(sp.my, (sp.height - (total_h + sp.gy * max(0, len(targets) - 1))) / 2.0)
     cols = max(1, int(math.ceil(math.sqrt(len(targets)))))
     rows = int(math.ceil(len(targets) / float(cols)))
-    if cells:
-        unit = "cellules"
-        marg_txt, gap_txt = int(round(mx)), int(round(gy))
-    else:
-        unit = "px"
-        marg_txt, gap_txt = int(round(margin)), int(round(gap))
 
     for index, inst in enumerate(targets):
         iid = inst.get("id")
@@ -505,55 +554,25 @@ def place(instances, host="background", strategy="auto", margin=24, gap=12,
             reasons[iid] = "géométrie illisible"
             continue
         w, h = size
-        if w > width - 2 * mx + EPS:
+        if w > sp.width - 2 * sp.mx + EPS:
             reasons[iid] = ("%d px de large pour %d px disponibles avec %d px de marge"
-                            % (w, width - 2 * mx, margin))
+                            % (w, sp.width - 2 * sp.mx, margin))
             continue
-        if h > height - 2 * my + EPS:
+        if h > sp.height - 2 * sp.my + EPS:
             reasons[iid] = ("%d px de haut pour %d px disponibles avec %d px de marge"
-                            % (h, height - 2 * my, margin))
+                            % (h, sp.height - 2 * sp.my, margin))
             continue
 
-        if effective in ("theme", "auto"):
-            candidates = _theme_order(w, h, width, height, smap)
-            if effective == "auto":
-                candidates = candidates + _grid_order(w, h, width, height, mx, my,
-                                                      CELL_PX if not cells else 1.0)
-            why = "plus de zone libre avec ces marges"
-        elif effective == "grid":
-            candidates = _grid_order(w, h, width, height, mx, my,
-                                     CELL_PX if not cells else 1.0)
-            why = "plus de cellule libre sur la grille"
-        elif effective == "stack":
-            candidates = _stack_order(w, h, width, height, mx, my, gy, corner)
-            why = ("plus de colonne disponible — écran saturé depuis le coin %s "
-                   "(marges %d %s, espacement %d %s)"
-                   % (corner, marg_txt, unit, gap_txt, unit))
-        elif effective == "center":
-            candidates = _center_order(w, h, width, height, mx, my, gy,
-                                       target_y)
-            why = ("plus de colonne disponible — écran saturé autour du centre "
-                   "(marges %d %s, espacement %d %s)"
-                   % (marg_txt, unit, gap_txt, unit))
-        else:
-            candidates = _spread_order(w, h, index, width, height, mx, my, gy,
-                                       cols, rows)
-            why = ("case de la répartition trop petite (%d colonnes pour %d widgets)"
-                   % (cols, len(targets)))
-
-        done = False
-        rect = None
+        candidates, why = _candidates(effective, w, h, index, sp, smap, corner,
+                                      target_y, cols, rows, len(targets))
         for cand in candidates:
-            rect = _snap(cand, cells)
-            if not _fits(rect, width, height, mx, my):
-                continue
-            if not _free(rect, occupied, gx, gy):
-                continue
-            occupied.append(rect)
-            placed.append((iid, rect))
-            done = True
-            break
-        if not done:
+            rect = _snap(cand, sp.cells)
+            if _fits(rect, sp.width, sp.height, sp.mx, sp.my) \
+                    and _free(rect, occupied, sp.gx, sp.gy):
+                occupied.append(rect)
+                placed.append((iid, rect))
+                break
+        else:
             reasons[iid] = why
 
     if reasons or not placed:
@@ -563,15 +582,5 @@ def place(instances, host="background", strategy="auto", margin=24, gap=12,
                 "%s (%s)" % (k, reasons[k]) for k in reasons)
         return out
 
-    entries = []
-    for iid, (x, y, w, h) in placed:
-        if cells:
-            entries.append({"id": iid, "col": int(x), "row": int(y),
-                            "w": int(w), "h": int(h)})
-        else:
-            entries.append({"id": iid,
-                            "x": math.floor(x / width * 10000.0) / 10000.0,
-                            "y": math.floor(y / height * 10000.0) / 10000.0,
-                            "w": int(round(w)), "h": int(round(h))})
-    return {"ok": True, "strategy": strategy, "placed": entries,
+    return {"ok": True, "strategy": strategy, "placed": _entries(placed, sp),
             "unplaced": [], "reason": "", "note": note}

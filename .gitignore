@@ -45,3 +45,4 @@ docs/*.log
 # chargés par hyprland.lua via pcall(dofile) — absents = ignorés)
 hypr/theme.lua
 hypr/keybinds-user.lua
+.widgets.json.lock

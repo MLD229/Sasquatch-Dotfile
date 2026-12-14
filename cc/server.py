@@ -39,7 +39,7 @@ from palette import read_palette
 import sysinfo
 from wallpaper import (list_wallpapers, set_folder, apply_wallpaper,
                        pick_path, thumbnail, random_wallpaper, lumgrid)
-import widgets_json
+import widgets_routes
 import notes as notes_db
 from playlist import (playlist_status, playlist_list, playlist_toggle,
                       playlist_play, playlist_playtoggle, playlist_stop,
@@ -484,10 +484,10 @@ class Handler(BaseHTTPRequestHandler):
             self._json(lumgrid())
             return
 
-        if path == "/api/widgets":
+        if path == widgets_routes.PATH:
             # Instances du système de widgets (widgets.json, lu seul).
-            doc = widgets_json.get()
-            self._json({"ok": True, "revision": doc.get("revision", 0), "data": doc})
+            code, payload = widgets_routes.handle_get()
+            self._json(payload, code)
             return
 
         if path == "/api/notifications":
@@ -613,15 +613,13 @@ class Handler(BaseHTTPRequestHandler):
             self._json(rep)
             return
 
-        if path == "/api/widgets":
-            # Écriture des instances : UNIQUEMENT par widgets_json.apply
-            # (clamp sur les bornes du registre, révision, écriture atomique).
-            # `op: "autoplace"` suit le même chemin : le calcul est dans
-            # cc/autoplace.py, mais c'est apply() qui écrit (un seul écrivain).
-            try:
-                self._json(widgets_json.apply(body))
-            except ValueError as exc:
-                self._json({"ok": False, "error": str(exc)}, 400)
+        if path == widgets_routes.PATH:
+            # Écriture des instances : UNIQUEMENT par widgets_json.apply, via
+            # widgets_routes (clamp sur les bornes du registre, révision,
+            # écriture atomique, 400 si l'opération est refusée). `autoplace`
+            # suit le même chemin : un seul écrivain.
+            code, payload = widgets_routes.handle_post(body)
+            self._json(payload, code)
             return
 
         if path == "/api/notifications":
