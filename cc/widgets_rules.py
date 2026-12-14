@@ -107,6 +107,9 @@ def variant_of(entry, variant):
     variants = entry.get("variants") or {}
     if variant is None:
         variant = entry.get("defaultVariant") or (list(variants)[0] if variants else "normal")
+    if not isinstance(variant, str):
+        # Un type non hachable (liste, objet) ferait lever une TypeError au `in`.
+        raise OpError("variante invalide pour %r : chaîne attendue" % entry.get("id"))
     if variant not in variants:
         raise OpError("variante inconnue pour %r : %r" % (entry.get("id"), variant))
     return variant
@@ -125,6 +128,31 @@ def variant_cell(entry, variant):
 
 
 # ── Écran ───────────────────────────────────────────────────────────────────
+def explicit_screen(op):
+    """(w, h) si `op["screen"]` est une taille d'écran valide, sinon None.
+
+    Sert aussi à relire la résolution mémorisée dans le bloc `placement`
+    (même forme `{w, h}`) : un document ancien ou abîmé donne simplement None.
+    """
+    src = op.get("screen") if isinstance(op, dict) else None
+    if not isinstance(src, dict):
+        return None
+    raw_w = src.get("w")
+    raw_h = src.get("h")
+    if isinstance(raw_w, bool) or isinstance(raw_h, bool):
+        return None
+    if not isinstance(raw_w, (int, float)) or not isinstance(raw_h, (int, float)):
+        return None
+    if raw_w != raw_w or raw_h != raw_h or abs(raw_w) == float("inf") \
+            or abs(raw_h) == float("inf"):
+        return None                      # NaN / ±inf : round() lèverait une erreur
+    w = int(round(float(raw_w)))
+    h = int(round(float(raw_h)))
+    if w < 200 or h < 200:
+        return None
+    return (w, h)
+
+
 def screen_of(op, fallback=None):
     """(w, h) de l'écran réel si le client le dit, sinon repli nominal.
 
@@ -132,19 +160,7 @@ def screen_of(op, fallback=None):
     `x + w/écran <= 1` (brief bugs §1.2). Le Studio et l'hôte de fond envoient
     donc `screen: {w, h}` ; un curl sans ce champ retombe sur 1920x1080.
     """
-    fallback = fallback or NOMINAL_SCREEN
-    src = op.get("screen") if isinstance(op, dict) else None
-    if not isinstance(src, dict):
-        return fallback
-    raw_w = src.get("w")
-    raw_h = src.get("h")
-    if not isinstance(raw_w, (int, float)) or not isinstance(raw_h, (int, float)):
-        return fallback
-    w = int(round(float(raw_w)))
-    h = int(round(float(raw_h)))
-    if w < 200 or h < 200:
-        return fallback
-    return (w, h)
+    return explicit_screen(op) or fallback or NOMINAL_SCREEN
 
 
 def bg_bounds(width, height, screen):

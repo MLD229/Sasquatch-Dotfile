@@ -23,7 +23,7 @@ import widgets_doc as doc_ops
 from widgets_rules import (GRID_COLUMNS, GRID_ROWS_MAX, OpError, clean_geo,
                            clean_options, clean_style, entry_of, host_of, px,
                            require_component, screen_of, to_int, variant_cell,
-                           variant_of, GEO_KEYS)
+                           variant_of, GEO_KEYS, explicit_screen)
 
 # Fonctions fournies par la façade, résolues À CHAQUE appel (donc surchargeables).
 IO = collections.namedtuple("IO", "read write registry registry_file wallpaper")
@@ -221,6 +221,7 @@ def _autoplace(c):
     # Mémorisé : c'est ce bloc qui fait « suivre » le placement quand le papier
     # peint change (op `reapply`, appelée par apply-wallpaper.sh). `auto` =
     # l'interrupteur « Suivre le fond d'écran » du Studio.
+    previous = doc.get("placement")
     doc["placement"] = {
         "strategy": strategy,
         "margin": margin,
@@ -229,6 +230,13 @@ def _autoplace(c):
         "host": host,
         "auto": bool(op.get("auto", True)),
     }
+    # Résolution réelle : mémorisée pour que `reapply` (qui n'a pas de client
+    # derrière lui) replace sur le bon écran. Sans `screen` valide dans cette
+    # requête, on garde celle déjà connue ; un document ancien n'en a pas et
+    # `reapply` retombe alors sur le repli nominal, comme avant.
+    known = explicit_screen(op) or explicit_screen(previous)
+    if known:
+        doc["placement"]["screen"] = {"w": known[0], "h": known[1]}
     return None, {"placed": placed, "unplaced": [], "strategy": strategy,
                   "note": computed.get("note", ""), "placement": doc["placement"]}
 
@@ -241,12 +249,14 @@ HANDLERS = {
 
 
 # ── Point d'entrée ──────────────────────────────────────────────────────────
-def _reapply(io):
+def _reapply(io, request):
     """`reapply` : rejoue le DERNIER placement mémorisé (le fond « suit »).
 
     apply-wallpaper.sh l'appelle après chaque changement de papier peint.
     `auto: false` (Studio) = on ne touche à rien. Renvoie (réponse, None) si
-    ignoré, sinon (None, opération autoplace équivalente).
+    ignoré, sinon (None, opération autoplace équivalente). La résolution est
+    celle mémorisée avec le placement ; un `screen: {w, h}` valide dans la
+    requête `reapply` la remplace (changement de moniteur).
     """
     doc0 = io.read()
     remembered = doc0.get("placement") or {}
@@ -256,6 +266,8 @@ def _reapply(io):
                 "reason": "placement auto désactivé"}, None
     op = dict(remembered)
     op["op"] = "autoplace"
+    if explicit_screen(request):
+        op["screen"] = request["screen"]
     return None, op
 
 
@@ -270,7 +282,7 @@ def apply(op, io):
         raise OpError("opération inconnue : %r" % kind)
 
     if kind == "reapply":
-        early, op = _reapply(io)
+        early, op = _reapply(io, op)
         if early is not None:
             return early
         kind = "autoplace"

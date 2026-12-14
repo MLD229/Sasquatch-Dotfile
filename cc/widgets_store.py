@@ -37,7 +37,9 @@ def read_doc(path):
         return default_document()
     except OSError as exc:
         raise OpError("widgets.json illisible : %s" % exc)
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:
+        # JSONDecodeError, mais aussi UnicodeDecodeError (octets non UTF-8) et
+        # imbrication démesurée : tous sont un fichier corrompu, pas un plantage.
         raise OpError("widgets.json invalide : %s" % exc)
     if not isinstance(doc, dict) or not isinstance(doc.get("instances"), list):
         raise OpError("widgets.json invalide (tableau `instances` attendu)")
@@ -82,8 +84,10 @@ def load_registry(path):
             data = json.load(f)
     except OSError as exc:
         raise OpError("registre illisible : %s" % exc)
-    except json.JSONDecodeError as exc:
+    except (ValueError, RecursionError) as exc:
         raise OpError("registre invalide : %s" % exc)
+    if not isinstance(data, dict) or not isinstance(data.get("widgets") or [], list):
+        raise OpError("registre invalide (liste `widgets` attendue)")
     entries = {}
     for item in data.get("widgets") or []:
         if isinstance(item, dict) and isinstance(item.get("id"), str):
