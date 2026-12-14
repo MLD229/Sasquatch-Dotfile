@@ -12,6 +12,11 @@ import Sasquatch.Widgets 1.0
 Item {
     id: sysPage
 
+    // Refcount Env : stats seulement quand la page est affichée.
+    Component.onCompleted: Env.want("systempage:env", "stats", sysPage.visible)
+    onVisibleChanged: Env.want("systempage:env", "stats", sysPage.visible)
+    Component.onDestruction: Env.want("systempage:env", "stats", false)
+
     // Sondé par le shell ; repli sur la sonde partagée d'Env (page autonome).
     property var stats: Env.stats
 

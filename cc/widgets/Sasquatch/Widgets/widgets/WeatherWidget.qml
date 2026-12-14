@@ -15,6 +15,17 @@ import Sasquatch.Widgets 1.0
 
 WidgetBase {
     id: root
+
+    // Refcount Env : ne poller que si ce widget est affiché (voir Env.want).
+    readonly property var envTopics: ["weather"]
+    readonly property string envKey: root.instanceId + ":env"
+    function envSync(on) {
+        for (var i = 0; i < root.envTopics.length; ++i)
+            Env.want(root.envKey, root.envTopics[i], on);
+    }
+    Component.onCompleted: root.envSync(root.visible)
+    onVisibleChanged: root.envSync(root.visible)
+    Component.onDestruction: root.envSync(false)
     widgetType: "weather"
 
     readonly property var w: (Env.weather && typeof Env.weather === "object") ? Env.weather : ({})

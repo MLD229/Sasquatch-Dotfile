@@ -16,6 +16,17 @@ import Sasquatch.Widgets 1.0
 
 WidgetBase {
     id: root
+
+    // Refcount Env : ne poller que si ce widget est affiché (voir Env.want).
+    readonly property var envTopics: ["tasks"]
+    readonly property string envKey: root.instanceId + ":env"
+    function envSync(on) {
+        for (var i = 0; i < root.envTopics.length; ++i)
+            Env.want(root.envKey, root.envTopics[i], on);
+    }
+    Component.onCompleted: root.envSync(root.visible)
+    onVisibleChanged: root.envSync(root.visible)
+    Component.onDestruction: root.envSync(false)
     widgetType: "calendar"
 
     readonly property int innerH: Math.max(8, root.height - 2 * root.pad)

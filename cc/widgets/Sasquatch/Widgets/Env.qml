@@ -218,10 +218,56 @@ QtObject {
         }
     }
 
+
+    // ── Consommateurs : comptage de références par topic ──────────────────
+    // Même modèle que Music.wantViz : un widget s'enregistre (clé stable =
+    // instanceId + rôle) pour chaque topic qu'il AFFICHE, et se désenregistre
+    // quand il se cache ou disparaît. Topic sans consommateur = ni timer, ni
+    // requête, ni process. Premier consommateur = lecture immédiate
+    // (triggeredOnStart au passage de `running` à true).
+    // Topics : "weather" | "stats" | "tasks" | "sound" | "battery".
+    // L'horloge (now/tick) reste locale et toujours active : aucune requête.
+    readonly property bool surfaceVisible: Music.surfaceVisible
+
+    property int weatherRefs: 0
+    property int statsRefs: 0
+    property int tasksRefs: 0
+    property int soundRefs: 0
+    property int batteryRefs: 0
+
+    readonly property bool weatherActive: env.weatherRefs > 0 && env.surfaceVisible
+    readonly property bool statsActive: env.statsRefs > 0 && env.surfaceVisible
+    readonly property bool tasksActive: env.tasksRefs > 0 && env.surfaceVisible
+    readonly property bool soundActive: env.soundRefs > 0 && env.surfaceVisible
+    readonly property bool batteryActive: env.batteryRefs > 0 && env.surfaceVisible
+
+    // topic → { clé: true }. Muté sur place : seuls les compteurs *Refs sont liés.
+    property var _wants: ({ weather: {}, stats: {}, tasks: {}, sound: {}, battery: {} })
+
+    // Idempotent : un widget peut l'appeler à chaque changement de visibilité.
+    function want(key, topic, on) {
+        var t = "" + topic;
+        if (!env._wants.hasOwnProperty(t))
+            return;
+        var set = env._wants[t];
+        var k = "" + key;
+        var has = set[k] === true;
+        if (!!on === has)
+            return;
+        if (on)
+            set[k] = true;
+        else
+            delete set[k];
+        var n = 0;
+        for (var a in set)
+            n += 1;
+        env[t + "Refs"] = n;
+    }
+
     property Timer weatherTimer: Timer {
         interval: 600000
         repeat: true
-        running: true
+        running: env.weatherActive
         triggeredOnStart: true
         onTriggered: env.pollWeather()
     }
@@ -229,7 +275,7 @@ QtObject {
     property Timer statsTimer: Timer {
         interval: 2000
         repeat: true
-        running: true
+        running: env.statsActive
         triggeredOnStart: true
         onTriggered: env.pollStats()
     }
@@ -237,7 +283,7 @@ QtObject {
     property Timer tasksTimer: Timer {
         interval: 5000
         repeat: true
-        running: true
+        running: env.tasksActive
         triggeredOnStart: true
         onTriggered: env.pollTasks()
     }
@@ -247,7 +293,7 @@ QtObject {
     property Timer soundTimer: Timer {
         interval: 4000
         repeat: true
-        running: true
+        running: env.soundActive
         triggeredOnStart: true
         onTriggered: env.pollSound()
     }
@@ -255,7 +301,7 @@ QtObject {
     property Timer batteryTimer: Timer {
         interval: 30000
         repeat: true
-        running: true
+        running: env.batteryActive
         triggeredOnStart: true
         onTriggered: {
             if (!env.batteryProc.running)

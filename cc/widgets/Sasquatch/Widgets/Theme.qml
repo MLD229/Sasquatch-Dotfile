@@ -395,7 +395,7 @@ QtObject {
         watchChanges: true
         blockLoading: true
         printErrors: false
-        onFileChanged: theme.lumFile.reload()
+        onFileChanged: { theme.lumFile.reload(); theme.palFromWallpaper(); }
         onTextChanged: theme.readLumgridText(theme.lumFile.text())
         onLoaded: theme.readLumgridText(theme.lumFile.text())
         onLoadFailed: theme.fetchLumgridOnce()
@@ -430,6 +430,28 @@ QtObject {
     // peint a réellement changé (voir refreshPalette).
     property string _palSig: ""
 
+
+    // ── Palette événementielle ────────────────────────────────────────────
+    // La palette ne change qu'avec le papier peint. Chemin rapide : le lumgrid
+    // change au même moment → UNE relecture (anti-rebond) + 2 relectures si
+    // la signature n'a pas bougé (le serveur peut finir après le fichier).
+    // Filet : poll LENT, arrêté quand la surface est cachée.
+    readonly property bool surfaceVisible: Music.surfaceVisible
+    readonly property int palSafetyMs: 30000
+    property int _palRetries: 0
+
+    function palFromWallpaper() {
+        theme._palRetries = 2;
+        theme.palDebounce.interval = 400;
+        theme.palDebounce.restart();
+    }
+
+    property Timer palDebounce: Timer {
+        interval: 400
+        repeat: false
+        onTriggered: theme.refreshPalette()
+    }
+
     function refreshPalette() {
         Api.get("/api/palette", function (d) {
             if (!d || typeof d !== "object" || typeof d.accent !== "string")
@@ -448,6 +470,17 @@ QtObject {
             // ici (aucune requête réseau, aucun process).
             if (changed)
                 theme.lumFile.reload();
+            // Relecture déclenchée par le papier peint : palette inchangée =
+            // le serveur n'a pas fini → on retente (2 fois max).
+            if (theme._palRetries > 0) {
+                if (changed) {
+                    theme._palRetries = 0;
+                } else {
+                    theme._palRetries -= 1;
+                    theme.palDebounce.interval = 1500;
+                    theme.palDebounce.restart();
+                }
+            }
         });
     }
 
@@ -458,9 +491,9 @@ QtObject {
     }
 
     property Timer paletteTimer: Timer {
-        interval: 5000
+        interval: theme.palSafetyMs
         repeat: true
-        running: true
+        running: theme.surfaceVisible
         triggeredOnStart: true
         onTriggered: theme.refreshPalette()
     }
