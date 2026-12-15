@@ -2,15 +2,20 @@
 //
 // Règles :
 //   - un widget Média ne fait AUCUN XMLHttpRequest : il lit Music (brief §2) ;
-//   - /api/music/status toutes les 1 s ;
-//   - /api/viz toutes les 60 ms SEULEMENT si un cava est visible : chaque
-//     widget qui affiche un cava s'enregistre (`wantViz(key, true)`) et se
-//     désenregistre quand il cache son cava ; le timer ne tourne que si au
-//     moins un cava est visible ET que la surface n'est pas cachée ;
-//   - surface cachée (fond d'écran masqué, CC fermé) : les deux timers
-//     s'arrêtent, et l'état est relu dès le retour de la surface.
+//   - TOUT poll est refcounté par consommateur visible (même modèle que
+//     Env.want) : `wantStatus` (/api/music/status, 1 s), `wantSources`
+//     (/api/music/sources, 5 s), `wantViz` (/api/viz, 60 ms). Chaque widget
+//     s'enregistre quand il AFFICHE la donnée et se désenregistre quand il la
+//     cache ou disparaît. Zéro consommateur = aucun timer, aucune requête ;
+//   - un timer ne tourne que si ≥ 1 consommateur ET Surface.visible ;
+//   - premier consommateur (ou retour de la surface) = lecture immédiate :
+//     triggeredOnStart au passage de `running` à true, sans second appel ;
+//   - le registre de surfaces vit dans Surface.qml (singleton neutre) : ni
+//     Env ni Theme ne lisent plus Music, donc Music n'est instancié que par
+//     un widget qui le lit réellement.
 pragma Singleton
 import QtQuick
+import Quickshell
 import Sasquatch.Widgets 1.0
 
 QtObject {
@@ -24,6 +29,7 @@ QtObject {
     property string lastError: ""
     property int statusPolls: 0
     property int vizPolls: 0
+    property int sourcesPolls: 0
 
     // ── État dérivé (ce que lisent les widgets) ───────────────────────────
     readonly property string source: (music.status && typeof music.status.source === "string")
@@ -124,19 +130,26 @@ QtObject {
         return m + ":" + (r < 10 ? "0" : "") + r;
     }
 
-    // ── Cava : enregistrement des visualiseurs visibles ────────────────────
-    // Clé = identité stable du widget (instanceId + rôle). `wantViz` est
-    // idempotent : un widget peut l'appeler à chaque changement de visibilité.
+    // ── Consommateurs : comptage de références par topic ──────────────────
+    // Clé = identité stable du widget (instanceId + rôle). Les trois `want*`
+    // sont idempotents : un widget peut les appeler à chaque changement de
+    // visibilité. Topics : viz (cava), status (titre, état, progression),
+    // sources (menu de choix du lecteur).
     property var vizKeys: ({})
+    property var statusKeys: ({})
+    property var sourcesKeys: ({})
     property int vizRefs: 0
-    // Surfaces d'accueil visibles (clé = hôte). Aucune surface enregistrée =
-    // on sonde quand même (un hôte qui n'appelle pas setSurface garde
-    // l'ancien comportement).
-    property var surfaceKeys: ({})
-    property int surfaceTotal: 0
-    property int surfaceShown: 0
-    readonly property bool surfaceVisible: (music.surfaceTotal === 0) ? true : (music.surfaceShown > 0)
-    readonly property bool vizActive: music.vizRefs > 0 && music.surfaceVisible
+    property int statusRefs: 0
+    property int sourcesRefs: 0
+
+    // Alias en lecture seule de l'ancien registre (la vérité est Surface).
+    readonly property bool surfaceVisible: Surface.visible
+    readonly property bool vizActive: music.vizRefs > 0 && Surface.visible
+    readonly property bool statusActive: music.statusRefs > 0 && Surface.visible
+    readonly property bool sourcesActive: music.sourcesRefs > 0 && Surface.visible
+
+    // Journal de vérification : SASQUATCH_MUSIC_DEBUG=1, lu avec `qs log`.
+    readonly property bool debug: Quickshell.env("SASQUATCH_MUSIC_DEBUG") === "1"
 
     function _count(map) {
         var n = 0;
@@ -145,50 +158,46 @@ QtObject {
         return n;
     }
 
-    function setSurface(key, on) {
+    function _want(topic, key, on) {
+        var prop = topic + "Keys";
+        var m = music[prop];
         var k = "" + key;
-        var m = music.surfaceKeys;
-        if (m[k] === !!on)
+        if (!!on === (m[k] === true))
             return;
         var copy = {};
-        for (var a in m)
-            copy[a] = m[a];
-        copy[k] = !!on;
-        var shown = 0;
-        for (var b in copy) {
-            if (copy[b])
-                shown += 1;
+        for (var a in m) {
+            if (a !== k)
+                copy[a] = m[a];
         }
-        music.surfaceKeys = copy;
-        music.surfaceTotal = music._count(copy);
-        music.surfaceShown = shown;
+        if (on)
+            copy[k] = true;
+        music[prop] = copy;
+        music[topic + "Refs"] = music._count(copy);
+        if (music.debug)
+            console.log("music: want", topic, k, on ? "+" : "-", "refs =", music[topic + "Refs"]);
     }
 
     function wantViz(key, on) {
-        var k = "" + key;
-        var m = music.vizKeys;
-        var has = m[k] === true;
-        if (on && !has) {
-            var copy = {};
-            for (var a in m)
-                copy[a] = m[a];
-            copy[k] = true;
-            music.vizKeys = copy;
-        } else if (!on && has) {
-            var copy2 = {};
-            for (var b in m) {
-                if (b !== k)
-                    copy2[b] = m[b];
-            }
-            music.vizKeys = copy2;
-        } else {
-            return;
-        }
-        music.vizRefs = music._count(music.vizKeys);
+        music._want("viz", key, on);
+    }
+
+    function wantStatus(key, on) {
+        music._want("status", key, on);
+    }
+
+    function wantSources(key, on) {
+        music._want("sources", key, on);
+    }
+
+    // Compat : l'ancien appel d'un hôte est transmis au registre neutre.
+    function setSurface(key, on) {
+        Surface.set(key, on);
     }
 
     // ── Sondes ────────────────────────────────────────────────────────────
     function pollStatus() {
+        if (music.debug)
+            console.log("music: poll status");
         Api.get("/api/music/status", function (d) {
             music.statusPolls += 1;
             if (d && typeof d === "object" && typeof d.source === "string") {
@@ -209,7 +218,10 @@ QtObject {
     }
 
     function refreshSources() {
+        if (music.debug)
+            console.log("music: poll sources");
         Api.get("/api/music/sources", function (d) {
+            music.sourcesPolls += 1;
             if (d && Array.isArray(d.sources)) {
                 music.sources = d.sources;
                 music.pinned = (typeof d.pinned === "string") ? d.pinned : "";
@@ -229,7 +241,8 @@ QtObject {
             if (Array.isArray(d.sources))
                 music.sources = d.sources;
             music.lastError = "";
-            music.pollStatus();
+            if (music.statusActive)
+                music.pollStatus();
         });
     }
 
@@ -253,11 +266,12 @@ QtObject {
     }
 
     // ── Timers ────────────────────────────────────────────────────────────
-    // 1 s : le statut (arrêté quand la surface est cachée).
+    // 1 s : le statut, seulement si un consommateur le montre et que la
+    // surface est vue. Le passage à running=true lit tout de suite.
     property Timer statusTimer: Timer {
         interval: 1000
         repeat: true
-        running: music.surfaceVisible
+        running: music.statusActive
         triggeredOnStart: true
         onTriggered: music.pollStatus()
     }
@@ -270,24 +284,23 @@ QtObject {
         onTriggered: music.pollViz()
     }
 
-    // Riposte d'un transport : le serveur renvoie l'état, relu juste après.
+    // Riposte d'un transport : le serveur renvoie l'état, relu juste après
+    // (seulement si le statut est affiché : sinon personne ne le lit).
     property Timer actionTimer: Timer {
         interval: 250
         repeat: false
-        onTriggered: music.pollStatus()
+        onTriggered: {
+            if (music.statusActive)
+                music.pollStatus();
+        }
     }
 
-    // Liste des sources (pilule) : rafraîchie lentement, elle bouge peu.
+    // Liste des sources (menu) : rafraîchie lentement, elle bouge peu.
     property Timer sourcesTimer: Timer {
         interval: 5000
         repeat: true
-        running: music.surfaceVisible
+        running: music.sourcesActive
         triggeredOnStart: true
         onTriggered: music.refreshSources()
-    }
-
-    onSurfaceVisibleChanged: {
-        if (music.surfaceVisible)
-            music.pollStatus();
     }
 }

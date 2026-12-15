@@ -435,8 +435,9 @@ QtObject {
     // La palette ne change qu'avec le papier peint. Chemin rapide : le lumgrid
     // change au même moment → UNE relecture (anti-rebond) + 2 relectures si
     // la signature n'a pas bougé (le serveur peut finir après le fichier).
-    // Filet : poll LENT, arrêté quand la surface est cachée.
-    readonly property bool surfaceVisible: Music.surfaceVisible
+    // Filet : poll LENT (30 s max), arrêté quand la surface est cachée. Il ne
+    // lit que Surface (singleton neutre) : il n'instancie plus Music.
+    readonly property bool surfaceVisible: Surface.visible
     readonly property int palSafetyMs: 30000
     property int _palRetries: 0
 

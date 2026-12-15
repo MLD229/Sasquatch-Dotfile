@@ -227,7 +227,7 @@ QtObject {
     // (triggeredOnStart au passage de `running` à true).
     // Topics : "weather" | "stats" | "tasks" | "sound" | "battery".
     // L'horloge (now/tick) reste locale et toujours active : aucune requête.
-    readonly property bool surfaceVisible: Music.surfaceVisible
+    readonly property bool surfaceVisible: Surface.visible
 
     property int weatherRefs: 0
     property int statsRefs: 0

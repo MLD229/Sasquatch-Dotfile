@@ -131,17 +131,17 @@ Item {
     }
 
     // ── Visibilité de la surface (brief v1b) ──────────────────────────────
-    // Music n'ouvre le poll 1 s et le viz 60 ms que si une surface d'accueil
-    // est visible ; masquer l'hôte (CC fermé, fond d'écran caché) arrête les
-    // deux timers. Enregistrement par clé pour que plusieurs hôtes du même
+    // Surface (singleton neutre) dit si une surface d'accueil est visible ;
+    // masquer l'hôte (CC fermé, fond d'écran caché) arrête les polls
+    // refcountés (Env, Theme, Music) sans instancier Music. Enregistrement par clé pour que plusieurs hôtes du même
     // processus ne s'annulent pas.
     property string surfaceKey: canvas.host
-    onVisibleChanged: Music.setSurface(canvas.surfaceKey, canvas.visible)
+    onVisibleChanged: Surface.set(canvas.surfaceKey, canvas.visible)
     Component.onCompleted: {
-        Music.setSurface(canvas.surfaceKey, canvas.visible)
+        Surface.set(canvas.surfaceKey, canvas.visible)
         canvas.refreshRenderable()
     }
-    Component.onDestruction: Music.setSurface(canvas.surfaceKey, false)
+    Component.onDestruction: Surface.drop(canvas.surfaceKey)
 
     // ── Géométrie ─────────────────────────────────────────────────────────
     function cellOf(inst) {

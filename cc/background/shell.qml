@@ -18,9 +18,23 @@
 import QtQuick
 import Quickshell
 import Quickshell.Wayland
+import Quickshell.Hyprland
 import Sasquatch.Widgets 1.0
 
 ShellRoot {
+    // Le plein écran change l'état du workspace sans toucher `canvas.visible` :
+    // on relit les workspaces sur les évènements Hyprland qui le concernent
+    // (IPC local, quelques évènements par jour, aucune requête HTTP).
+    Connections {
+        target: Hyprland
+        function onRawEvent(event) {
+            var n = event.name;
+            if (n === "fullscreen" || n === "workspacev2" || n === "closewindow"
+                    || n === "movewindowv2")
+                Hyprland.refreshWorkspaces();
+        }
+    }
+
     Variants {
         model: Quickshell.screens
 
@@ -29,6 +43,18 @@ ShellRoot {
             required property var modelData
 
             screen: bgWin.modelData
+
+            // Occultation réelle de CET écran : le workspace actif porte une
+            // fenêtre plein écran. Sans Hyprland (monitor nul) = jamais couvert,
+            // soit l'ancien comportement. Seul Surface le consomme.
+            readonly property string coverKey: "bg:" + (bgWin.modelData ? bgWin.modelData.name : "?")
+            readonly property var hyprMon: Hyprland.monitorFor(bgWin.modelData)
+            readonly property var hyprWs: bgWin.hyprMon ? bgWin.hyprMon.activeWorkspace : null
+            readonly property bool covered: !!(bgWin.hyprWs && bgWin.hyprWs.lastIpcObject
+                                               && bgWin.hyprWs.lastIpcObject.hasfullscreen === true)
+            onCoveredChanged: Surface.setCovered(bgWin.coverKey, bgWin.covered)
+            Component.onCompleted: Surface.setCovered(bgWin.coverKey, bgWin.covered)
+            Component.onDestruction: Surface.dropCovered(bgWin.coverKey)
 
             // Layer BOTTOM, pas Background : hyprpaper (et tout changeur de fond)
             // remonte SA surface sur la couche `background` à chaque changement

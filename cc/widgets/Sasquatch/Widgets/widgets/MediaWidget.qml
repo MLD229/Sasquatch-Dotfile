@@ -80,6 +80,21 @@ WidgetBase {
 
     onEditingChanged: if (root.editing) sourcePopup.visible = false
 
+    // Refcount Music : status seulement si ce widget est affiché, sources
+    // seulement si le menu de choix du lecteur est ouvert (wantViz reste
+    // géré par le cava, sans doublon).
+    readonly property string musicKey: root.instanceId + ":music"
+    function musicSync() {
+        Music.wantStatus(root.musicKey, root.visible);
+        Music.wantSources(root.musicKey, root.visible && sourcePopup.visible);
+    }
+    Component.onCompleted: root.musicSync()
+    onVisibleChanged: root.musicSync()
+    Component.onDestruction: {
+        Music.wantStatus(root.musicKey, false);
+        Music.wantSources(root.musicKey, false);
+    }
+
     // ── Bouton de verre (cible ≥ 30 px, brief §3) ─────────────────────────
     component GlassButton: Rectangle {
         id: btn
@@ -609,6 +624,7 @@ WidgetBase {
         Rectangle {
             id: sourcePopup
             visible: false
+            onVisibleChanged: root.musicSync()
             z: 200
             width: Math.min(root.width - 2 * root.pad, 210)
             height: Math.min(root.height - 2 * root.pad, popColumn.implicitHeight + 8)

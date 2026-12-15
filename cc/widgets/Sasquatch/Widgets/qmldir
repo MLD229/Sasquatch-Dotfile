@@ -3,6 +3,7 @@ singleton WidgetRegistry 1.0 WidgetRegistry.qml
 singleton Api 1.0 Api.qml
 singleton Theme 1.0 Theme.qml
 singleton Env 1.0 Env.qml
+singleton Surface 1.0 Surface.qml
 singleton Music 1.0 Music.qml
 singleton Playlist 1.0 Playlist.qml
 singleton Modes 1.0 Modes.qml
