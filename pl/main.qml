@@ -16,10 +16,24 @@ import QtQuick.Layouts
 import QtQuick.Controls
 import QtQml.Models
 import Quickshell
+import Quickshell.Io
 import "qml"
 
 FloatingWindow {
     id: root
+
+    // Token par installation (sécurité serveurs locaux) : lu via FileView
+    // (inotify, aucun Timer/poll), envoyé en X-Sasquatch-Token sur chaque XHR.
+    property FileView _tokenFile: FileView {
+        path: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state"))
+              + "/sasquatch/token"
+        blockLoading: true
+        watchChanges: true
+        onFileChanged: reload()
+    }
+    function _sasquatchToken() {
+        try { return String(_tokenFile.text() || "").trim(); } catch (e) { return ""; }
+    }
     title: "Sasquatch Playlist"
     // Fenêtre COMPACTE (pas de voile plein écran) : le panneau = la fenêtre,
     // le reste de l'écran (waybar, fenêtres…) reste visible — pattern Aiko
@@ -75,6 +89,8 @@ FloatingWindow {
         xhr.onerror = function() { if (cb) cb(null); };
         try {
             xhr.open(method, "http://127.0.0.1:8765" + path);
+            var _tok = root._sasquatchToken();
+            if (_tok.length > 0) xhr.setRequestHeader("X-Sasquatch-Token", _tok);
             if (body !== null && body !== undefined) {
                 xhr.setRequestHeader("Content-Type", "application/json");
                 xhr.send(JSON.stringify(body));

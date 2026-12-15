@@ -41,6 +41,6 @@ TRANSLATE_MAX_LEN = 1500
 ALBUMART_TMP = os.path.join(RUNTIME_DIR, "sasquatch-albumart.jpg")
 
 # ── Pont navigateur → CC (cc/web_bridge.py + cc/browser-bridge/) ─
-# Token partagé avec l'extension Chromium maison : sans lui, une page
-# web ne peut pas pousser de now-playing (CORS + token exigé).
-WEB_BRIDGE_TOKEN = "sasquatch-cc-bridge"
+# Token par installation (~/.local/state/sasquatch/token, sasquatch_guard.py) :
+# aucun secret dans le dépôt. L'extension lit config.local.js (gitignoré,
+# généré par : python3 cc/sasquatch_guard.py ext-config cc/browser-bridge).

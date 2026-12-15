@@ -81,7 +81,6 @@ function collect() {
   chrome.runtime.sendMessage({
     type: "nowplaying",
     payload: {
-      token: TOKEN,
       player: getPlayerName(),
       title: getTitle(),
       artist: getArtist(),

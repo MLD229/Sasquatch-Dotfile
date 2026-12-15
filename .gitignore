@@ -46,3 +46,6 @@ docs/*.log
 hypr/theme.lua
 hypr/keybinds-user.lua
 .widgets.json.lock
+
+# cc : token par installation de l'extension navigateur (jamais versionné)
+cc/browser-bridge/config.local.js

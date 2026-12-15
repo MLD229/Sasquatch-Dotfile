@@ -3,11 +3,26 @@
 // Toutes les couleurs viennent de la palette du CC (aucun hex en dur) ; toutes les
 // données viennent du backend (sysinfo / updates / weather / tasks).
 import QtQuick
+import Quickshell
+import Quickshell.Io
 import QtQuick.Layouts
 import QtQuick.Controls
 
 Item {
     id: dash
+
+    // Token par installation (sécurité serveurs locaux) : lu via FileView
+    // (inotify, aucun Timer/poll), envoyé en X-Sasquatch-Token sur chaque XHR.
+    property FileView _tokenFile: FileView {
+        path: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state"))
+              + "/sasquatch/token"
+        blockLoading: true
+        watchChanges: true
+        onFileChanged: reload()
+    }
+    function _sasquatchToken() {
+        try { return String(_tokenFile.text() || "").trim(); } catch (e) { return ""; }
+    }
 
     // Couleurs : REPLI Catppuccin tant que main.qml n'a pas passé la palette
     // réelle (cCard/cText/cAccent…). Aucun usage direct en dur ailleurs.
@@ -62,6 +77,8 @@ Item {
             try { cb(JSON.parse(xhr.responseText)); } catch (e) { cb({}); }
         };
         xhr.open(body ? "POST" : "GET", "http://127.0.0.1:8765" + path);
+        var _tok = dash._sasquatchToken();
+        if (_tok.length > 0) xhr.setRequestHeader("X-Sasquatch-Token", _tok);
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.send(body ? JSON.stringify(body) : null);
     }

@@ -51,6 +51,28 @@ sys.path.insert(0, HERE)
 import clock as clockmod          # noqa: E402
 import modes as modesmod          # noqa: E402
 
+
+def _load_guard():
+    """Charge cc/sasquatch_guard.py (module de garde partagé) sans toucher à
+    sys.path. Introuvable → le serveur NE démarre PAS (jamais de repli ouvert)."""
+    if "sasquatch_guard" in sys.modules:
+        return sys.modules["sasquatch_guard"]
+    import importlib.util
+    here = os.path.dirname(os.path.realpath(__file__))
+    for base in (os.path.dirname(here), os.path.expanduser("~/.config/cc")):
+        path = os.path.join(base, "sasquatch_guard.py")
+        if os.path.isfile(path):
+            spec = importlib.util.spec_from_file_location("sasquatch_guard", path)
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules["sasquatch_guard"] = mod
+            spec.loader.exec_module(mod)
+            return mod
+    sys.exit("[sidebar] cc/sasquatch_guard.py introuvable — refus de démarrer "
+             "sans garde (voir le chantier sécurité)")
+
+
+guard = _load_guard()
+
 PORT = int(os.environ.get("SASQUATCH_SIDEBAR_PORT", "8778"))
 HOST = "127.0.0.1"
 CC_DIR = os.path.expanduser("~/.config/cc")
@@ -136,14 +158,16 @@ def _cc_post(path, payload=None, timeout=8):
     data = json.dumps(payload or {}).encode("utf-8")
     req = urllib.request.Request(
         "http://127.0.0.1:%d%s" % (CC_PORT, path), data=data,
-        headers={"Content-Type": "application/json"}, method="POST")
+        headers=guard.client_headers({"Content-Type": "application/json"}),
+        method="POST")
     with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8") or "{}")
 
 
 def _cc_get(path, timeout=8):
-    with urllib.request.urlopen("http://127.0.0.1:%d%s" % (CC_PORT, path),
-                                timeout=timeout) as r:
+    req = urllib.request.Request("http://127.0.0.1:%d%s" % (CC_PORT, path),
+                                 headers=guard.client_headers())
+    with urllib.request.urlopen(req, timeout=timeout) as r:
         return json.loads(r.read().decode("utf-8") or "{}")
 
 
@@ -276,10 +300,10 @@ def todo_counts():
 
 
 def todo_action(body):
-    action = body.get("action") or ""
+    action = guard.opt_str(body, "action", "", max_len=32)
     items = STATE["todo"]
     if action == "add":
-        text = (body.get("text") or "").strip()
+        text = guard.opt_str(body, "text", "", max_len=2000)
         if not text:
             return {"ok": False, "error": "texte vide"}
         item = {"id": STATE["next_todo_id"], "text": text[:300],
@@ -342,8 +366,15 @@ def ticker():
 
 # ── HTTP ──────────────────────────────────────────────────────────────────
 
-class Handler(BaseHTTPRequestHandler):
+class Handler(guard.GuardMixin, BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+
+    # ── Garde (cc/sasquatch_guard.py) ─────────────────────────────────────
+    # TOUT POST exige le token. GET sensibles : /api/clipboard (cliphist =
+    # mots de passe copiés) et /api/state (todo personnelle ; le panneau
+    # envoie le token, vérifié dans shell.qml). Le reste (palette, player,
+    # modes) reste libre : Host/Origin bloquent le DNS-rebinding.
+    SENSITIVE_GET = frozenset({"/api/clipboard", "/api/state"})
 
     def log_message(self, fmt, *args):        # journal plus discret
         sys.stderr.write("[sidebar] %s\n" % (fmt % args))
@@ -357,17 +388,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _body_json(self):
-        try:
-            n = int(self.headers.get("Content-Length") or 0)
-            if not n:
-                return {}
-            return json.loads(self.rfile.read(n).decode("utf-8"))
-        except Exception:
-            return {}
-
     # ── GET ──
-    def do_GET(self):
+    def route_get(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
@@ -396,7 +418,12 @@ class Handler(BaseHTTPRequestHandler):
             self._json(env)
             return
         if path == "/api/state":
-            since = int((qs.get("since") or ["0"])[0] or 0)
+            try:
+                since = int((qs.get("since") or ["0"])[0] or 0)
+            except ValueError:
+                self._json({"ok": False, "error": "since : entier attendu",
+                            "code": "bad_input"}, 400)
+                return
             with LOCK:
                 snap = CLOCK.snapshot()
                 snap["todo"] = [dict(i) for i in STATE["todo"]]
@@ -421,49 +448,55 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"ok": False, "error": "not found"}, 404)
 
     # ── POST ──
-    def do_POST(self):
+    def route_post(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         REQ_COUNT["POST " + path] = REQ_COUNT.get("POST " + path, 0) + 1
-        body = self._body_json()
+        body = self.json_body        # dict garanti par la garde (400 sinon)
         res = {"ok": False, "error": "not found"}
 
         with LOCK:
             if path == "/api/todo":
                 res = todo_action(body)
             elif path == "/api/stopwatch":
-                res = CLOCK.stopwatch(body.get("action") or "")
+                res = CLOCK.stopwatch(guard.opt_str(body, "action", "", max_len=32))
                 mark_dirty()
                 res["stopwatch"] = CLOCK.snapshot()["stopwatch"]
             elif path == "/api/timer":
-                res = CLOCK.timer(body.get("action") or "start",
-                                  body.get("seconds"),
-                                  body.get("label") or "")
+                res = CLOCK.timer(
+                    guard.opt_str(body, "action", "start", max_len=32) or "start",
+                    guard.opt_num(body, "seconds", None, lo=0, hi=10**7),
+                    guard.opt_str(body, "label", "", max_len=200))
                 mark_dirty()
             elif path == "/api/alarm":
-                if (body.get("action") or "") == "add":
-                    res = CLOCK.add_alarm(body.get("hhmm") or "",
-                                          body.get("label") or "")
-                elif body.get("action") == "del":
-                    res = CLOCK.del_alarm(body.get("id"))
+                alarm_action = guard.opt_str(body, "action", "", max_len=32)
+                if alarm_action == "add":
+                    res = CLOCK.add_alarm(
+                        guard.opt_str(body, "hhmm", "", max_len=8),
+                        guard.opt_str(body, "label", "", max_len=200))
+                elif alarm_action == "del":
+                    res = CLOCK.del_alarm(guard.opt_id(body, "id"))
                 else:
                     res = {"ok": False, "error": "action inconnue"}
                 res["alarms"] = CLOCK.snapshot()["alarms"]
                 mark_dirty()
             elif path == "/api/modes":
-                res = MODES.set(body.get("mode") or "",
-                                bool(body.get("on")), body.get("kelvin"))
+                res = MODES.set(guard.opt_str(body, "mode", "", max_len=16),
+                                guard.opt_bool(body, "on"),
+                                guard.opt_num(body, "kelvin", None,
+                                              lo=1000, hi=20000))
                 mark_dirty()
             if res.get("ok") or path in ("/api/todo", "/api/modes"):
                 save_state()
         if path == "/api/system":
-            target = body.get("target")
+            target = guard.opt_str(body, "target", "", max_len=16)
+            value = guard.opt_num(body, "value", 0, lo=0, hi=100)
             if target == "volume":
-                res = set_volume(body.get("value", 0))
+                res = set_volume(value)
             elif target == "brightness":
-                res = set_brightness(body.get("value", 0))
+                res = set_brightness(value)
         elif path == "/api/media":
-            act = body.get("action")
+            act = guard.opt_str(body, "action", "", max_len=16)
             cmd = {"playpause": ["playerctl", "play-pause"],
                    "next": ["playerctl", "next"],
                    "prev": ["playerctl", "previous"]}.get(act)
@@ -475,7 +508,7 @@ class Handler(BaseHTTPRequestHandler):
                 rc, _, err = _run(cmd)
                 res = {"ok": rc == 0, "err": err, "player": player_status()}
         elif path == "/api/action":
-            name = body.get("name")
+            name = guard.opt_str(body, "name", "", max_len=32)
             if name == "wallpaper_next":
                 res = next_wallpaper()
             elif name == "lock":
@@ -494,7 +527,10 @@ class Handler(BaseHTTPRequestHandler):
                     except Exception as exc:
                         res = {"ok": False, "error": "CC injoignable (%s)" % exc}
             elif name == "clipboard_copy":
-                res = clipboard_copy(body.get("id"))
+                cid = guard.opt_id(body, "id")
+                if cid is None or not re.fullmatch(r"[0-9]{1,20}", str(cid)):
+                    raise guard.bad("champ 'id' : identifiant cliphist numérique attendu")
+                res = clipboard_copy(str(cid))
             else:
                 res = {"ok": False, "error": "action inconnue"}
         self._json(res)
@@ -502,6 +538,7 @@ class Handler(BaseHTTPRequestHandler):
 
 def main():
     global STATE, CLOCK, MODES
+    guard.ensure_token()   # crée le token au 1er lancement (0600, hors dépôt)
     STATE = load_state()
     defaults = _default_state()
     for k, v in defaults.items():

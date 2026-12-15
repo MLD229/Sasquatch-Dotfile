@@ -8,7 +8,8 @@ cmd="${1:-toggle}"
 api="http://127.0.0.1:8765/api/music/$cmd"
 
 if curl -s -m 1 http://127.0.0.1:8765/api/stats >/dev/null 2>&1; then
-    curl -s -m 2 -X POST "$api" >/dev/null 2>&1
+    printf 'X-Sasquatch-Token: %s\n' "$(cat "${XDG_STATE_HOME:-$HOME/.local/state}/sasquatch/token" 2>/dev/null)" \
+        | curl -s -m 2 -H @- -X POST "$api" >/dev/null 2>&1
     exit 0
 fi
 

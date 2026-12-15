@@ -24,6 +24,7 @@ import urllib.parse
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 from config import HOST, PORT
+import sasquatch_guard as guard
 from metrics import Metrics
 from viz import Viz
 from mpd import (mpd_status, mpd_albumart, local_albumart,
@@ -139,7 +140,7 @@ _MUSIC_CACHE_MS = 0.5
 def _safe_int(v, default=0):
     try:
         return int(v)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):   # OverflowError : Infinity
         return default
 
 
@@ -321,9 +322,23 @@ def _mako_dismiss(op, nid):
     return {"ok": True}
 
 
-class Handler(BaseHTTPRequestHandler):
+class Handler(guard.GuardMixin, BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     _aborted = 0  # clients partis (compteur — sert à n'écrire qu'une ligne de log)
+
+    # ── Garde (cc/sasquatch_guard.py) ─────────────────────────────────────
+    # TOUT POST exige le token. GET sensibles (contenu privé / chemins) :
+    #   notes, notifications (texte des messages), tâches, bibliothèque musique.
+    # Les GET d'image (/albumart, /api/wallpaper/thumb) restent libres : un
+    # <Image source=…> QML ne peut pas porter d'en-tête. Host/Origin les
+    # protègent quand même (DNS-rebinding).
+    SENSITIVE_GET = frozenset({"/api/notes", "/api/notifications",
+                               "/api/tasks", "/api/playlist/library"})
+    # Pont navigateur : l'extension envoie {"token": …} dans le corps et une
+    # Origin chrome-extension:// ; corps limité à 64 Kio (titre/URL/position).
+    BODY_TOKEN_POST = frozenset({"/api/music/web"})
+    EXTENSION_ORIGIN_POST = frozenset({"/api/music/web"})
+    MAX_BODY_BY_PATH = {"/api/music/web": 64 * 1024}
 
     def log_message(self, fmt, *args):
         pass
@@ -380,31 +395,7 @@ class Handler(BaseHTTPRequestHandler):
             # Client parti (ex: fenêtre quickshell fermée) → pas un bug, on ignore.
             pass
 
-    def _body_json(self):
-        try:
-            length = int(self.headers.get("Content-Length", 0) or 0)
-        except (TypeError, ValueError):
-            self.close_connection = True
-            return {}
-        if length <= 0:
-            return {}
-        if length > 1024 * 1024:
-            # Aucun POST légitime n'approche 1 Mio (widgets, notes, pont web) :
-            # ne pas lire un corps démesuré, et fermer plutôt que désynchroniser
-            # le keep-alive HTTP/1.1 sur des octets non consommés.
-            self.close_connection = True
-            return {}
-        raw = self.rfile.read(length)
-        try:
-            data = json.loads(raw.decode("utf-8"))
-        except Exception:
-            return {}
-        # Toutes les routes attendent un objet : une liste/nombre/chaîne JSON
-        # donnait un AttributeError (connexion coupée, traceback) au lieu du
-        # 400 JSON de la route.
-        return data if isinstance(data, dict) else {}
-
-    def do_GET(self):
+    def route_get(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
 
@@ -597,15 +588,16 @@ class Handler(BaseHTTPRequestHandler):
 
         _not_found(self)
 
-    def do_POST(self):
+    def route_post(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
-        body = self._body_json()
+        body = self.json_body   # dict garanti par la garde (400 sinon)
 
         if path == "/api/tasks":
             self._json(sysinfo.tasks(
-                action=(body.get("action") or "list"),
-                text=body.get("text"), id=body.get("id")))
+                action=guard.opt_str(body, "action", "list", max_len=32) or "list",
+                text=guard.opt_str(body, "text", None, max_len=500, strip=False),
+                id=guard.opt_id(body, "id")))
             return
 
         if path == "/api/modes":
@@ -613,7 +605,8 @@ class Handler(BaseHTTPRequestHandler):
             # La réponse contient `real` : l'état RELU après application, que
             # le widget affiche (jamais une supposition optimiste).
             mode = _safe_str(body.get("mode"))
-            on = bool(body.get("on"))
+            on = guard.opt_bool(body, "on")
+            kelvin = guard.opt_num(body, "kelvin", None, lo=1000, hi=20000)
             if mode not in ("dnd", "lite", "bluesun", "blur", "gaming", "nosleep"):
                 self._json({"ok": False, "error": "mode inconnu: %s" % mode}, 400)
                 return
@@ -621,7 +614,7 @@ class Handler(BaseHTTPRequestHandler):
                 if mode == "blur":
                     res = MODES.set_option(BLUR_OPT, on)
                 else:
-                    res = MODES.set(mode, on, body.get("kelvin"))
+                    res = MODES.set(mode, on, kelvin)
                 if res.get("ok"):
                     _modes_save()
                 rep = _modes_report()
@@ -648,7 +641,13 @@ class Handler(BaseHTTPRequestHandler):
             if op not in ("dismiss-all", "dismiss"):
                 self._json({"ok": False, "error": "op inconnue: %r" % op}, 400)
                 return
-            res = _mako_dismiss(op, body.get("id"))
+            nid = guard.opt_id(body, "id")
+            if isinstance(nid, str) and nid.isdigit():
+                nid = int(nid)
+            if op == "dismiss" and (not isinstance(nid, int) or nid < 0):
+                self._json({"ok": False, "error": "id de notification invalide"}, 400)
+                return
+            res = _mako_dismiss(op, nid)
             rep = mako_report()
             rep["applied"] = res
             if not res.get("ok"):
@@ -660,6 +659,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/notes":
             # {op: "add", text} | {op: "rm", id} | {op: "clear"} — écriture
             # atomique dans cc/notes.py, réponse = liste RELUE du fichier.
+            guard.opt_str(body, "op", "", max_len=16)
+            guard.opt_str(body, "text", None, max_len=10000, strip=False,
+                          allow_ctl=True)
+            guard.opt_id(body, "id")
             try:
                 self._json(notes_db.apply(body))
             except notes_db.OpError as exc:
@@ -681,7 +684,7 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/music/source":
             # Épingle de source : persistée dans ~/.config/cc/music.json,
             # respectée par active_source() (brief v1b). Body {"name": "..."}.
-            res = player_set_source(body.get("name") or "")
+            res = player_set_source(guard.opt_str(body, "name", "", max_len=128))
             # Le statut est caché 500 ms : on invalide pour que la réponse
             # suivante (et le widget) voie tout de suite la nouvelle source.
             _music_cache["at"] = 0.0
@@ -692,34 +695,34 @@ class Handler(BaseHTTPRequestHandler):
             # Le slider du CC pilote le volume SYSTÈME (wpctl) : la barre
             # reflète ce qu'on entend vraiment. `v` (0-100) ou `mute` (bool).
             if "v" in body:
-                _wpctl_set_volume(_safe_int(body.get("v", 0)))
+                _wpctl_set_volume(int(guard.opt_num(body, "v", 0, lo=0, hi=100)))
             if "mute" in body:
-                _wpctl_set_mute(bool(body.get("mute")))
+                _wpctl_set_mute(guard.opt_bool(body, "mute"))
             self._json(_wpctl_volume())
             return
         if path == "/api/system/brightness":
             if "v" in body:
-                _brightness_set(_safe_int(body.get("v", 0)))
+                _brightness_set(int(guard.opt_num(body, "v", 0, lo=0, hi=100)))
             self._json(_brightness_get())
             return
         if path == "/api/wallpaper/folder":
             # Sélecteur : mémorise le dossier choisi (config.ini folder=).
-            self._json(set_folder(body.get("folder") or ""))
+            self._json(set_folder(guard.opt_str(body, "folder", "", max_len=4096)))
             return
         if path == "/api/wallpaper/apply":
             # Applique le wallpaper (config.ini + apply-wallpaper.sh → hyprpaper + thème).
-            self._json(apply_wallpaper(body.get("file") or ""))
+            self._json(apply_wallpaper(guard.opt_str(body, "file", "", max_len=4096)))
             return
         if path == "/api/wallpaper/pick":
             # Ouvre le sélecteur natif zenity (dossier ou fichier).
-            self._json(pick_path(body.get("kind") or "file"))
+            self._json(pick_path(guard.opt_str(body, "kind", "file", max_len=16) or "file"))
             return
         if path == "/api/playlist/toggle":
             # random|repeat|single|consume → bascule + état.
-            self._json(playlist_toggle(body.get("mode") or ""))
+            self._json(playlist_toggle(guard.opt_str(body, "mode", "", max_len=16)))
             return
         if path == "/api/playlist/play":
-            self._json(playlist_play(body.get("pos")))
+            self._json(playlist_play(guard.opt_num(body, "pos", None, lo=0, hi=10**7)))
             return
         if path == "/api/playlist/playtoggle":
             self._json(playlist_playtoggle())
@@ -735,10 +738,10 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/playlist/seek":
             # {sec} — seek absolu dans la piste courante (barre cliquable).
-            self._json(playlist_seek(body.get("sec")))
+            self._json(playlist_seek(guard.opt_num(body, "sec", None, lo=0, hi=10**7)))
             return
         if path == "/api/playlist/remove":
-            self._json(playlist_remove(body.get("pos")))
+            self._json(playlist_remove(guard.opt_num(body, "pos", None, lo=0, hi=10**7)))
             return
         if path == "/api/playlist/clear":
             self._json(playlist_clear())
@@ -748,17 +751,18 @@ class Handler(BaseHTTPRequestHandler):
             return
         if path == "/api/playlist/add":
             # {file: rel, play: bool} — ajoute (et joue) un morceau trouvé.
-            self._json(playlist_add(body.get("file") or "",
-                                    play=bool(body.get("play"))))
+            self._json(playlist_add(guard.opt_str(body, "file", "", max_len=4096),
+                                    play=guard.opt_bool(body, "play")))
             return
         if path == "/api/playlist/load":
             # {folder, random} — clear + charge le dossier + play.
-            self._json(load_folder(folder=body.get("folder"),
-                                   random=bool(body.get("random"))))
+            self._json(load_folder(
+                folder=guard.opt_str(body, "folder", None, max_len=4096),
+                random=guard.opt_bool(body, "random")))
             return
         if path == "/api/playlist/folder":
             # Mémorise le dossier de bibliothèque du panneau.
-            self._json(pl_set_folder(body.get("folder") or ""))
+            self._json(pl_set_folder(guard.opt_str(body, "folder", "", max_len=4096)))
             return
         if path == "/api/playlist/pick":
             # zenity dossier (choisir le dossier où sont les musiques).
@@ -769,13 +773,13 @@ class Handler(BaseHTTPRequestHandler):
             self._json(open_panel())
             return
         if path == "/api/music/seek":
-            pos = _safe_int(body.get("pos", 0))
+            pos = int(guard.opt_num(body, "pos", 0, lo=0, hi=10**7))
             self._json({"ok": player_seek(pos)})
             return
         if path == "/api/music/web":
             # Pont navigateur → CC : l'extension Chromium pousse le
             # now-playing (titre, image, position) et reçoit les commandes.
-            self._json(web_bridge_post(body))
+            self._json(web_bridge_post(body, self.headers.get(guard.TOKEN_HEADER)))
             return
         if path == "/api/music/finder":
             self._json(do_finder())
@@ -801,7 +805,7 @@ class Handler(BaseHTTPRequestHandler):
                 # un nombre ne doit pas déclencher slurp.
                 self._json({"ok": False, "error": "q doit être une chaîne"}, 400)
                 return
-            q = _safe_str(body.get("q"))
+            q = guard.opt_str(body, "q", "", max_len=500)
             self._json(do_imgsearch(q if q else None))
             return
         if path == "/api/close":
@@ -828,6 +832,7 @@ def _handle_sig(signum, frame):
 
 
 def main():
+    guard.ensure_token()   # 1er lancement : crée ~/.local/state/sasquatch/token (0600)
     signal.signal(signal.SIGTERM, _handle_sig)
     signal.signal(signal.SIGINT, _handle_sig)
     # cava est LAZY (lancé par /api/viz quand le CC est visible) — le serveur

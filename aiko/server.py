@@ -39,6 +39,31 @@ sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 import llm  # noqa: E402
 
 HERE = os.path.dirname(os.path.realpath(__file__))
+
+
+def _load_guard():
+    """Charge cc/sasquatch_guard.py (garde partagée) sans toucher à sys.path.
+    Introuvable → le backend NE démarre PAS (jamais de repli ouvert)."""
+    if "sasquatch_guard" in sys.modules:
+        return sys.modules["sasquatch_guard"]
+    import importlib.util
+    for base in (os.path.join(os.path.dirname(HERE), "cc"),
+                 os.path.expanduser("~/.config/cc")):
+        path = os.path.join(base, "sasquatch_guard.py")
+        if os.path.isfile(path):
+            spec = importlib.util.spec_from_file_location("sasquatch_guard", path)
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules["sasquatch_guard"] = mod
+            spec.loader.exec_module(mod)
+            return mod
+    sys.exit("[aiko] cc/sasquatch_guard.py introuvable — refus de démarrer "
+             "sans garde (voir le chantier sécurité)")
+
+
+guard = _load_guard()
+# Un message utile tient dans le contexte (4k tokens ≈ 16k caractères) : au-delà
+# c'est une erreur ou un abus, pas un message.
+CHAT_MAX_CHARS = 16000
 CFG = llm.load_models()
 
 
@@ -178,9 +203,15 @@ def read_palette() -> dict:
     return {}
 
 
-class Handler(BaseHTTPRequestHandler):
+class Handler(guard.GuardMixin, BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "aiko/2.0"
+
+    # ── Garde (cc/sasquatch_guard.py) ─────────────────────────────────────
+    # TOUT POST exige le token : chat (consomme le GPU, alimente l'historique),
+    # stop, new, model (écrit prefs.json + tue llama-server), shutdown.
+    # Les GET (health, state, palette, context) restent libres.
+    SENSITIVE_GET = frozenset()
 
     def log_message(self, format, *args):  # noqa: A002 - signature de la base
         if os.environ.get("AIKO_DEBUG") == "1":
@@ -195,16 +226,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         self.wfile.write(body)
-
-    def _body(self) -> dict:
-        try:
-            n = int(self.headers.get("Content-Length") or 0)
-            raw = self.rfile.read(n) if n else b"{}"
-            return json.loads(raw.decode("utf-8") or "{}")
-        except Exception as exc:                        # noqa: BLE001
-            if os.environ.get("AIKO_DEBUG") == "1":
-                log("corps de requête invalide :", exc)
-            return {}
 
     def _stream_start(self):
         self.send_response(200)
@@ -237,7 +258,7 @@ class Handler(BaseHTTPRequestHandler):
             pass
 
     # ── GET ──────────────────────────────────────────────────────────────
-    def do_GET(self):
+    def route_get(self):
         path = self.path.split("?")[0]
         if path in ("/api/health", "/health"):
             st = MANAGER.status()
@@ -271,9 +292,9 @@ class Handler(BaseHTTPRequestHandler):
         return self._json({"ok": False, "error": "not found"}, 404)
 
     # ── POST ─────────────────────────────────────────────────────────────
-    def do_POST(self):
+    def route_post(self):
         path = self.path.split("?")[0]
-        body = self._body()
+        body = self.json_body        # dict garanti par la garde (400 sinon)
         if path == "/api/chat":
             return self.chat(body)
         if path == "/api/stop":
@@ -285,7 +306,7 @@ class Handler(BaseHTTPRequestHandler):
             LAST_STATS.update({"tok_s": None, "tokens": 0, "first_token_ms": None})
             return self._json({"ok": True, "dropped": n})
         if path == "/api/model":
-            profile = str(body.get("profile") or "").strip()
+            profile = guard.opt_str(body, "profile", "", max_len=64)
             if profile not in CFG["profiles"]:
                 return self._json({"ok": False, "error": "profil inconnu"}, 400)
             if GEN_LOCK.locked():
@@ -323,12 +344,13 @@ class Handler(BaseHTTPRequestHandler):
         threading.Thread(target=_delayed_exit, args=(0.3,), daemon=True).start()
 
     def chat(self, body):
-        text = (body.get("text") or "").strip()
+        text = guard.opt_str(body, "text", "", max_len=CHAT_MAX_CHARS,
+                             allow_ctl=True)
         if not text:
             return self._json({"ok": False, "error": "message vide"}, 400)
         # Pas de profil dans la requête → la PRÉFÉRENCE retenue au démarrage.
-        profile = body.get("profile") or PREF_PROFILE
-        inject = bool(body.get("inject_context"))
+        profile = guard.opt_str(body, "profile", "", max_len=64) or PREF_PROFILE
+        inject = guard.opt_bool(body, "inject_context")
         if profile and profile not in CFG["profiles"]:
             return self._json({"ok": False, "error": "profil inconnu"}, 400)
         if not GEN_LOCK.acquire(blocking=False):
@@ -401,6 +423,7 @@ def idle_watchdog():
 
 
 def main():
+    guard.ensure_token()   # crée le token au 1er lancement (0600, hors dépôt)
     log(f"backend {PORT} — llama-server : {MANAGER.binary() or 'ABSENT'}")
     if not MANAGER.binary():
         log("  → build Vulkan/CUDA requis (80 tok/s) : bash "

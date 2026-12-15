@@ -134,7 +134,8 @@ fi
 # papier peint, au lieu de rester posés pour l'ancien. `auto: false` dans le
 # Studio → le serveur répond `skipped` et ne touche à rien. Silencieux : sans
 # backend le fond est posé quand même, c'est tout.
-curl -s -m 6 -X POST -H 'Content-Type: application/json' -d '{"op":"reapply"}' \
+printf 'X-Sasquatch-Token: %s\n' "$(cat "${XDG_STATE_HOME:-$HOME/.local/state}/sasquatch/token" 2>/dev/null)" \
+    | curl -s -m 6 -H @- -X POST -H 'Content-Type: application/json' -d '{"op":"reapply"}' \
     "http://127.0.0.1:${SASQUATCH_CC_PORT:-8765}/api/widgets" >/dev/null 2>&1 || true
 
 exit 0

@@ -7,6 +7,7 @@
 pragma Singleton
 import QtQuick
 import Quickshell
+import Quickshell.Io
 
 QtObject {
     id: api
@@ -17,6 +18,45 @@ QtObject {
     readonly property string base: {
         var v = Quickshell.env("SASQUATCH_CC_URL");
         return (typeof v === "string" && v.length > 0) ? v : "http://127.0.0.1:8765";
+    }
+
+    // ── Token par installation (chantier sécurité) ────────────────────────
+    // Généré au 1er lancement par les serveurs dans
+    // $XDG_STATE_HOME/sasquatch/token (0600, hors dépôt). Envoyé en en-tête
+    // X-Sasquatch-Token sur CHAQUE requête (les routes libres l'ignorent ; les
+    // POST et les GET sensibles l'exigent). FileView = lecture locale, pas
+    // d'XHR file://, AUCUN Timer / poll : `watchChanges` s'appuie sur inotify,
+    // et un 403 force une relecture au prochain appel.
+    readonly property string tokenPath: {
+        var st = Quickshell.env("XDG_STATE_HOME");
+        if (typeof st !== "string" || st.length === 0)
+            st = Quickshell.env("HOME") + "/.local/state";
+        return st + "/sasquatch/token";
+    }
+    property string _token: ""
+    property FileView tokenFile: FileView {
+        path: api.tokenPath
+        blockLoading: true
+        watchChanges: true
+        onFileChanged: {
+            api._token = "";
+            reload();
+        }
+    }
+
+    function _readToken() {
+        if (api._token.length > 0)
+            return api._token;
+        var t = "";
+        try {
+            t = String(api.tokenFile.text() || "").trim();
+        } catch (e) {
+            // fichier pas encore créé (serveur en cours de démarrage) :
+            // on retentera au prochain appel, sans rien casser.
+            t = "";
+        }
+        api._token = t;
+        return t;
     }
 
     // État observable (le harnais affiche `online` : preuve que le serveur vit).
@@ -46,6 +86,13 @@ QtObject {
                 data = null;
             }
             api.lastStatus = xhr.status;
+            if (xhr.status === 403) {
+                // token périmé (rotation) ou absent : relu au prochain appel.
+                api._token = "";
+                try {
+                    api.tokenFile.reload();
+                } catch (e) {}
+            }
             if (xhr.status >= 200 && xhr.status < 300 && data !== null) {
                 api.online = true;
                 api.okCount += 1;
@@ -68,6 +115,9 @@ QtObject {
                 cb(null);
         };
         xhr.open(method, api.base + path);
+        var tok = api._readToken();
+        if (tok.length > 0)
+            xhr.setRequestHeader("X-Sasquatch-Token", tok);
         if (method === "POST") {
             xhr.setRequestHeader("Content-Type", "application/json");
             xhr.send(JSON.stringify(body || {}));

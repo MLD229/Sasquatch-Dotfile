@@ -30,6 +30,13 @@ PY="${AIKO_PYTHON:-$(command -v /usr/bin/python3 || command -v python3 || true)}
 
 mkdir -p "$RUN_DIR" "${LOG%/*}" 2>/dev/null || true
 
+# Token par installation (sécurité serveurs locaux) : en-tête via stdin,
+# jamais en argument (visible dans ps).
+sasquatch_post() { # sasquatch_post <timeout> <url>
+    printf 'X-Sasquatch-Token: %s\n' "$(cat "${XDG_STATE_HOME:-$HOME/.local/state}/sasquatch/token" 2>/dev/null)" \
+        | curl -s -m "$1" -H @- -X POST "$2" >/dev/null 2>&1 || true
+}
+
 notify() { notify-send "愛子 (aiko)" "$1" -t "${2:-4000}" 2>/dev/null || true; }
 die()    { notify "$1" 5000; echo "aiko: $1" >&2; exit 1; }
 
@@ -73,7 +80,7 @@ if panel_open; then
     service_active && was_service=1
 
     # 1. le backend tue llama-server + jette l'historique + sort proprement
-    curl -s -m 5 -X POST "http://127.0.0.1:$PORT/api/shutdown" >/dev/null 2>&1 || true
+    sasquatch_post 5 "http://127.0.0.1:$PORT/api/shutdown"
     # 2. le panneau quitte (il poste déjà shutdown lui-même : idempotent)
     pkill -TERM -f "$PATTERN" >/dev/null 2>&1 || true
     # 3. filet de sécurité : plus un seul llama-server d'aiko
@@ -115,8 +122,8 @@ Détail : ${OWNER:-inconnu}
 1)
     # Backend aiko déjà vivant (service systemd ou résidu) : RÉUTILISÉ.
     # On repart propre : zéro conversation en RAM, zéro modèle chargé.
-    curl -s -m 3 -X POST "http://127.0.0.1:$PORT/api/new" >/dev/null 2>&1 || true
-    curl -s -m 6 -X POST "http://127.0.0.1:$PORT/api/stop" >/dev/null 2>&1 || true
+    sasquatch_post 3 "http://127.0.0.1:$PORT/api/new"
+    sasquatch_post 6 "http://127.0.0.1:$PORT/api/stop"
     if service_active; then
         echo "aiko: backend réutilisé (service aiko.service actif)"
     else

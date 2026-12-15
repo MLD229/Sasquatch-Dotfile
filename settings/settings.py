@@ -29,6 +29,30 @@ PORT = 8770
 HOME = os.path.expanduser("~")
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+
+def _load_guard():
+    """Charge cc/sasquatch_guard.py (garde partagée) sans toucher à sys.path.
+    Introuvable → le serveur NE démarre PAS (jamais de repli ouvert)."""
+    import sys
+    if "sasquatch_guard" in sys.modules:
+        return sys.modules["sasquatch_guard"]
+    import importlib.util
+    real = os.path.dirname(os.path.dirname(os.path.realpath(__file__)))
+    for base in (os.path.join(REPO, "cc"), os.path.join(real, "cc"),
+                 os.path.join(HOME, ".config", "cc")):
+        path = os.path.join(base, "sasquatch_guard.py")
+        if os.path.isfile(path):
+            spec = importlib.util.spec_from_file_location("sasquatch_guard", path)
+            mod = importlib.util.module_from_spec(spec)
+            sys.modules["sasquatch_guard"] = mod
+            spec.loader.exec_module(mod)
+            return mod
+    sys.exit("[settings] cc/sasquatch_guard.py introuvable — refus de démarrer "
+             "sans garde (voir le chantier sécurité)")
+
+
+guard = _load_guard()
+
 # Chemins live (~/.config/* est symlinké vers le repo). realpath() protège
 # contre les symlinks de FICHIER : on écrit toujours la cible réelle.
 SETTINGS_JSON = os.path.realpath(
@@ -690,7 +714,7 @@ def _write_settings(data):
 def _safe_minutes(v, default):
     try:
         return max(1, int(v))
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -1081,8 +1105,11 @@ def _write_keybinds_lua(settings=None):
 
 def _post_keybinds(body):
     """Enregistre un override de bind (settings.json) puis réécrit le Lua."""
-    bid = (body.get("id") or "").strip()
-    command = (body.get("command") or "").strip()
+    # Frontière : types, longueur, pas de caractère de contrôle (un \n ne doit
+    # jamais atteindre keybinds-user.lua). La commande reste libre (exec, …) :
+    # c'est le rôle du panneau — c'est le TOKEN qui protège l'écriture.
+    bid = guard.opt_str(body, "id", "", max_len=16, pattern=r"[0-9a-fA-F]*")
+    command = guard.opt_str(body, "command", "", max_len=512)
     binds = _parse_keybinds()
     if not any(b["id"] == bid for b in binds):
         return {"ok": False, "error": "bind introuvable"}
@@ -1119,11 +1146,12 @@ def _post_keybinds_reset():
 def _post_veille(body):
     settings = _read_settings()
     idle = settings.get("idle", {})
-    enabled = bool(body.get("enabled", idle.get("enabled", True)))
-    dim_min = _safe_minutes(body.get("dim_min"), idle.get("dim_min", 3))
-    lock_min = _safe_minutes(body.get("lock_min"), idle.get("lock_min", 5))
-    off_min = _safe_minutes(body.get("off_min"), idle.get("off_min", 7))
-    suspend_min = _safe_minutes(body.get("suspend_min"), idle.get("suspend_min", 15))
+    enabled = guard.opt_bool(body, "enabled", bool(idle.get("enabled", True)))
+    dim_min, lock_min, off_min, suspend_min = (
+        max(1, int(guard.opt_num(body, key, _safe_minutes(idle.get(key), dflt),
+                                 lo=0, hi=10080)))
+        for key, dflt in (("dim_min", 3), ("lock_min", 5),
+                          ("off_min", 7), ("suspend_min", 15)))
     settings["idle"] = {
         "enabled": enabled,
         "dim_min": dim_min,
@@ -1164,9 +1192,14 @@ def _post_veille(body):
 def _post_palette(body):
     settings = _read_settings()
     pal = settings.get("palette", {})
-    mode = body.get("mode", pal.get("mode", "auto"))
-    accent = body.get("accent", pal.get("accent", "#88aaee"))
-    accent2 = body.get("accent2", pal.get("accent2", "#aa88ff"))
+    hexcol = r"#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?"
+    mode = guard.opt_str(body, "mode", None, max_len=16,
+                         pattern=r"[a-z][a-z0-9_-]{0,15}")
+    mode = mode if mode is not None else pal.get("mode", "auto")
+    accent = guard.opt_str(body, "accent", None, max_len=9, pattern=hexcol)
+    accent = accent if accent is not None else pal.get("accent", "#88aaee")
+    accent2 = guard.opt_str(body, "accent2", None, max_len=9, pattern=hexcol)
+    accent2 = accent2 if accent2 is not None else pal.get("accent2", "#aa88ff")
     settings["palette"] = {"mode": mode, "accent": accent, "accent2": accent2}
     _write_settings(settings)
     applied = _run_theme_apply()
@@ -1176,10 +1209,15 @@ def _post_palette(body):
 def _post_clock(body):
     settings = _read_settings()
     clk = settings.get("clock", {})
-    waybar_format = body.get("waybar_format",
-                             clk.get("waybar_format", "\uf5d4  {:%H:%M   %d %b}"))
-    lock_24h = bool(body.get("lock_24h", clk.get("lock_24h", True)))
-    lock_date = bool(body.get("lock_date", clk.get("lock_date", True)))
+    # Seuls les champs « {:spec} » sont admis : un « {0.__class__…} » dans un
+    # format passé à str.format() lirait des attributs d'objets Python.
+    waybar_format = guard.opt_str(
+        body, "waybar_format", None, max_len=200, strip=False,
+        pattern=r"(?:[^{}]|\{:[^{}]*\})*")
+    if waybar_format is None:
+        waybar_format = clk.get("waybar_format", "\uf5d4  {:%H:%M   %d %b}")
+    lock_24h = guard.opt_bool(body, "lock_24h", bool(clk.get("lock_24h", True)))
+    lock_date = guard.opt_bool(body, "lock_date", bool(clk.get("lock_date", True)))
     settings["clock"] = {
         "waybar_format": waybar_format,
         "lock_24h": lock_24h,
@@ -1198,9 +1236,14 @@ def _post_clock(body):
 def _post_cc(body):
     settings = _read_settings()
     cc = settings.get("cc", {})
-    cava = bool(body.get("cava", cc.get("cava", True)))
-    ocr_lang = body.get("ocr_lang", cc.get("ocr_lang", "fra"))
-    cover_art = bool(body.get("cover_art", cc.get("cover_art", True)))
+    cava = guard.opt_bool(body, "cava", bool(cc.get("cava", True)))
+    # ocr_lang finit en argument `-l` de tesseract : codes de langue seulement.
+    ocr_lang = guard.opt_str(
+        body, "ocr_lang", None, max_len=64,
+        pattern=r"[A-Za-z0-9_]{2,16}(?:\+[A-Za-z0-9_]{2,16}){0,3}")
+    if ocr_lang is None:
+        ocr_lang = cc.get("ocr_lang", "fra")
+    cover_art = guard.opt_bool(body, "cover_art", bool(cc.get("cover_art", True)))
     settings["cc"] = {"cava": cava, "ocr_lang": ocr_lang, "cover_art": cover_art}
     _write_settings(settings)
     return {"ok": True}
@@ -1250,6 +1293,14 @@ def _post_bar(body):
     """Une clé de bar.json : déléguée au writer chirurgical (barjson.py --set)."""
     key = (body or {}).get("key")
     value = (body or {}).get("value")
+    if not isinstance(key, str):
+        raise guard.bad("champ 'key' : chaîne attendue")
+    if isinstance(value, (dict, list)) or (
+            isinstance(value, float) and value != value) or (
+            isinstance(value, float) and value in (float("inf"), float("-inf"))):
+        raise guard.bad("champ 'value' : scalaire fini attendu")
+    if isinstance(value, str) and (len(value) > 32 or "\n" in value):
+        raise guard.bad("champ 'value' : chaîne courte attendue")
     if key not in BAR_KEYS:
         return {"ok": False, "error": "clé inconnue : %s" % key}
     if value is None:
@@ -1288,7 +1339,7 @@ def _post_bar(body):
 
 
 def _post_lang(body):
-    mode = body.get("mode")
+    mode = guard.opt_str(body, "mode", None, max_len=4)
     if mode not in ("ja", "fr"):
         return {"ok": False, "error": "mode invalide (ja|fr)"}
     settings = _read_settings()
@@ -1315,7 +1366,7 @@ def _post_lang(body):
 def _safe_int(v, default):
     try:
         return int(v)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return default
 
 
@@ -1388,7 +1439,7 @@ def _post_system(body):
         "gaps_in": max(0, min(30, _safe_int(body.get("gaps_in"), 5))),
         "gaps_out": max(0, min(50, _safe_int(body.get("gaps_out"), 10))),
         "rounding": max(0, min(30, _safe_int(body.get("rounding"), 12))),
-        "animations": bool(body.get("animations", True)),
+        "animations": guard.opt_bool(body, "animations", True),
     }
     settings = _read_settings()
     settings["system"] = system
@@ -1411,8 +1462,15 @@ def _post_wallpaper(body=None):
 # ---------------------------------------------------------------------------
 # HTTP handler
 # ---------------------------------------------------------------------------
-class Handler(BaseHTTPRequestHandler):
+class Handler(guard.GuardMixin, BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
+
+    # ── Garde (cc/sasquatch_guard.py) ─────────────────────────────────────
+    # TOUT POST exige le token (écritures settings.json / hypridle / Lua /
+    # hyprctl reload / theme-apply / arrêt). GET sensible : /api/keybinds
+    # expose les commandes shell des raccourcis (le panneau envoie le token).
+    # Les autres GET restent libres : Host/Origin bloquent le DNS-rebinding.
+    SENSITIVE_GET = frozenset({"/api/keybinds"})
 
     def log_message(self, fmt, *args):
         pass
@@ -1425,16 +1483,6 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def _body_json(self):
-        length = int(self.headers.get("Content-Length", 0) or 0)
-        if length <= 0:
-            return {}
-        raw = self.rfile.read(length)
-        try:
-            return json.loads(raw.decode("utf-8"))
-        except Exception:
-            return {}
-
     def _not_found(self):
         # Piège du projet : Content-Length: 0 obligatoire sur les 404,
         # sinon le client QML reste bloqué (keep-alive HTTP/1.1).
@@ -1444,7 +1492,7 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
 
     # -- GET ---------------------------------------------------------------
-    def do_GET(self):
+    def route_get(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
 
@@ -1484,10 +1532,10 @@ class Handler(BaseHTTPRequestHandler):
         self._not_found()
 
     # -- POST --------------------------------------------------------------
-    def do_POST(self):
+    def route_post(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
-        body = self._body_json()
+        body = self.json_body        # dict garanti par la garde (400 sinon)
 
         if path == "/api/veille":
             self._json(_post_veille(body))
@@ -1536,6 +1584,7 @@ def _handle_sig(signum, frame):
 
 
 def main():
+    guard.ensure_token()   # crée le token au 1er lancement (0600, hors dépôt)
     signal.signal(signal.SIGTERM, _handle_sig)
     signal.signal(signal.SIGINT, _handle_sig)
     httpd = ThreadingHTTPServer((HOST, PORT), Handler)

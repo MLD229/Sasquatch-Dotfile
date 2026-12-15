@@ -35,6 +35,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
 import Quickshell
+import Quickshell.Io
 import Quickshell.Hyprland
 import Quickshell.Wayland
 import "qml"
@@ -42,6 +43,19 @@ import "qml"
 
 PanelWindow {
     id: root
+
+    // Token par installation (sécurité serveurs locaux) : lu via FileView
+    // (inotify, aucun Timer/poll), envoyé en X-Sasquatch-Token sur chaque XHR.
+    property FileView _tokenFile: FileView {
+        path: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state"))
+              + "/sasquatch/token"
+        blockLoading: true
+        watchChanges: true
+        onFileChanged: reload()
+    }
+    function _sasquatchToken() {
+        try { return String(_tokenFile.text() || "").trim(); } catch (e) { return ""; }
+    }
 
     // ── Palette : VALEURS DE SECOURS uniquement (identiques aux défauts de
     // cc/palette.py). Chaque ligne est écrasée par GET /api/palette, qui lit
@@ -190,6 +204,8 @@ PanelWindow {
                 cb(data);
         };
         xhr.open(method, root.apiBase + path);
+        var _tok = root._sasquatchToken();
+        if (_tok.length > 0) xhr.setRequestHeader("X-Sasquatch-Token", _tok);
         if (body !== null)
             xhr.setRequestHeader("Content-Type", "application/json");
         xhr.send(body !== null ? JSON.stringify(body) : null);

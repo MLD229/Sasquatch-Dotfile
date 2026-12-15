@@ -36,6 +36,19 @@ import "qml"
 PanelWindow {
     id: root
 
+    // Token par installation (sécurité serveurs locaux) : lu via FileView
+    // (inotify, aucun Timer/poll), envoyé en X-Sasquatch-Token sur chaque XHR.
+    property FileView _tokenFile: FileView {
+        path: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state"))
+              + "/sasquatch/token"
+        blockLoading: true
+        watchChanges: true
+        onFileChanged: reload()
+    }
+    function _sasquatchToken() {
+        try { return String(_tokenFile.text() || "").trim(); } catch (e) { return ""; }
+    }
+
     // ── Palette : valeurs de secours = cc/qml/Palette.qml ────────────────
     property color cBg: "#181529"
     property color cBgSolid: "#181529"
@@ -167,6 +180,8 @@ PanelWindow {
                 cb(data, xhr.status);
         };
         xhr.open(method, root.apiBase + path);
+        var _tok = root._sasquatchToken();
+        if (_tok.length > 0) xhr.setRequestHeader("X-Sasquatch-Token", _tok);
         if (body !== null)
             xhr.setRequestHeader("Content-Type", "application/json");
         xhr.send(body !== null ? JSON.stringify(body) : null);
@@ -267,6 +282,8 @@ PanelWindow {
         var xhr = new XMLHttpRequest();
         root.chat = xhr;
         xhr.open("POST", root.apiBase + "/api/chat");
+        var _tok = root._sasquatchToken();
+        if (_tok.length > 0) xhr.setRequestHeader("X-Sasquatch-Token", _tok);
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.timeout = 0;      // cold start possible : pas de coupure côté client
         xhr.send(JSON.stringify({

@@ -11,15 +11,20 @@ Protocole (POST /api/music/web) :
   → réponse : {command: null|{type: "toggle"|"play"|"pause"|"stop"|"next"|
               "prev"|"seek", pos: <secondes>}}
 
-Sécurité : token partagé (config.py WEB_BRIDGE_TOKEN) exigé — une page web
-ne peut pas POST (CORS + token), seule l'extension le connaît.
+Sécurité : token PAR INSTALLATION (~/.local/state/sasquatch/token, 0600,
+jamais dans le dépôt — voir sasquatch_guard.py) exigé, dans le corps
+({"token": …}, comme l'extension l'envoie déjà) ou l'en-tête X-Sasquatch-Token.
+Le serveur (GuardMixin) vérifie déjà Host/Origin/token ; handle_web_post
+re-vérifie (défense en profondeur). Token indisponible → pont désactivé.
+Les URL image/page poussées doivent être http(s) : « art » est ensuite
+téléchargé par /albumart, un file:// ou un chemin local n'a rien à y faire.
 """
 
 import threading
 import time
 import urllib.parse
 
-from config import WEB_BRIDGE_TOKEN
+import sasquatch_guard as guard
 
 # ── État partagé ────────────────────────────────────────────────────────
 _lock = threading.Lock()
@@ -51,19 +56,27 @@ def _f(v):
         return 0.0
 
 
-def _s(v):
-    return v if isinstance(v, str) and v else None
+def _s(v, max_len=512):
+    return v[:max_len] if isinstance(v, str) and v else None
+
+
+def _u(v):
+    """URL http(s) bornée, sinon None (pas de file://, data:, chemin local…)."""
+    if not isinstance(v, str) or not v or len(v) > 2048:
+        return None
+    return v if v.lower().startswith(("http://", "https://")) else None
 
 
 def _fresh():
     return time.time() - _state["last_seen"] <= _STALE_AFTER
 
 
-def handle_web_post(body):
+def handle_web_post(body, header_token=None):
     """Traite un POST /api/music/web. Retourne la réponse JSON (dict)."""
     global _command, _command_at
-    token = body.get("token") or ""
-    if token != WEB_BRIDGE_TOKEN:
+    if guard.current_token() is None:
+        return {"error": "web bridge désactivé (token indisponible)"}
+    if not (guard.token_ok(header_token) or guard.token_ok(body.get("token"))):
         return {"error": "bad token"}
     with _lock:
         playing = bool(body.get("playing"))
@@ -78,11 +91,11 @@ def handle_web_post(body):
             "title": _s(body.get("title")),
             "artist": _s(body.get("artist")),
             "album": _s(body.get("album")),
-            "art": _s(body.get("art")),
+            "art": _u(body.get("art")),
             "duration": _f(body.get("duration")),
             "position": _f(body.get("position")),
-            "url": _s(body.get("url")),
-            "player": _s(body.get("player")),
+            "url": _u(body.get("url")),
+            "player": _s(body.get("player"), 64),
             "last_seen": time.time(),
         })
         cmd = _command

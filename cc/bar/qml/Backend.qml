@@ -11,10 +11,24 @@
 //   GET  /api/music/status       → {source, playing, title, artist} (rafraîchi à la demande)
 pragma Singleton
 import QtQuick
+import Quickshell
 import Quickshell.Io
 
 QtObject {
     id: be
+
+    // Token par installation (sécurité serveurs locaux) : lu via FileView
+    // (inotify, aucun Timer/poll), envoyé en X-Sasquatch-Token sur chaque XHR.
+    property FileView _tokenFile: FileView {
+        path: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state"))
+              + "/sasquatch/token"
+        blockLoading: true
+        watchChanges: true
+        onFileChanged: reload()
+    }
+    function _sasquatchToken() {
+        try { return String(_tokenFile.text() || "").trim(); } catch (e) { return ""; }
+    }
 
     readonly property string apiBase: "http://127.0.0.1:8765"
 
@@ -59,6 +73,8 @@ QtObject {
             if (cb) cb(d);
         };
         xhr.open("GET", be.apiBase + path);
+        var _tok = be._sasquatchToken();
+        if (_tok.length > 0) xhr.setRequestHeader("X-Sasquatch-Token", _tok);
         xhr.send(null);
     }
 
@@ -77,6 +93,8 @@ QtObject {
             if (cb) cb(d);
         };
         xhr.open("POST", be.apiBase + path);
+        var _tok = be._sasquatchToken();
+        if (_tok.length > 0) xhr.setRequestHeader("X-Sasquatch-Token", _tok);
         xhr.setRequestHeader("Content-Type", "application/json");
         xhr.send(JSON.stringify(body || {}));
     }
