@@ -50,6 +50,12 @@ FloatingWindow {
         return Math.abs(la - lum(cText)) > Math.abs(la - lum(cBgSolid)) ? cText : cBgSolid;
     }
 
+    // Jetons d'animation partagés (rail, page, pastille) : durées courtes,
+    // un seul easing, uniquement opacity / scale / color / position.
+    readonly property int dFast: 120
+    readonly property int dMed: 200
+    readonly property int ease: Easing.OutCubic
+
     // ---------- state ----------
     property bool serverOk: true
     property bool everShown: false
@@ -220,6 +226,7 @@ FloatingWindow {
         id: ri
         property int kind: 0
         property color tint: root.cText
+        Behavior on tint { ColorAnimation { duration: root.dFast; easing.type: root.ease } }
 
         function repaint() { requestPaint(); }
         onKindChanged: repaint()
@@ -320,81 +327,157 @@ FloatingWindow {
             anchors.margins: Theme.spacing
             spacing: Theme.spacing
 
-            // ---------- rail (64 px) ----------
-            Rectangle {
+            // ---------- rail (64 px) : deux îlots flottants ----------
+            // Îlot de navigation + îlot d'état serveur, séparés par du vide.
+            // L'indicateur actif est UN rectangle qui glisse (Behavior sur y).
+            ColumnLayout {
+                id: rail
                 Layout.preferredWidth: 64
                 Layout.fillHeight: true
-                radius: Theme.radiusCard
-                color: Theme.a(root.cText, 0.04)
-                border.width: 1
-                border.color: Theme.a(root.cText, 0.06)
+                spacing: 8
 
-                ColumnLayout {
-                    anchors.fill: parent
-                    anchors.margins: 6
-                    spacing: 6
+                readonly property var keys: ["home", "widgets", "sys", "tools"]
+                readonly property int current: Math.max(0, rail.keys.indexOf(root.page))
+                readonly property int cell: 52
+                readonly property int gap: 6
+                readonly property int pad: 6
 
-                    Repeater {
-                        model: [
-                            { k: "home",    t: "Accueil" },
-                            { k: "widgets", t: "Widgets" },
-                            { k: "sys",     t: "Système" },
-                            { k: "tools",   t: "Outils" }
-                        ]
-                        delegate: Rectangle {
-                            required property var modelData
-                            required property int index
+                Rectangle {
+                    id: navIsland
+                    Layout.preferredWidth: 64
+                    Layout.preferredHeight: rail.pad * 2 + rail.cell * 4 + rail.gap * 3
+                    radius: Theme.radiusCard
+                    color: Theme.a(root.cText, 0.04)
+                    border.width: 1
+                    border.color: Theme.a(root.cText, 0.06)
 
-                            Layout.alignment: Qt.AlignHCenter
-                            Layout.preferredWidth: 52
-                            Layout.preferredHeight: 52
-                            radius: Theme.radiusBtn
-                            color: root.page === modelData.k
-                                   ? Qt.rgba(root.cAccent.r, root.cAccent.g, root.cAccent.b, 0.85)
-                                   : (railHover.containsMouse
-                                      ? Theme.a(root.cText, 0.10)
-                                      : Theme.a(root.cText, 0.05))
-                            Behavior on color { ColorAnimation { duration: 90 } }
+                    // Indicateur de page : glisse d'un bouton à l'autre.
+                    Rectangle {
+                        x: rail.pad
+                        y: rail.pad + rail.current * (rail.cell + rail.gap)
+                        width: rail.cell
+                        height: rail.cell
+                        radius: Theme.radiusBtn
+                        color: Qt.rgba(root.cAccent.r, root.cAccent.g, root.cAccent.b, 0.85)
+                        Behavior on y { NumberAnimation { duration: root.dMed; easing.type: root.ease } }
+                        Behavior on color { ColorAnimation { duration: 220 } }
+                    }
 
-                            Column {
-                                anchors.centerIn: parent
-                                spacing: 3
+                    Column {
+                        x: rail.pad
+                        y: rail.pad
+                        spacing: rail.gap
 
-                                RailIcon {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    width: 18
-                                    height: 18
-                                    kind: index
-                                    tint: root.page === modelData.k ? root.cInk : root.cText
+                        Repeater {
+                            model: [
+                                { k: "home",    t: "Accueil" },
+                                { k: "widgets", t: "Widgets" },
+                                { k: "sys",     t: "Système" },
+                                { k: "tools",   t: "Outils" }
+                            ]
+                            delegate: Item {
+                                id: btn
+                                required property var modelData
+                                required property int index
+                                readonly property bool active: root.page === btn.modelData.k
+
+                                width: rail.cell
+                                height: rail.cell
+                                // Focus seulement au Tab : un clic souris ne prend pas le focus.
+                                activeFocusOnTab: true
+                                function go() { root.page = btn.modelData.k; }
+                                Keys.onPressed: function(ev) {
+                                    if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter
+                                            || ev.key === Qt.Key_Space) {
+                                        btn.go();
+                                        ev.accepted = true;
+                                    }
                                 }
-                                Text {
-                                    anchors.horizontalCenter: parent.horizontalCenter
-                                    text: modelData.t
-                                    font.pixelSize: 8
-                                    color: root.page === modelData.k ? root.cInk : root.cTextDim
-                                }
-                            }
 
-                            MouseArea {
-                                id: railHover
-                                anchors.fill: parent
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: root.page = modelData.k
+                                // Survol (masqué sur le bouton actif : l'indicateur le couvre).
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: Theme.radiusBtn
+                                    color: Theme.a(root.cText, 0.10)
+                                    opacity: (area.containsMouse && !btn.active) ? 1 : 0
+                                    Behavior on opacity { NumberAnimation { duration: root.dFast; easing.type: root.ease } }
+                                }
+
+                                // Anneau de focus clavier.
+                                Rectangle {
+                                    anchors.fill: parent
+                                    radius: Theme.radiusBtn
+                                    color: "transparent"
+                                    border.width: 2
+                                    border.color: Theme.a(root.cText, 0.55)
+                                    opacity: btn.activeFocus ? 1 : 0
+                                    Behavior on opacity { NumberAnimation { duration: root.dFast; easing.type: root.ease } }
+                                }
+
+                                Column {
+                                    anchors.centerIn: parent
+                                    spacing: 3
+                                    scale: area.pressed ? 0.92 : (area.containsMouse ? 1.06 : 1.0)
+                                    Behavior on scale { NumberAnimation { duration: root.dFast; easing.type: root.ease } }
+
+                                    RailIcon {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        width: 18
+                                        height: 18
+                                        kind: btn.index
+                                        tint: btn.active ? root.cInk : root.cText
+                                    }
+                                    Text {
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        text: btn.modelData.t
+                                        font.pixelSize: 8
+                                        color: btn.active ? root.cInk : root.cTextDim
+                                        Behavior on color { ColorAnimation { duration: root.dFast; easing.type: root.ease } }
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: area
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: btn.go()
+                                }
                             }
                         }
                     }
+                }
 
-                    Item { Layout.fillHeight: true }
+                Item { Layout.fillHeight: true }
 
-                    // Point d'état serveur (sasquatch-cc sur 8765).
+                // Îlot d'état serveur (sasquatch-cc sur 8765).
+                Rectangle {
+                    Layout.preferredWidth: 64
+                    Layout.preferredHeight: 30
+                    radius: Theme.radiusCard
+                    color: Theme.a(root.cText, 0.04)
+                    border.width: 1
+                    border.color: Theme.a(root.cText, 0.06)
+
                     Rectangle {
-                        Layout.alignment: Qt.AlignHCenter
-                        Layout.preferredWidth: 8
-                        Layout.preferredHeight: 8
+                        id: statusDot
+                        anchors.centerIn: parent
+                        width: 8
+                        height: 8
                         radius: 4
                         color: root.serverOk ? root.cGood : root.cHot
                         Behavior on color { ColorAnimation { duration: 160 } }
+                    }
+
+                    // Un seul « pop » quand l'état change (pas de boucle).
+                    Connections {
+                        target: root
+                        function onServerOkChanged() { statusPop.restart(); }
+                    }
+                    SequentialAnimation {
+                        id: statusPop
+                        NumberAnimation { target: statusDot; property: "scale"; to: 1.6; duration: 100; easing.type: root.ease }
+                        NumberAnimation { target: statusDot; property: "scale"; to: 1.0; duration: 140; easing.type: root.ease }
                     }
                 }
             }
@@ -475,6 +558,20 @@ FloatingWindow {
                                      : root.page === "widgets" ? studioPage
                                      : root.page === "tools" ? toolsPage
                                      : sysPage
+
+                    // Transition de page : fondu + glissement de 8 px, sur le
+                    // Loader lui-même (le chargement et le focus ne sont pas
+                    // touchés : ni visible, ni enabled, ni forceActiveFocus).
+                    property bool ready: false
+                    transform: Translate { id: pageShift; y: 0 }
+                    Component.onCompleted: ready = true
+                    onSourceComponentChanged: if (ready) pageIn.restart()
+                }
+
+                ParallelAnimation {
+                    id: pageIn
+                    NumberAnimation { target: pageLoader; property: "opacity"; from: 0; to: 1; duration: 160; easing.type: root.ease }
+                    NumberAnimation { target: pageShift; property: "y"; from: 8; to: 0; duration: root.dMed; easing.type: root.ease }
                 }
             }
         }
