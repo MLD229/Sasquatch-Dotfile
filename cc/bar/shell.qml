@@ -203,6 +203,9 @@ ShellRoot {
             Flow {
                 id: topGroup
                 flow: Config.horizontal ? Flow.LeftToRight : Flow.TopToBottom
+                // Apparition au démarrage : UN fondu, une seule fois (pas de boucle,
+                // pas de Timer). Durées croissantes = léger décalage entre groupes.
+                NumberAnimation on opacity { from: 0; to: 1; duration: 180; easing.type: Easing.OutCubic }
                 spacing: Config.spacing
                 // Somme des largeurs NATURELLES des modules de ce groupe
                 // (indépendante de l'étirement, donc aucun cycle de liaison).
@@ -247,6 +250,9 @@ ShellRoot {
             Flow {
                 id: infoGroup
                 flow: Config.horizontal ? Flow.LeftToRight : Flow.TopToBottom
+                // Apparition au démarrage : UN fondu, une seule fois (pas de boucle,
+                // pas de Timer). Durées croissantes = léger décalage entre groupes.
+                NumberAnimation on opacity { from: 0; to: 1; duration: 220; easing.type: Easing.OutCubic }
                 spacing: Config.spacing
                 // Somme des largeurs NATURELLES des modules de ce groupe
                 // (indépendante de l'étirement, donc aucun cycle de liaison).
@@ -283,6 +289,9 @@ ShellRoot {
             Flow {
                 id: appsGroup
                 flow: Config.horizontal ? Flow.LeftToRight : Flow.TopToBottom
+                // Apparition au démarrage : UN fondu, une seule fois (pas de boucle,
+                // pas de Timer). Durées croissantes = léger décalage entre groupes.
+                NumberAnimation on opacity { from: 0; to: 1; duration: 260; easing.type: Easing.OutCubic }
                 spacing: Config.spacing
                 // Somme des largeurs NATURELLES des modules de ce groupe
                 // (indépendante de l'étirement, donc aucun cycle de liaison).
@@ -319,6 +328,9 @@ ShellRoot {
             Flow {
                 id: botGroup
                 flow: Config.horizontal ? Flow.LeftToRight : Flow.TopToBottom
+                // Apparition au démarrage : UN fondu, une seule fois (pas de boucle,
+                // pas de Timer). Durées croissantes = léger décalage entre groupes.
+                NumberAnimation on opacity { from: 0; to: 1; duration: 300; easing.type: Easing.OutCubic }
                 spacing: Config.spacing
                 // Somme des largeurs NATURELLES des modules de ce groupe
                 // (indépendante de l'étirement, donc aucun cycle de liaison).
@@ -437,6 +449,9 @@ ShellRoot {
         Rectangle {
             anchors.fill: parent
             radius: 8
+            // Fondu d'entrée 120 ms (la fenêtre n'apparaît qu'avec Tip.visible).
+            opacity: Tip.visible ? 1.0 : 0.0
+            Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
             color: BarPalette.a(BarPalette.bgSolid, 0.95)
             border.width: 1
             border.color: BarPalette.border

@@ -21,6 +21,14 @@ Rectangle {
     border.width: 1
     border.color: BarPalette.a(BarPalette.bg, 0.65)
 
+    // Micro-pop unique quand le nombre change (une fois, jamais en boucle).
+    onCountChanged: if (badge.count > 0) pop.restart()
+    SequentialAnimation {
+        id: pop
+        NumberAnimation { target: badge; property: "scale"; to: 1.15; duration: 70; easing.type: Easing.OutCubic }
+        NumberAnimation { target: badge; property: "scale"; to: 1.0; duration: 130; easing.type: Easing.OutCubic }
+    }
+
     Text {
         id: label
         text: badge.count > 99 ? "99+" : ("" + badge.count)

@@ -23,6 +23,28 @@ Item {
     property int radiusDefault: Config.pillRadius
     property bool flatWhenIdle: true
 
+    // ── Retour visuel (scale / couleur / opacité seulement, 120–220 ms) ───
+    // hover : glyphe 1,06 + fond qui remonte ; press : 0,92 ; changement
+    // d'état (`active`) : un seul micro-pop 1 → 1,08 → 1. Le rectangle
+    // cliquable (`area`) n'est JAMAIS mis à l'échelle : seule `face` l'est.
+    property real pressScale: area.pressed ? 0.92 : 1.0
+    property real popScale: 1.0
+    property bool settled: false              // évite un pop à la création
+    property color shownTint: btn.active ? btn.activeGlyphColor
+                                       : (area.containsMouse && btn.clickable
+                                          ? BarPalette.text : btn.glyphColor)
+    Behavior on pressScale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+    Behavior on shownTint { ColorAnimation { duration: 140; easing.type: Easing.OutCubic } }
+    onActiveChanged: if (btn.settled) pop.restart()
+
+    SequentialAnimation {
+        id: pop
+        NumberAnimation { target: btn; property: "popScale"; to: 1.08; duration: 70; easing.type: Easing.OutCubic }
+        NumberAnimation { target: btn; property: "popScale"; to: 1.0; duration: 150; easing.type: Easing.OutCubic }
+    }
+
+    activeFocusOnTab: btn.clickable
+
     signal clicked()
     signal rightClicked()
     signal scrolled(int delta)
@@ -30,21 +52,30 @@ Item {
     implicitWidth: Config.hit
     implicitHeight: Config.hit
 
-    Pill {
+    Item {
+        id: face
         anchors.fill: parent
-        radiusDefault: btn.radiusDefault
-        flat: btn.flatWhenIdle
-        hovered: area.containsMouse
-        active: btn.active
-    }
+        scale: btn.pressScale * btn.popScale
 
-    BarIcon {
-        anchors.centerIn: parent
-        text: btn.glyph
-        size: btn.glyphSize
-        opacity: btn.dimmed ? 0.45 : 1.0
-        tint: btn.active ? btn.activeGlyphColor : btn.glyphColor
-        Behavior on opacity { NumberAnimation { duration: 140 } }
+        Pill {
+            anchors.fill: parent
+            radiusDefault: btn.radiusDefault
+            flat: btn.flatWhenIdle
+            hovered: area.containsMouse
+            active: btn.active
+            focused: btn.activeFocus
+        }
+
+        BarIcon {
+            anchors.centerIn: parent
+            text: btn.glyph
+            size: btn.glyphSize
+            opacity: btn.dimmed ? 0.45 : 1.0
+            tint: btn.shownTint
+            scale: (area.containsMouse && btn.clickable && !area.pressed) ? 1.06 : 1.0
+            Behavior on opacity { NumberAnimation { duration: 140 } }
+            Behavior on scale { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
+        }
     }
 
     MouseArea {
@@ -76,6 +107,10 @@ Item {
     }
 
     // Mesure réelle (tests) : rectangle visuel + rectangle cliquable.
-    Component.onCompleted: if (btn.name.length > 0) Ui.track(btn.name, btn, area)
+    Component.onCompleted: {
+        btn.settled = true;
+        if (btn.name.length > 0)
+            Ui.track(btn.name, btn, area);
+    }
     Component.onDestruction: Ui.untrack(btn)
 }

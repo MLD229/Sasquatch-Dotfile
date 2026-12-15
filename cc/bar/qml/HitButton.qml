@@ -16,6 +16,11 @@ Item {
     property color hoverColor: BarPalette.hot
     property string tipText: ""
 
+    // Retour visuel court : hover 1,06, press 0,92, teinte en fondu (140 ms).
+    // Seul le glyphe est mis à l'échelle : la zone cliquable reste intacte.
+    property color shownTint: area.containsMouse ? btn.hoverColor : btn.glyphColor
+    Behavior on shownTint { ColorAnimation { duration: 140; easing.type: Easing.OutCubic } }
+
     signal clicked()
 
     implicitWidth: Config.hitMin
@@ -25,7 +30,9 @@ Item {
         anchors.centerIn: parent
         text: btn.glyph
         size: btn.glyphSize
-        tint: area.containsMouse ? btn.hoverColor : btn.glyphColor
+        tint: btn.shownTint
+        scale: area.pressed ? 0.92 : (area.containsMouse ? 1.06 : 1.0)
+        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
     }
 
     MouseArea {
