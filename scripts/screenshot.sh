@@ -30,6 +30,7 @@ if [[ ! -f "$FILE" || ! -s "$FILE" ]]; then
 fi
 
 wl-copy < "$FILE"
-notify-send -p "Screenshot" "$(basename "$FILE") — copié ✓" -i "$FILE" -t 2500 \
+LAST_ID=$(cat /tmp/sasquatch-screenshot-notif.id 2>/dev/null || echo 0)
+notify-send -r "$LAST_ID" -p "Screenshot" "$(basename "$FILE") — copié ✓" -i "$FILE" -t 2500 \
     > /tmp/sasquatch-screenshot-notif.id 2>/dev/null
 echo "$FILE"

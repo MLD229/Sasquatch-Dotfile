@@ -2,10 +2,10 @@
 # osd.sh — OSD barre de progression (rofi) pour volume/luminosité.
 # Usage : osd.sh <label> <percent> [icon]
 # Anti-superposition : tue l'OSD précédent (pkill) avant d'en lancer un nouveau.
-LABEL="$1"
-PCT="$2"
+LABEL="${1:-}"
+PCT="${2:-}"
 ICON="${3:-󰓃}"
-[ -z "$PCT" ] && exit 1
+case $PCT in ''|*[!0-9]*) exit 1 ;; esac
 
 # Tue l'OSD précédent s'il existe (course-safe pendant les rafales bindel).
 # [r]ofi : pattern bracketé — un pkill -f non bracketé s'auto-matcherait
@@ -13,7 +13,9 @@ ICON="${3:-󰓃}"
 pkill -f "[r]ofi.*osd.rasi" 2>/dev/null
 
 BARW=16
+# Volume jusqu'à 150 % (wpctl -l 1.5) : barre pleine, pourcentage affiché tel quel.
 FILLED=$(( PCT * BARW / 100 ))
+[ "$FILLED" -gt "$BARW" ] && FILLED=$BARW
 BAR=""
 for ((i=0; i<BARW; i++)); do
     if [ "$i" -lt "$FILLED" ]; then BAR="${BAR}━"; else BAR="${BAR}─"; fi

@@ -3,14 +3,16 @@
 # replace-id : les notifications se remplacent (pas de superposition en rafale)
 IDFILE="/tmp/sasquatch-volume-notif.id"
 
-case $1 in
+case ${1:-} in
     up)   wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+ ;;
     down) wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%- ;;
     mute) wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle ;;
 esac
 
-VOL=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ | awk '{print int($2*100)}')
-MUTED=$(wpctl get-volume @DEFAULT_AUDIO_SINK@ | grep -c MUTED)
+VOL_LINE=$(wpctl get-volume @DEFAULT_AUDIO_SINK@)
+VOL=$(printf '%s' "$VOL_LINE" | awk '{print int($2*100)}')
+case $VOL in ''|*[!0-9]*) VOL=0 ;; esac
+MUTED=$(printf '%s' "$VOL_LINE" | grep -c MUTED)
 LAST_ID=$(cat "$IDFILE" 2>/dev/null || echo 0)
 
 if [ "$MUTED" -gt 0 ]; then

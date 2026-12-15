@@ -17,13 +17,25 @@ set -uo pipefail
 STATE="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/sasquatch-showdesktop.json"
 SPECIAL="desk"
 
-clients_json() { hyprctl clients -j 2>/dev/null; }
+# Sérialise Super+X et le coin chaud : deux appels simultanés liraient le même
+# état et se marcheraient dessus (masquage + restauration entrelacés).
+exec 9>"${STATE}.lock"
+flock -w 10 9 || exit 1
 
 if [ -f "$STATE" ]; then
     # ── Restauration ──────────────────────────────────────────────────────
-    python3 - "$STATE" <<'PY'
+    if python3 - "$STATE" <<'PY'
 import json, subprocess, sys, os
-state = json.load(open(sys.argv[1], encoding="utf-8"))
+try:
+    with open(sys.argv[1], encoding="utf-8") as f:
+        state = json.load(f)
+except Exception as e:
+    # État corrompu : le mettre de côté (plan préservé pour inspection)
+    # au lieu de le supprimer en silence avec les fenêtres cachées.
+    aside = sys.argv[1] + ".corrupt"
+    os.replace(sys.argv[1], aside)
+    print(f"showdesktop: état illisible ({e}), mis de côté dans {aside}")
+    sys.exit(1)
 back, missing = 0, 0
 for win in state.get("windows", []):
     addr, ws = win.get("address"), win.get("workspace")
@@ -45,8 +57,12 @@ for win in state.get("windows", []):
         missing += 1
 print(f"showdesktop: {back} fenêtre(s) restaurée(s), {missing} disparue(s)")
 PY
-    rm -f "$STATE"
-    exit 0
+    then
+        rm -f "$STATE"
+        exit 0
+    fi
+    # Échec de restauration : garder l'état, le prochain appel réessaiera.
+    exit 1
 fi
 
 # ── Masquage ──────────────────────────────────────────────────────────────
@@ -61,7 +77,7 @@ except Exception:
     print("showdesktop: hyprctl illisible")
     sys.exit(1)
 
-plan, moved = [], 0
+plan = []
 for c in clients:
     if not c.get("mapped", True):
         continue
@@ -71,20 +87,32 @@ for c in clients:
     addr = c.get("address")
     if not addr:
         continue
-    # follow = false : on cache les fenêtres sans que l'écran ne bascule sur
-    # special:desk (sinon le « bureau vide » ne serait jamais affiché).
-    r = subprocess.run(["hyprctl", "eval",
-                        'hl.dispatch(hl.dsp.window.move({window = "address:%s", '
-                        'workspace = "special:%s", follow = false}))' % (addr, special)],
-                       capture_output=True, text=True, timeout=5)
-    if "ok" in r.stdout.lower():
-        plan.append({"address": addr, "workspace": ws.get("id", 1)})
-        moved += 1
+    plan.append({"address": addr, "workspace": ws.get("id", 1)})
 
 if not plan:
     print("showdesktop: aucune fenêtre à cacher")
     sys.exit(0)
 
-json.dump({"windows": plan}, open(state_path, "w", encoding="utf-8"))
+# Plan écrit AVANT de déplacer : un crash en plein masquage laisse un plan de
+# retour complet (restaurer une fenêtre non déplacée = la remettre où elle est).
+with open(state_path, "w", encoding="utf-8") as f:
+    json.dump({"windows": plan}, f)
+
+moved = 0
+for win in plan:
+    # follow = false : on cache les fenêtres sans que l'écran ne bascule sur
+    # special:desk (sinon le « bureau vide » ne serait jamais affiché).
+    r = subprocess.run(["hyprctl", "eval",
+                        'hl.dispatch(hl.dsp.window.move({window = "address:%s", '
+                        'workspace = "special:%s", follow = false}))' % (win["address"], special)],
+                       capture_output=True, text=True, timeout=5)
+    if "ok" in r.stdout.lower():
+        moved += 1
+
+if not moved:
+    import os
+    os.unlink(state_path)
+    print("showdesktop: aucun déplacement n'a abouti")
+    sys.exit(1)
 print(f"showdesktop: {moved} fenêtre(s) cachée(s) — rappelle pour restaurer")
 PY

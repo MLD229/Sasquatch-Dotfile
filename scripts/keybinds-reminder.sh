@@ -19,7 +19,7 @@ Super + I        → Panneau Settings
 Super + N        → Sidebar 愛子 Aiko (chat IA)
 Super + H        → Obsidian (toggle, fenêtre flottante)
 Super + S        → Sub page (scratchpad, toggle)
-Super + Shift+S  → Envoyer la fenêtre dans Sub page
+Super + Alt+S    → Envoyer la fenêtre dans Sub page
 Super + C        → Sidebar Quickshell (slide bar, toggle)
 Super + U        → Calculatrice rofi (qalc)
 Super + V        → Presse-papier (cliphist)
@@ -27,7 +27,8 @@ Super + F        → Fullscreen (complet)
 Super + D        → Agrandir la fenêtre (internal, barre visible)
 Super + P        → Playlist MPD (panneau Quickshell)
 Super + Shift+P  → Pseudo-tiling
-Super + J        → Masquer la waybar (toggle)
+Super + J        → Masquer la barre Quickshell (toggle)
+Super + X        → Libérer le workspace (show desktop, toggle)
 Super + R        → Toggle split
 Super + Shift+V  → Libre / flottant (togglefloating)
 Super + Q        → Fermer la fenêtre (killactive)
@@ -35,7 +36,7 @@ Super + L        → Verrouiller (hyprlock)
 Super + Escape   → Powermenu
 Super + Print    → Capture zone
 Print            → Capture plein écran
-Super + Z/S      → Focus haut/bas
+Super + Z        → Focus haut
 Super + Shift+Z/S/Q/D → Déplacer fenêtre haut/bas/gauche/droite
 Super + Ctrl+Z/S/Q/D  → Resize fenêtre
 Super + Gauche/Droite → Workspace précédent/suivant
