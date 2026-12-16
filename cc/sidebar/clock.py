@@ -144,7 +144,11 @@ class Clock:
         target = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, hh, mm, 0,
                               0, 0, -1))
         if target <= now:
-            target += 86400
+            # Demain à la même heure LOCALE : mktime normalise tm_mday+1.
+            # (target += 86400 décalait l'alarme d'1 h les nuits de
+            # changement d'heure : 08:00 au printemps, 06:00 en automne.)
+            target = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday + 1,
+                                  hh, mm, 0, 0, 0, -1))
         return target
 
     def add_alarm(self, hhmm, label=""):

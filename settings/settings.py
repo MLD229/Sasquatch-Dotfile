@@ -694,6 +694,21 @@ general {
 # ---------------------------------------------------------------------------
 # helpers
 # ---------------------------------------------------------------------------
+# ThreadingHTTPServer : les POST sont des read-modify-write de settings.json
+# (même tmp, même fichier). Sans verrou, deux POST concurrents (debounce
+# veille/système + clic langue…) se marchent dessus : écriture perdue ou
+# tmp entrelacé. Le verrou couvre lecture+écriture ; les appels longs
+# (theme-apply jusqu'à 60 s) restent HORS verrou (voir _post_palette/clock).
+WRITE_LOCK = threading.RLock()
+
+
+def _section(settings, name):
+    """Section settings.json sûre : un type inattendu (édition manuelle)
+    vaut section absente au lieu de planter le handler en AttributeError."""
+    value = settings.get(name)
+    return value if isinstance(value, dict) else {}
+
+
 def _read_settings():
     try:
         with open(SETTINGS_JSON, encoding="utf-8") as f:
@@ -1145,7 +1160,7 @@ def _post_keybinds_reset():
 # ---------------------------------------------------------------------------
 def _post_veille(body):
     settings = _read_settings()
-    idle = settings.get("idle", {})
+    idle = _section(settings, "idle")
     enabled = guard.opt_bool(body, "enabled", bool(idle.get("enabled", True)))
     dim_min, lock_min, off_min, suspend_min = (
         max(1, int(guard.opt_num(body, key, _safe_minutes(idle.get(key), dflt),
@@ -1190,8 +1205,14 @@ def _post_veille(body):
 
 
 def _post_palette(body):
+    with WRITE_LOCK:
+        _post_palette_locked(body)
+    return {"ok": True, "applied": _run_theme_apply()}
+
+
+def _post_palette_locked(body):
     settings = _read_settings()
-    pal = settings.get("palette", {})
+    pal = _section(settings, "palette")
     hexcol = r"#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?"
     mode = guard.opt_str(body, "mode", None, max_len=16,
                          pattern=r"[a-z][a-z0-9_-]{0,15}")
@@ -1202,13 +1223,19 @@ def _post_palette(body):
     accent2 = accent2 if accent2 is not None else pal.get("accent2", "#aa88ff")
     settings["palette"] = {"mode": mode, "accent": accent, "accent2": accent2}
     _write_settings(settings)
-    applied = _run_theme_apply()
-    return {"ok": True, "applied": applied}
+    return None          # theme-apply lancé par l'appelant, hors verrou
 
 
 def _post_clock(body):
+    with WRITE_LOCK:
+        _post_clock_locked(body)
+    _run_theme_apply()  # recharge hyprlock (lock_date), hors verrou
+    return {"ok": True}
+
+
+def _post_clock_locked(body):
     settings = _read_settings()
-    clk = settings.get("clock", {})
+    clk = _section(settings, "clock")
     # Seuls les champs « {:spec} » sont admis : un « {0.__class__…} » dans un
     # format passé à str.format() lirait des attributs d'objets Python.
     waybar_format = guard.opt_str(
@@ -1225,17 +1252,16 @@ def _post_clock(body):
     }
     _write_settings(settings)
 
-    # Le réglage waybar_format est lu directement par
-    # waybar/scripts/clock-ja.py (mode FR, à chaque tick) → pas de patch de
-    # config ici. _run_theme_apply recharge waybar (le module custom relit
-    # settings.json) + hyprlock (lock_24h / lock_date).
-    _run_theme_apply()  # recharge waybar + hyprlock
-    return {"ok": True}
+    # NOTE (audit zone 10, 2026-12-16) : waybar_format et lock_24h ne sont
+    # plus lus par aucun code vivant (waybar archivée, lock-ja.py ignore
+    # lock_24h) ; seul lock_date agit, via theme-apply.py. Les champs sont
+    # conservés tels quels en attendant la décision de Moha sur la section
+    # HORLOGE du panneau.
 
 
 def _post_cc(body):
     settings = _read_settings()
-    cc = settings.get("cc", {})
+    cc = _section(settings, "cc")
     cava = guard.opt_bool(body, "cava", bool(cc.get("cava", True)))
     # ocr_lang finit en argument `-l` de tesseract : codes de langue seulement.
     ocr_lang = guard.opt_str(
@@ -1254,7 +1280,7 @@ def _post_cc(body):
 # ---------------------------------------------------------------------------
 def _read_lang():
     settings = _read_settings()
-    mode = settings.get("lang", {}).get("mode")
+    mode = _section(settings, "lang").get("mode")
     return mode if mode in ("ja", "fr") else "ja"
 
 
@@ -1536,6 +1562,16 @@ class Handler(guard.GuardMixin, BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         body = self.json_body        # dict garanti par la garde (400 sinon)
+        # Palette/clock gèrent leur verrou (theme-apply long hors verrou) ;
+        # wallpaper/close n'écrivent pas settings.json.
+        if path in ("/api/palette", "/api/clock", "/api/wallpaper",
+                    "/api/close"):
+            self._route_post(body, path)
+        else:
+            with WRITE_LOCK:
+                self._route_post(body, path)
+
+    def _route_post(self, body, path):
 
         if path == "/api/veille":
             self._json(_post_veille(body))
@@ -1588,6 +1624,7 @@ def main():
     signal.signal(signal.SIGTERM, _handle_sig)
     signal.signal(signal.SIGINT, _handle_sig)
     httpd = ThreadingHTTPServer((HOST, PORT), Handler)
+    httpd.daemon_threads = True   # comme cc/sidebar/aiko : arrêt sans attendre
     httpd.serve_forever()
 
 

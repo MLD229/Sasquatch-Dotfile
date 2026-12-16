@@ -257,7 +257,12 @@ class ModeEngine:
             if mode not in ("lite", "gaming", "bluesun", "dnd", "nosleep"):
                 return {"ok": False, "error": "mode inconnu: %s" % mode}
             already = bool(m.get(mode))
-            if already == bool(on) and mode != "bluesun":
+            # bluesun/nosleep : l'état dit « actif » mais le process a pu
+            # mourir (redémarrage du service : ExecStopPost tue l'inhibiteur
+            # anti-veille, hyprsunset survit ou non). On laisse donc
+            # _set_* vérifier le process réel au lieu de répondre
+            # « déjà actif » — sinon la reprise au démarrage ne relance rien.
+            if already == bool(on) and mode not in ("bluesun", "nosleep"):
                 return {"ok": True, "applied": False, "reason": "déjà %s" % (
                     "actif" if on else "inactif"), "modes": dict(m)}
             if mode == "lite":
@@ -312,11 +317,15 @@ class ModeEngine:
         if not saved:
             return {"ok": False,
                     "error": "Hyprland injoignable (hyprctl getoption vide)"}
+        # Sauvegarde AVANT d'appliquer : si une option échoue en cours de
+        # route, les autres sont déjà à zéro et la restauration doit rester
+        # possible (sinon un retry re-sauvegarderait l'état dégradé comme
+        # « origine » et on resterait bloqué en allégé).
+        self.state["modes_saved"]["lite"] = {"owners": [owner], "opts": saved}
         cmds = [self._keyword(opt, 0) for opt in saved]
         bad = [c for c in cmds if not c.get("ok", True)]
         if bad and not self.dry:
             return {"ok": False, "error": "application partielle", "cmds": cmds}
-        self.state["modes_saved"]["lite"] = {"owners": [owner], "opts": saved}
         return {"ok": True, "applied": True, "saved": saved, "cmds": cmds}
 
     def _lite_release(self, owner):
@@ -345,7 +354,16 @@ class ModeEngine:
         self.state["modes_saved"]["dnd"] = {"owners": owners}
         if len(owners) > 1:
             return {"ok": True, "applied": False, "reason": "déjà demandé"}
-        return self._set_dnd(True)
+        res = self._set_dnd(True)
+        if not res.get("ok"):
+            # Pas de propriétaire fantôme : sinon un retry croirait le DND
+            # déjà demandé et ne réessaierait jamais makoctl.
+            owners.remove(owner)
+            if owners:
+                self.state["modes_saved"]["dnd"] = {"owners": owners}
+            else:
+                self.state["modes_saved"].pop("dnd", None)
+        return res
 
     def _dnd_release(self, owner):
         owners, _ = self._owners("dnd")
@@ -418,9 +436,28 @@ class ModeEngine:
         return out
 
     # ── lumière bleue (hyprsunset) ────────────────────────────────────────
+    # Marqueurs d'identité par process suivi : le PID persisté peut être
+    # périmé (process mort, PID réutilisé par un innocent après redémarrage)
+    # → on ne tue / ne croit vivant que si /proc/<pid>/cmdline correspond.
+    _PROC_MARKERS = {"hyprsunset": ("hyprsunset",),
+                     "nosleep": ("systemd-inhibit", "sasquatch-sidebar")}
+
+    def _pid_matches(self, pid, name):
+        try:
+            with open("/proc/%d/cmdline" % int(pid), "rb") as f:
+                cmdline = f.read().decode("utf-8", "replace")
+        except (OSError, ValueError):
+            return False
+        return all(marker in cmdline
+                   for marker in self._PROC_MARKERS.get(name, (name,)))
+
+    def _proc_alive(self, name):
+        pid = self.state["procs"].get(name)
+        return bool(pid) and self._pid_matches(pid, name)
+
     def _kill_proc(self, name):
         pid = self.state["procs"].pop(name, None)
-        if pid:
+        if pid and self._pid_matches(pid, name):
             try:
                 os.kill(int(pid), signal.SIGTERM)
             except (OSError, ValueError):
@@ -436,7 +473,9 @@ class ModeEngine:
         if not on:
             self._kill_proc("hyprsunset")
             if not self.dry:
-                self.run(["pkill", "-f", "hyprsunset"])
+                # -x : nom de process exact (un -f matcherait toute cmdline
+                # contenant « hyprsunset », ex. un éditeur sur un fichier).
+                self.run(["pkill", "-x", "hyprsunset"])
             return {"ok": True, "applied": True, "kelvin": None}
 
         # hyprsunset ne prend qu'une température au lancement : on relance le
@@ -494,8 +533,9 @@ class ModeEngine:
         if not on:
             self._kill_proc("nosleep")
             return {"ok": True, "applied": True, "inhibitor": None}
-        if self.state["procs"].get("nosleep"):
+        if self._proc_alive("nosleep"):
             return {"ok": True, "applied": False, "reason": "déjà actif"}
+        self.state["procs"].pop("nosleep", None)   # PID périmé : on relance
         cmd = ["systemd-inhibit", "--what=idle:sleep",
                "--who=sasquatch-sidebar", "--why=Mode anti-veille",
                "--mode=block", "sleep", "infinity"]

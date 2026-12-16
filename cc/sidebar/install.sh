@@ -56,13 +56,14 @@ else
 fi
 
 echo "== 5. raccourci clavier =="
-if grep -q "cc/sidebar/sidebar.sh" "$HOME/.config/hypr/keybinds.conf" 2>/dev/null; then
-    echo "   ✓ bind présent dans keybinds.conf"
+# Source unique : hypr/hyprland.lua (les .conf sont archivés, jamais lus).
+if grep -q "cc/sidebar/sidebar.sh" "$HOME/.config/hypr/hyprland.lua" 2>/dev/null; then
+    echo "   ✓ bind présent dans hyprland.lua (Super+C)"
 else
-    echo "   ✗ bind absent — ajoute :"
-    echo '     bind = $mod, U, exec, ~/.config/cc/sidebar/sidebar.sh'
+    echo "   ✗ bind absent — ajoute dans hypr/hyprland.lua :"
+    echo '     hl.bind(mod .. " + C", hl.dsp.exec_cmd("~/.config/cc/sidebar/sidebar.sh"))'
 fi
 
 echo
-echo "Lancement : ~/.config/cc/sidebar/sidebar.sh   (ou Super+U)"
+echo "Lancement : ~/.config/cc/sidebar/sidebar.sh   (ou Super+C)"
 echo "Prérequis optionnel : sudo pacman -S hyprsunset   (mode lumière bleue)"

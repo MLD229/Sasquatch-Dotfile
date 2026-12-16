@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# sidebar.sh — toggle la slide bar Sasquatch (Super+U).
+# sidebar.sh — toggle la slide bar Sasquatch (Super+C ; Super+U = calc).
 #
 # Différences avec cc.sh : la sidebar est un PanelWindow (layer-shell) et non
 # une fenêtre normale → elle n'apparaît PAS dans `hyprctl clients`, donc la

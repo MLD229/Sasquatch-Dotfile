@@ -92,6 +92,19 @@ PALETTE_FALLBACK = {   # secours Catppuccin — même défaut que cc/palette.py
 
 LOCK = threading.RLock()
 REQ_COUNT = {}        # {path: n} — sert aux tests (« le QML interroge bien »)
+# Borné aux routes connues : un chemin 404 arbitraire ne doit pas faire
+# grossir le dict sans fin dans ce process permanent.
+_KNOWN_PATHS = frozenset({
+    "/api/health", "/api/palette", "/api/env", "/api/state",
+    "/api/clipboard", "/api/player", "/api/modes", "/api/todo",
+    "/api/stopwatch", "/api/timer", "/api/alarm", "/api/system",
+    "/api/media", "/api/action"})
+
+
+def _count_req(key):
+    if key.removeprefix("POST ") not in _KNOWN_PATHS:
+        key = "_autre"
+    REQ_COUNT[key] = REQ_COUNT.get(key, 0) + 1
 STATE = {}
 CLOCK = None
 MODES = None
@@ -100,15 +113,44 @@ DIRTY = {"v": False}
 
 # ── état persistant ───────────────────────────────────────────────────────
 
+def _sanitize_state(data):
+    """État persisté mal typé (édition manuelle, ancienne version) : on ne
+    garde que des formes sûres, sinon todo_counts/snapshot/ticker plantent
+    en boucle (ticker avale l'exception : timer/alarme ne sonnent plus)."""
+    if not isinstance(data, dict):
+        return {}
+    todo = []
+    for it in data.get("todo") or []:
+        if isinstance(it, dict) and isinstance(it.get("id"), int) \
+                and isinstance(it.get("text"), str):
+            it["done"] = bool(it.get("done"))
+            todo.append(it)
+    data["todo"] = todo
+    nxt = data.get("next_todo_id")
+    if not isinstance(nxt, int) or nxt <= max([i["id"] for i in todo],
+                                              default=0):
+        data["next_todo_id"] = max([i["id"] for i in todo], default=0) + 1
+    for key in ("stopwatch", "timer", "modes", "modes_saved", "procs"):
+        if not isinstance(data.get(key), dict):
+            data[key] = {}
+    data["alarms"] = [a for a in data.get("alarms") or []
+                      if isinstance(a, dict)
+                      and isinstance(a.get("target"), (int, float))
+                      and isinstance(a.get("id"), str)]
+    data["events"] = [e for e in data.get("events") or []
+                      if isinstance(e, dict) and isinstance(e.get("id"), int)]
+    if not isinstance(data.get("event_seq"), int):
+        data["event_seq"] = max([e["id"] for e in data["events"]],
+                                default=0)
+    return data
+
+
 def load_state():
     try:
         with open(STATE_FILE, encoding="utf-8") as f:
-            data = json.load(f)
-            if isinstance(data, dict):
-                return data
+            return _sanitize_state(json.load(f))
     except (OSError, ValueError):
-        pass
-    return {}
+        return {}
 
 
 def save_state():
@@ -393,7 +435,7 @@ class Handler(guard.GuardMixin, BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
         qs = urllib.parse.parse_qs(parsed.query)
-        REQ_COUNT[path] = REQ_COUNT.get(path, 0) + 1
+        _count_req(path)
 
         if path == "/api/health":
             self._json({"ok": True, "service": "sasquatch-sidebar",
@@ -451,7 +493,7 @@ class Handler(guard.GuardMixin, BaseHTTPRequestHandler):
     def route_post(self):
         parsed = urllib.parse.urlparse(self.path)
         path = parsed.path
-        REQ_COUNT["POST " + path] = REQ_COUNT.get("POST " + path, 0) + 1
+        _count_req("POST " + path)
         body = self.json_body        # dict garanti par la garde (400 sinon)
         res = {"ok": False, "error": "not found"}
 
