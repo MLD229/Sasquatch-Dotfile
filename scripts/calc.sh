@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # ─────────────────────────────────────────────────────────────
-#  Sasquatch · Calculatrice (SUPER+C)
+#  Sasquatch · Calculatrice (SUPER+U)
 #  Toute la logique de calcul vit dans rofi/scripts/calc-modi.sh
 #  (la même que celle du launcher, mode « calc »).
 #
@@ -8,9 +8,9 @@
 #  libcalc.so (~/.local/lib/rofi) affiche « Add to history » mais ne calcule
 #  rien avec ce rofi 2.0 → repli sur un dmenu piloté par calc-modi.sh.
 #
-#  Utilisation : SUPER+C → on tape 2+2 → Entrée → le résultat est copié et
+#  Utilisation : SUPER+U → on tape 2+2 → Entrée → le résultat est copié et
 #  affiché (notification). La liste propose les 5 derniers calculs : Entrée
-#  sur une ligne re-copie son résultat. SUPER+C = aussi toggle.
+#  sur une ligne re-copie son résultat. SUPER+U = aussi toggle.
 # ─────────────────────────────────────────────────────────────
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"

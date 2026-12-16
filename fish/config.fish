@@ -1,7 +1,9 @@
 # fish/config.fish
 
 # ── Starship ─────────────────────────────────
-starship init fish | source
+if command -q starship
+    starship init fish | source
+end
 
 # ── Variables ────────────────────────────────
 set -gx EDITOR nvim
@@ -19,10 +21,14 @@ fish_add_path ~/.npm-global/bin
 fish_add_path ~/.cargo/bin
 
 # ── Aliases ──────────────────────────────────
-alias ls   'eza --icons --group-directories-first'
-alias ll   'eza -la --icons --group-directories-first'
-alias lt   'eza --tree --icons -L 2'
-alias cat  'bat --style=plain'
+if command -q eza
+    alias ls   'eza --icons --group-directories-first'
+    alias ll   'eza -la --icons --group-directories-first'
+    alias lt   'eza --tree --icons -L 2'
+end
+if command -q bat
+    alias cat  'bat --style=plain'
+end
 alias grep 'grep --color=auto'
 alias cp   'cp -iv'
 alias mv   'mv -iv'
@@ -37,7 +43,7 @@ alias yayu 'yay -Syu'
 alias yayr 'yay -Rns'
 
 # ── Fastfetch au démarrage ───────────────────
-if status is-interactive
+if status is-interactive; and command -q fastfetch
     fastfetch
 end
 

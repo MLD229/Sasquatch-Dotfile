@@ -32,7 +32,7 @@ declare -A CATEGORY_ICONS=(
     ["TextEditor"]="󰤌"
     ["Archiving"]="󰛫"
     ["Accessibility"]="󱋬"
-    [""]="󰣆"   # fallback générique
+    ["fallback"]="󰣆"   # fallback générique (clé vide = bad array subscript en bash)
 )
 
 # ── Résolution d'icône via gtk-query-settings ou find ─────────
@@ -66,14 +66,19 @@ format_name() {
 
 # ── Glyph de fallback selon catégorie ─────────────────────────
 category_glyph() {
-    local cats="$1"
-    for key in "${!CATEGORY_ICONS[@]}"; do
-        if [[ "$cats" == *"$key"* ]]; then
+    # Correspondance exacte par jeton « Categories=A;B; », dans l'ordre
+    # déclaré : l'ancien test en sous-chaîne sur les clés d'un tableau
+    # associatif (ordre non garanti) faisait matcher Audio dans AudioVideo.
+    local cats="$1" key
+    local -a parts=()
+    IFS=';' read -ra parts <<< "$cats"
+    for key in "${parts[@]}"; do
+        if [[ -n "${CATEGORY_ICONS[$key]:-}" ]]; then
             echo "${CATEGORY_ICONS[$key]}"
             return
         fi
     done
-    echo "${CATEGORY_ICONS[""]}"
+    echo "${CATEGORY_ICONS[fallback]}"
 }
 
 # ── Parcours des fichiers .desktop ────────────────────────────

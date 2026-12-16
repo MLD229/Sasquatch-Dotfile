@@ -1,15 +1,16 @@
 # 🎨 Sasquatch · Rofi
 
-Launcher (apps + calculatrice), menu d'alimentation, thème **blur · arrondi · teal**.
+Launcher (apps + calculatrice), menu d'alimentation, thème **blur · arrondi · palette du fond d'écran**.
 
 ```
 rofi/
 ├── themes/
-│   ├── sasquatch.rasi   ← thème principal (680px, fond quasi opaque)
+│   ├── sasquatch.rasi   ← thème principal (680px, fond translucide α 0,62)
 │   ├── colors.rasi      ← palette générée (entre marqueurs SASQUATCH-PALETTE)
 │   └── osd.rasi         ← OSD volume/luminosité
 └── scripts/
     ├── launcher.sh      ← mode combi : apps (drun) + calcul (plugin rofi-calc)
+    ├── calc-modi.sh     ← calcul qalc pour scripts/calc.sh (Super+U, --eval/--copy)
     ├── icon-gen.sh      ← génère des icônes depuis les .desktop
     └── powermenu.sh     ← menu alimentation
 ```
@@ -38,7 +39,8 @@ chmod +x scripts/*.sh
 
 Le plugin est extrait du paquet officiel `extra/rofi-calc` dans
 `~/.local/lib/rofi/libcalc.so` (pas besoin de `sudo pacman`), et chargé par
-`-plugin-path "$HOME/.local/lib/rofi"` dans `launcher.sh` et `scripts/calc.sh`.
+`-plugin-path "$HOME/.local/lib/rofi"` dans `launcher.sh` (le Super+U de
+`scripts/calc.sh` passe par `calc-modi.sh` + `qalc`, sans plugin).
 
 `qalc` vit dans `/usr/sbin`, absent du PATH d'une session Hyprland : sans
 `export PATH="/usr/sbin:/sbin:$PATH"`, le plugin ne calcule **rien** (liste
@@ -98,10 +100,12 @@ liste, avant les apps. Entrée copie le résultat (`-calc-command … wl-copy`).
 
 ## ⌨️ Super+U — calculatrice
 
-`~/.config/scripts/calc.sh` (→ `scripts/calc.sh` du dotfile) ouvre
-`rofi -show calc -modi calc` avec le plugin : résultat pendant la frappe,
-Entrée copie. Super+U alors que la fenêtre est ouverte = toggle
-(« pid vérifié avant `kill`).
+`~/.config/scripts/calc.sh` (→ `scripts/calc.sh` du dotfile) ouvre un
+`rofi -dmenu` piloté par `rofi/scripts/calc-modi.sh` (`qalc`) : on tape
+l'expression, Entrée calcule et copie le résultat, les 5 derniers calculs
+sont reproposés. Super+U alors que la fenêtre est ouverte = toggle
+(pid vérifié avant `kill`). Le calcul pendant la frappe, lui, vit dans le
+launcher (modi natif ci-dessus).
 
 ---
 
@@ -113,19 +117,18 @@ Entrée copie. Super+U alors que la fenêtre est ouverte = toggle
 
 ---
 
-## 🔑 Keybinds réels (hypr/keybinds.conf)
+## 🔑 Keybinds réels (hypr/hyprland.lua, source unique)
 
-```ini
-# Super seule (release) = launcher rofi (toggle)
-bindr = SUPER, SUPER_L, exec, pkill rofi || ~/.config/rofi/scripts/launcher.sh
-# Super+U = calculatrice (toggle)
-bind  = $mod, U,       exec, ~/.config/scripts/calc.sh
-# Super+C = sidebar Quickshell (déplacée depuis Super+U)
-bind  = $mod, C,       exec, ~/.config/cc/sidebar/sidebar.sh
-# Super+virgule = aide-mémoire des raccourcis
-bind  = $mod, comma,   exec, pkill rofi || ~/.config/scripts/keybinds-reminder.sh
-# Powermenu
-bind  = $mod, Escape,  exec, ~/.config/rofi/scripts/powermenu.sh
+```lua
+-- Super seule (relâchement) = launcher rofi (toggle)
+hl.bind(mod .. " + Super_L", hl.dsp.exec_cmd("pkill rofi || ~/.config/rofi/scripts/launcher.sh"), { release = true })
+-- Super+U = calculatrice (toggle) ; Super+C = sidebar Quickshell
+hl.bind(mod .. " + U", hl.dsp.exec_cmd("~/.config/scripts/calc.sh"))
+hl.bind(mod .. " + C", hl.dsp.exec_cmd("~/.config/cc/sidebar/sidebar.sh"))
+-- Super+virgule = aide-mémoire des raccourcis
+hl.bind(mod .. " + comma", hl.dsp.exec_cmd("pkill rofi || ~/.config/scripts/keybinds-reminder.sh"))
+-- Powermenu
+hl.bind(mod .. " + Escape", hl.dsp.exec_cmd("~/.config/rofi/scripts/powermenu.sh"))
 ```
 
 > ⚠️ rofi 2.0 : `-no-custom` + stdin vide → sortie immédiate (menu vide).
