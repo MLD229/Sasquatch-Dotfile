@@ -113,6 +113,9 @@ def _modes_save():
 MODES_STATE = _modes_load()
 MODES = modesmod.ModeEngine(MODES_STATE)
 MODES_LOCK = threading.Lock()
+# Écritures tâches / notes sérialisées (ThreadingHTTPServer : deux POST
+# simultanés ne doivent pas entrelacer lecture-modification-écriture).
+WRITE_LOCK = threading.Lock()
 
 
 def _modes_report():
@@ -594,10 +597,12 @@ class Handler(guard.GuardMixin, BaseHTTPRequestHandler):
         body = self.json_body   # dict garanti par la garde (400 sinon)
 
         if path == "/api/tasks":
-            self._json(sysinfo.tasks(
-                action=guard.opt_str(body, "action", "list", max_len=32) or "list",
-                text=guard.opt_str(body, "text", None, max_len=500, strip=False),
-                id=guard.opt_id(body, "id")))
+            _action = guard.opt_str(body, "action", "list", max_len=32) or "list"
+            _text = guard.opt_str(body, "text", None, max_len=500, strip=False)
+            _id = guard.opt_id(body, "id")
+            with WRITE_LOCK:
+                _res = sysinfo.tasks(action=_action, text=_text, id=_id)
+            self._json(_res)
             return
 
         if path == "/api/modes":
@@ -664,7 +669,9 @@ class Handler(guard.GuardMixin, BaseHTTPRequestHandler):
                           allow_ctl=True)
             guard.opt_id(body, "id")
             try:
-                self._json(notes_db.apply(body))
+                with WRITE_LOCK:
+                    _res = notes_db.apply(body)
+                self._json(_res)
             except notes_db.OpError as exc:
                 self._json({"ok": False, "error": str(exc)}, 400)
             return

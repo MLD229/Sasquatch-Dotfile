@@ -23,38 +23,25 @@ import Sasquatch.Widgets 1.0
 FloatingWindow {
     id: root
 
-    // Token par installation (sécurité serveurs locaux) : lu via FileView
-    // (inotify, aucun Timer/poll), envoyé en X-Sasquatch-Token sur chaque XHR.
-    property FileView _tokenFile: FileView {
-        path: (Quickshell.env("XDG_STATE_HOME") || (Quickshell.env("HOME") + "/.local/state"))
-              + "/sasquatch/token"
-        blockLoading: true
-        watchChanges: true
-        onFileChanged: reload()
-    }
-    function _sasquatchToken() {
-        try { return String(_tokenFile.text() || "").trim(); } catch (e) { return ""; }
-    }
     title: "Sasquatch CC"
     implicitWidth: Screen.width
     implicitHeight: Screen.height
     visible: true
     color: "transparent"
 
-    // ---------- Palette (dynamique : /api/palette ← qml/Palette.qml) ----------
-    // Valeurs de secours Catppuccin Mocha tant que /api/palette n'a pas répondu.
-    property color cBg: "#1e1e2e"
-    property color cBgSolid: "#181825"
-    property color cCard: "#181825"
-    property color cCardSolid: "#181825"
-    property color cOverlay: "#000000"
-    property color cText: "#cdd6f4"
-    property color cTextDim: "#a6adc8"
-    property color cAccent: "#89b4fa"
-    property color cAccent2: "#94e2d5"
-    property color cGood: "#a6e3a1"
-    property color cWarn: "#f9e2af"
-    property color cHot: "#f38ba8"
+    // ---------- Palette : alias vers le singleton Theme ----------
+    // Theme est événementiel (changement de fond d'écran + filet lent 30 s) :
+    // le CC ne poll plus /api/palette lui-même. Aucune valeur en dur.
+    // cGood : pas de propriété « good » connue côté Theme → accent2.
+    readonly property color cBgSolid: Theme.bgSolid
+    readonly property color cOverlay: Theme.overlay
+    readonly property color cText: Theme.ink
+    readonly property color cTextDim: Theme.inkDim
+    readonly property color cAccent: Theme.accent
+    readonly property color cAccent2: Theme.accent2
+    readonly property color cGood: Theme.good
+    readonly property color cWarn: Theme.warn
+    readonly property color cHot: Theme.hot
 
     // Encre sur fond accentué (bouton de rail actif) : noir ou blanc selon la
     // luminance de l'accent — lisible même avec un accent sombre.
@@ -71,53 +58,22 @@ FloatingWindow {
     readonly property int ease: Easing.OutCubic
 
     // ---------- state ----------
-    property bool serverOk: true
+    // Vrai tant qu'aucune requête n'a abouti ni échoué (pas de point rouge au démarrage).
+    readonly property bool serverOk: (Api.okCount + Api.failCount === 0) ? true : Api.online
     property bool everShown: false
     // true while the panel is hidden for a screenshot / OCR selection;
     // prevents quit() during the hide.
     property bool suppressQuit: false
     // true while a screenshot request is in flight; blocks double-click.
     property bool shotBusy: false
-    property var stats: ({})
+    // Stats partagées (Env, refcount) : demandées seulement fenêtre visible.
+    readonly property var stats: Env.stats
     // Page affichée : "home" (board de widgets) | "widgets" (Studio, l'espace
     // widget) | "sys" (perf) | "tools" (outils)
     property string page: "home"
     property string shotStatus: ""
 
     // ---------- helpers ----------
-    // Helper historique : même transport XHR que le reste du CC (timeout
-    // explicite pour les routes longues).
-    function api(method, path, body, cb, timeoutMs) {
-        var xhr = new XMLHttpRequest();
-        xhr.timeout = timeoutMs || 3000;
-        xhr.onreadystatechange = function() {
-            if (xhr.readyState === XMLHttpRequest.DONE) {
-                if (xhr.status >= 200 && xhr.status < 300) {
-                    let parsed = null;
-                    try { parsed = JSON.parse(xhr.responseText); } catch (e) { parsed = null; }
-                    if (cb) cb(parsed);
-                } else {
-                    if (cb) cb(null);
-                }
-            }
-        };
-        xhr.ontimeout = function() { if (cb) cb(null); };
-        xhr.onerror = function() { if (cb) cb(null); };
-        try {
-            xhr.open(method, "http://127.0.0.1:8765" + path);
-            var _tok = root._sasquatchToken();
-            if (_tok.length > 0) xhr.setRequestHeader("X-Sasquatch-Token", _tok);
-            if (body !== null && body !== undefined) {
-                xhr.setRequestHeader("Content-Type", "application/json");
-                xhr.send(JSON.stringify(body));
-            } else {
-                xhr.send();
-            }
-        } catch (e) {
-            if (cb) cb(null);
-        }
-    }
-
     function quit() {
         // Le serveur backend est un service systemd user (sasquatch-cc) :
         // il vit en permanence, le CC ne fait que se fermer. NE PAS appeler
@@ -135,7 +91,7 @@ FloatingWindow {
         shotBusy = true;
         suppressQuit = true;
         visible = false;
-        root.api("POST", "/api/screenshot?mode=" + mode, null, function(res) {
+        Api.post("/api/screenshot?mode=" + mode, {}, function(res) {
             shotBusy = false;
             suppressQuit = false;
             visible = true;
@@ -155,11 +111,21 @@ FloatingWindow {
                                       : "Bonsoir"
 
     onVisibleChanged: {
+        Env.want("cc:shell-stats", "stats", visible);
         if (visible) everShown = true;
         // Quit only after the window was actually shown once (avoids the
         // initial invisible->visible transition killing the server at startup).
         if (everShown && !visible && !suppressQuit) quit();
     }
+
+    Component.onDestruction: Env.want("cc:shell-stats", "stats", false)
+    Component.onCompleted: Env.want("cc:shell-stats", "stats", visible)
+
+    // Navigation clavier : Ctrl+1..4 (même ordre que le rail).
+    Shortcut { sequence: "Ctrl+1"; onActivated: root.page = "home" }
+    Shortcut { sequence: "Ctrl+2"; onActivated: root.page = "widgets" }
+    Shortcut { sequence: "Ctrl+3"; onActivated: root.page = "sys" }
+    Shortcut { sequence: "Ctrl+4"; onActivated: root.page = "tools" }
 
     Shortcut {
         sequence: "Escape"
@@ -168,46 +134,20 @@ FloatingWindow {
         onActivated: root.quit()
     }
 
-    // ---------- pollers ----------
-    // Battement du serveur : sert au point d'état du rail et à la ligne du
-    // header (hôte · RAM · Hz).
+    // ---------- horloge ----------
+    // Un seul Timer, borné : réveil à la minute pile, uniquement fenêtre
+    // visible (au lieu de 3 timers à 1 s / 2 s / 1 s).
     Timer {
-        interval: 1000; running: true; repeat: true; triggeredOnStart: true
-        onTriggered: {
-            root.api("GET", "/api/stats", null, function(res) {
-                if (res) { root.stats = res; root.serverOk = true; }
-                else { root.serverOk = false; }
-            });
-        }
-    }
-    // Palette dynamique : suit theme-apply (relue toutes les 2 s). Le CC se
-    // retinte en direct quand momo change de wallpaper.
-    Timer {
-        interval: 2000; running: true; repeat: true; triggeredOnStart: true
-        onTriggered: {
-            root.api("GET", "/api/palette", null, function(p) {
-                if (!p) return;
-                root.cBg = p.bg;
-                root.cBgSolid = p.bgSolid;
-                root.cCard = p.card;
-                root.cCardSolid = p.cardSolid;
-                root.cText = p.text;
-                root.cTextDim = p.textDim;
-                root.cAccent = p.accent;
-                root.cAccent2 = p.accent2;
-                root.cOverlay = p.overlay;
-                root.cGood = p.good;
-                root.cWarn = p.warn;
-                root.cHot = p.hot;
-            });
-        }
-    }
-    Timer {
-        interval: 1000; running: true; repeat: true; triggeredOnStart: true
+        id: clockTimer
+        running: root.visible
+        repeat: true
+        triggeredOnStart: true
+        interval: 60000
         onTriggered: {
             var d = new Date();
             root.clockText = Qt.formatDateTime(d, "hh:mm");
             root.clockHour = d.getHours();
+            interval = 60000 - (d.getSeconds() * 1000 + d.getMilliseconds()) + 50;
         }
     }
 

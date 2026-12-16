@@ -64,6 +64,7 @@ Item {
         toolsPage.recognizeResult = "";
         Api.post("/api/music/finder", null, function (res) {
             toolsPage.recognizeBusy = false;
+            toolsPage.refreshHealth();
             if (res && res.recognized)
                 toolsPage.recognizeResult = res.title + (res.artist ? " — " + res.artist : "");
             else if (res && res.error)
@@ -89,6 +90,7 @@ Item {
         Api.post("/api/translate", null, function (res) {
             toolsPage.translateBusy = false;
             toolsPage.showPanel();
+            toolsPage.refreshHealth();
             if (res && res.ok && res.translation) {
                 toolsPage.detectedText = res.text || "";
                 toolsPage.translatedText = res.translation;
@@ -98,36 +100,63 @@ Item {
         }, 120000);
     }
 
-    Timer {
-        interval: 60000
-        running: true
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: Api.get("/api/tools/health", function (res) {
+    // Santé des outils : lue à l'affichage de la page (et après une action),
+    // plus de Timer permanent à 60 s.
+    function refreshHealth() {
+        Api.get("/api/tools/health", function (res) {
             if (res)
                 toolsPage.toolHealth = res;
-        })
+        });
     }
+    Component.onCompleted: refreshHealth()
+    onVisibleChanged: if (visible) refreshHealth()
 
     // Bouton unique du style verre (même échelle de rayon que les widgets).
-    component ActionButton: Rectangle {
+    component ActionButton: Item {
         id: btn
         property string label: ""
         property bool busy: false
         property bool enabledByTool: true
         signal activated()
 
-        implicitHeight: 30
-        implicitWidth: Math.max(96, btnText.implicitWidth + 24)
-        radius: Theme.radiusBtn
+        implicitHeight: 32
+        implicitWidth: Math.max(96, btnText.implicitWidth + 28)
         opacity: btn.enabledByTool ? 1 : 0.4
-        color: btnArea.containsMouse && btn.enabledByTool
-               ? Theme.a(Theme.text, 0.12) : Theme.a(Theme.text, 0.06)
-        // Aucun contour au repos (brief transparence) : le trait n'apparaît
-        // qu'au survol.
-        border.width: btnArea.containsMouse && btn.enabledByTool ? 1 : 0
-        border.color: Theme.a(Theme.text, 0.10)
-        Behavior on color { ColorAnimation { duration: 90 } }
+        activeFocusOnTab: btn.enabledByTool && !btn.busy
+        Keys.onPressed: function (ev) {
+            if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) {
+                if (btn.enabledByTool && !btn.busy)
+                    btn.activated();
+                ev.accepted = true;
+            }
+        }
+
+        // Fond : teinte fixe, survol = fondu d'un calque (opacity seule).
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusBtn
+            color: Theme.a(Theme.text, 0.06)
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusBtn
+            color: Theme.a(Theme.text, 0.10)
+            opacity: (btnArea.containsMouse && btn.enabledByTool) ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        }
+        // Anneau de focus clavier.
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusBtn
+            color: "transparent"
+            border.width: 2
+            border.color: Theme.a(Theme.accent, 0.8)
+            opacity: btn.activeFocus ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        }
+
+        scale: btnArea.pressed ? 0.97 : 1.0
+        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
 
         Text {
             id: btnText
@@ -245,8 +274,9 @@ Item {
                     background: Rectangle {
                         radius: Theme.radiusBtn
                         color: Theme.a(Theme.text, 0.06)
-                        border.width: imgQuery.activeFocus ? 1 : 0
-                        border.color: Theme.a(Theme.accent, 0.55)
+                        border.width: 1
+                        border.color: Theme.a(Theme.accent, imgQuery.activeFocus ? 0.55 : 0.0)
+                        Behavior on border.color { ColorAnimation { duration: 120 } }
                     }
                     Keys.onReturnPressed: toolsPage.searchImage()
                 }

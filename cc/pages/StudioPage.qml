@@ -1,3 +1,7 @@
+// StudioPage.qml — « l'espace widget » (refonte v2 : îlots de verre, Chip / PushButton /
+// SwitchPill / SliderRow clavier ; logique et contrats inchangés)
+//
+// (en-tête d'origine)
 // StudioPage.qml — « l'espace widget » du CC (brief widgets v1 §7 « v1c-2 »).
 //
 // Trois colonnes :
@@ -634,6 +638,7 @@ Item {
         implicitHeight: 28
         height: 28
         opacity: sr.locked ? 0.45 : 1
+        activeFocusOnTab: !sr.locked
 
         Binding {
             target: sr
@@ -649,11 +654,56 @@ Item {
             return Math.max(sr.from, Math.min(sr.to, v));
         }
 
+        // Clavier : ←/→ = un pas, Début/Fin = bornes ; chaque touche envoie
+        // la valeur (même signal `committed` que le relâchement de la souris).
+        readonly property real keyStep: (sr.decimals > 0)
+            ? Math.pow(10, -sr.decimals)
+            : Math.max(1, Math.round((sr.to - sr.from) / 50))
+        function nudge(v) {
+            var p = Math.pow(10, Math.max(0, sr.decimals));
+            var nv = Math.max(sr.from, Math.min(sr.to, Math.round(v * p) / p));
+            if (nv === sr.value)
+                return;
+            sr.value = nv;
+            sr.committed(nv);
+        }
+        Keys.onPressed: function (ev) {
+            if (sr.locked)
+                return;
+            if (ev.key === Qt.Key_Left || ev.key === Qt.Key_Down) {
+                sr.nudge(sr.value - sr.keyStep);
+                ev.accepted = true;
+            } else if (ev.key === Qt.Key_Right || ev.key === Qt.Key_Up) {
+                sr.nudge(sr.value + sr.keyStep);
+                ev.accepted = true;
+            } else if (ev.key === Qt.Key_Home) {
+                sr.nudge(sr.from);
+                ev.accepted = true;
+            } else if (ev.key === Qt.Key_End) {
+                sr.nudge(sr.to);
+                ev.accepted = true;
+            }
+        }
+
+        // Anneau de focus clavier autour de la piste.
+        Rectangle {
+            anchors.fill: parent
+            anchors.topMargin: 2
+            anchors.bottomMargin: 2
+            radius: Theme.radiusBtn
+            color: "transparent"
+            border.width: 2
+            border.color: Theme.a(Theme.text, 0.45)
+            opacity: sr.activeFocus ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        }
+
         Text {
             id: srLabel
             anchors.left: parent.left
+            anchors.leftMargin: 4
             anchors.verticalCenter: parent.verticalCenter
-            width: 62
+            width: 58
             text: sr.label
             font.pixelSize: 10
             color: Theme.textDim
@@ -664,6 +714,7 @@ Item {
         Text {
             id: srVal
             anchors.right: parent.right
+            anchors.rightMargin: 4
             anchors.verticalCenter: parent.verticalCenter
             width: Math.max(38, implicitWidth)
             horizontalAlignment: Text.AlignRight
@@ -710,6 +761,9 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 x: Math.max(0, Math.min(track.width - knob.width,
                                         track.width * track.ratio - knob.width / 2))
+                // Poignée : grossit au survol / pendant le drag (scale seule).
+                scale: sr.pressed ? 1.5 : (srMouse.containsMouse && !sr.locked ? 1.25 : 1.0)
+                Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
             }
         }
 
@@ -717,6 +771,7 @@ Item {
             id: srMouse
             anchors.fill: parent
             enabled: !sr.locked
+            hoverEnabled: true
             cursorShape: sr.locked ? Qt.ArrowCursor : Qt.PointingHandCursor
 
             function apply(mx) {
@@ -736,6 +791,218 @@ Item {
                 sr.pressed = false;
                 sr.committed(sr.value);
             }
+        }
+    }
+
+    // ── Composants partagés de la page (même famille que ToolsPage) ───────
+    // Chip : pastille sélectionnable. Fond neutre, calque accent qui se
+    // fond à l'activation, calque de survol, anneau de focus clavier,
+    // appui = scale 0.97. Seulement opacity / scale / color, 120 ms.
+    component Chip: Item {
+        id: chip
+
+        property string label: ""
+        property bool active: false
+        property int fontSize: 10
+        property int padX: 18
+        property int pillRadius: Theme.radiusBtn
+        signal activated()
+
+        implicitWidth: Math.round(chipText.implicitWidth + chip.padX)
+        implicitHeight: 24
+        width: implicitWidth
+        height: implicitHeight
+        opacity: chip.enabled ? 1 : 0.5
+        activeFocusOnTab: chip.enabled
+        scale: chipArea.pressed ? 0.97 : 1.0
+        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+
+        Keys.onPressed: function (ev) {
+            if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) {
+                chip.activated();
+                ev.accepted = true;
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: chip.pillRadius
+            color: Theme.a(Theme.text, 0.06)
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: chip.pillRadius
+            color: Theme.a(Theme.text, 0.09)
+            opacity: (chipArea.containsMouse && !chip.active && chip.enabled) ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: chip.pillRadius
+            color: Theme.a(Theme.accent, 0.85)
+            opacity: chip.active ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: chip.pillRadius
+            color: "transparent"
+            border.width: 2
+            border.color: Theme.a(Theme.text, 0.55)
+            opacity: chip.activeFocus ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        }
+
+        Text {
+            id: chipText
+            anchors.centerIn: parent
+            text: chip.label
+            font.pixelSize: chip.fontSize
+            color: chip.active ? Theme.ink : Theme.textDim
+            Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        }
+
+        MouseArea {
+            id: chipArea
+            anchors.fill: parent
+            enabled: chip.enabled
+            hoverEnabled: true
+            cursorShape: chip.enabled ? Qt.PointingHandCursor : Qt.ArrowCursor
+            onClicked: chip.activated()
+        }
+    }
+
+    // PushButton : action ponctuelle. tone = "neutral" | "accent" | "danger".
+    component PushButton: Item {
+        id: pb
+
+        property string label: ""
+        property string tone: "neutral"
+        property bool busy: false
+        signal activated()
+
+        readonly property color toneColor: pb.tone === "danger"
+            ? Theme.a(Theme.hot, 0.55)
+            : Theme.a(Theme.accent, pb.tone === "accent" ? 0.85 : 0.75)
+
+        implicitHeight: 28
+        opacity: (pb.enabled && !pb.busy) ? 1 : 0.55
+        activeFocusOnTab: pb.enabled && !pb.busy
+        scale: pbArea.pressed ? 0.97 : 1.0
+        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+
+        Keys.onPressed: function (ev) {
+            if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) {
+                if (pb.enabled && !pb.busy)
+                    pb.activated();
+                ev.accepted = true;
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusBtn
+            color: Theme.a(Theme.text, pb.tone === "accent" ? 0.10 : 0.08)
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusBtn
+            color: pb.toneColor
+            opacity: (pbArea.containsMouse && pb.enabled && !pb.busy) ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: Theme.radiusBtn
+            color: "transparent"
+            border.width: 2
+            border.color: Theme.a(Theme.text, 0.55)
+            opacity: pb.activeFocus ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        }
+        Text {
+            anchors.centerIn: parent
+            text: pb.label
+            font.pixelSize: 10
+            color: pbArea.containsMouse ? Theme.ink : Theme.text
+            Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        }
+        MouseArea {
+            id: pbArea
+            anchors.fill: parent
+            enabled: pb.enabled && !pb.busy
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: pb.activated()
+        }
+    }
+
+    // SwitchPill : interrupteur on/off, pastille qui glisse (position seule).
+    component SwitchPill: Item {
+        id: sw
+
+        property bool isOn: false
+        signal toggled()
+
+        implicitWidth: 46
+        implicitHeight: 22
+        width: implicitWidth
+        height: implicitHeight
+        activeFocusOnTab: true
+        scale: swArea.pressed ? 0.97 : 1.0
+        Behavior on scale { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+
+        Keys.onPressed: function (ev) {
+            if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter || ev.key === Qt.Key_Space) {
+                sw.toggled();
+                ev.accepted = true;
+            }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: 11
+            color: Theme.a(Theme.text, swArea.containsMouse ? 0.14 : 0.10)
+            Behavior on color { ColorAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: 11
+            color: Theme.a(Theme.accent, 0.85)
+            opacity: sw.isOn ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        }
+        Rectangle {
+            anchors.fill: parent
+            radius: 11
+            color: "transparent"
+            border.width: 2
+            border.color: Theme.a(Theme.text, 0.55)
+            opacity: sw.activeFocus ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        }
+        Text {
+            anchors.verticalCenter: parent.verticalCenter
+            x: sw.isOn ? 8 : parent.width - width - 8
+            text: sw.isOn ? "on" : "off"
+            font.pixelSize: 9
+            color: sw.isOn ? Theme.ink : Theme.textDim
+        }
+        Rectangle {
+            width: 16
+            height: 16
+            radius: 8
+            anchors.verticalCenter: parent.verticalCenter
+            x: sw.isOn ? parent.width - width - 3 : 3
+            color: sw.isOn ? Theme.ink : Theme.text
+            Behavior on x { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
+        }
+        MouseArea {
+            id: swArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: sw.toggled()
         }
     }
 
@@ -837,10 +1104,22 @@ Item {
     }
 
     // ── Mise en page : 3 colonnes ──────────────────────────────────────────
-    Item {
-        id: leftCol
+    // Trois zones, deux îlots de verre (mêmes tokens que GlassCard) : le
+    // contenu est inset de 12 px dans chaque îlot.
+    Rectangle {
+        id: leftIsland
         width: 232
         height: parent.height
+        radius: Theme.radiusCard
+        color: Theme.fill(Theme.alphaCard)
+    }
+
+    Item {
+        id: leftCol
+        x: 12
+        y: 12
+        width: 208
+        height: parent.height - 24
 
         Text {
             id: catTitle
@@ -863,29 +1142,13 @@ Item {
             Repeater {
                 model: [{ k: "background", t: "Fond d'écran" }, { k: "cc", t: "CC" }]
 
-                delegate: Rectangle {
-                    id: hostBtn
+                delegate: Chip {
                     required property var modelData
-                    width: 96
+                    width: 98
                     height: 26
-                    radius: Theme.radiusBtn
-                    color: (studio.hostFilter === modelData.k)
-                           ? Theme.a(Theme.accent, 0.85)
-                           : Theme.a(Theme.text, 0.06)
-                    Behavior on color { ColorAnimation { duration: 90 } }
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: hostBtn.modelData.t
-                        font.pixelSize: 10
-                        color: (studio.hostFilter === hostBtn.modelData.k) ? Theme.ink : Theme.textDim
-                    }
-
-                    MouseArea {
-                        anchors.fill: parent
-                        cursorShape: Qt.PointingHandCursor
-                        onClicked: studio.hostFilter = hostBtn.modelData.k
-                    }
+                    label: modelData.t
+                    active: studio.hostFilter === modelData.k
+                    onActivated: studio.hostFilter = modelData.k
                 }
             }
         }
@@ -916,29 +1179,14 @@ Item {
                 Repeater {
                     model: studio.apStrategies
 
-                    delegate: Rectangle {
-                        id: apChip
+                    delegate: Chip {
                         required property var modelData
-                        readonly property bool active: studio.apStrategy === modelData.k
-                        width: apStratLabel.implicitWidth + 16
+                        fontSize: 9
+                        padX: 16
                         height: 22
-                        radius: Theme.radiusBtn
-                        color: active ? Theme.a(Theme.accent, 0.85) : Theme.a(Theme.text, 0.06)
-                        Behavior on color { ColorAnimation { duration: 90 } }
-
-                        Text {
-                            id: apStratLabel
-                            anchors.centerIn: parent
-                            text: apChip.modelData.t
-                            font.pixelSize: 9
-                            color: (studio.apStrategy === apChip.modelData.k) ? Theme.ink : Theme.textDim
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: studio.apStrategy = apChip.modelData.k
-                        }
+                        label: modelData.t
+                        active: studio.apStrategy === modelData.k
+                        onActivated: studio.apStrategy = modelData.k
                     }
                 }
             }
@@ -952,28 +1200,14 @@ Item {
                 Repeater {
                     model: studio.apCorners
 
-                    delegate: Rectangle {
-                        id: apCornerChip
+                    delegate: Chip {
                         required property var modelData
-                        readonly property bool active: studio.apCorner === modelData.k
-                        width: apCornerLabel.implicitWidth + 16
+                        fontSize: 9
+                        padX: 16
                         height: 22
-                        radius: Theme.radiusBtn
-                        color: active ? Theme.a(Theme.accent, 0.85) : Theme.a(Theme.text, 0.06)
-
-                        Text {
-                            id: apCornerLabel
-                            anchors.centerIn: parent
-                            text: apCornerChip.modelData.t
-                            font.pixelSize: 9
-                            color: (studio.apCorner === apCornerChip.modelData.k) ? Theme.ink : Theme.textDim
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: studio.apCorner = apCornerChip.modelData.k
-                        }
+                        label: modelData.t
+                        active: studio.apCorner === modelData.k
+                        onActivated: studio.apCorner = modelData.k
                     }
                 }
             }
@@ -1001,52 +1235,25 @@ Item {
             // « Suivre le fond d'écran » : coché → le placement mémorisé est
             // rejoué à chaque changement de papier peint. Décocher n'écrit QUE
             // le drapeau (`setplacement`) : ça ne déplace aucun widget.
-            Rectangle {
+            Chip {
                 width: apPanel.width
                 height: 24
-                radius: Theme.radiusBtn
-                color: studio.apAuto ? Theme.a(Theme.accent, 0.60) : Theme.a(Theme.text, 0.06)
-
-                Text {
-                    anchors.centerIn: parent
-                    text: studio.apAuto ? "Suivre le fond ✓" : "Suivre le fond"
-                    font.pixelSize: 9
-                    color: studio.apAuto ? Theme.ink : Theme.textDim
-                }
-
-                MouseArea {
-                    anchors.fill: parent
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: {
-                        studio.apAuto = !studio.apAuto;
-                        if (studio.placement !== null)
-                            studio.post({ op: "setplacement", auto: studio.apAuto });
-                    }
+                fontSize: 9
+                label: studio.apAuto ? "Suivre le fond ✓" : "Suivre le fond"
+                active: studio.apAuto
+                onActivated: {
+                    studio.apAuto = !studio.apAuto;
+                    if (studio.placement !== null)
+                        studio.post({ op: "setplacement", auto: studio.apAuto });
                 }
             }
 
-            Rectangle {
+            PushButton {
                 width: apPanel.width
-                height: 28
-                radius: Theme.radiusBtn
-                color: studio.apBusy ? Theme.a(Theme.accent, 0.45)
-                                     : (apGoHover.containsMouse ? Theme.a(Theme.accent, 0.85)
-                                                                : Theme.a(Theme.text, 0.10))
-
-                Text {
-                    anchors.centerIn: parent
-                    text: studio.apBusy ? "Placement…" : "Placer les widgets"
-                    font.pixelSize: 10
-                    color: apGoHover.containsMouse ? Theme.ink : Theme.text
-                }
-
-                MouseArea {
-                    id: apGoHover
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: studio.autoplace()
-                }
+                label: studio.apBusy ? "Placement…" : "Placer les widgets"
+                tone: "accent"
+                busy: studio.apBusy
+                onActivated: studio.autoplace()
             }
 
             Text {
@@ -1085,7 +1292,7 @@ Item {
                 opacity: catRow.available ? 1 : 0.55
                 color: (catRow.available && catHover.hovered)
                        ? Theme.a(Theme.text, 0.09) : Theme.a(Theme.text, 0.05)
-                Behavior on color { ColorAnimation { duration: 90 } }
+                Behavior on color { ColorAnimation { duration: 120 } }
 
                 HoverHandler {
                     id: catHover
@@ -1132,35 +1339,17 @@ Item {
                     wrapMode: Text.NoWrap
                 }
 
-                Rectangle {
+                Chip {
                     id: catAdd
                     width: 28
                     height: 28
                     anchors.right: parent.right
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
-                    radius: Theme.radiusBtn
-                    // Non plaçable : teinte neutre, pas de « + » trompeur.
-                    color: !catRow.available ? Theme.a(Theme.text, 0.04)
-                           : (catAddHover.containsMouse ? Theme.a(Theme.accent, 0.8)
-                                                        : Theme.a(Theme.text, 0.08))
-
-                    Text {
-                        anchors.centerIn: parent
-                        text: catRow.available ? "+" : "—"
-                        font.pixelSize: 16
-                        color: !catRow.available ? Theme.textDim
-                               : (catAddHover.containsMouse ? Theme.ink : Theme.text)
-                    }
-
-                    MouseArea {
-                        id: catAddHover
-                        anchors.fill: parent
-                        enabled: catRow.available
-                        hoverEnabled: true
-                        cursorShape: catRow.available ? Qt.PointingHandCursor : Qt.ArrowCursor
-                        onClicked: studio.addWidget(catRow.entry.id)
-                    }
+                    fontSize: 16
+                    enabled: catRow.available
+                    label: catRow.available ? "+" : "—"
+                    onActivated: studio.addWidget(catRow.entry.id)
                 }
             }
         }
@@ -1169,9 +1358,9 @@ Item {
     // ── Colonne centrale : aperçu 16:9 ─────────────────────────────────────
     Item {
         id: centerCol
-        anchors.left: leftCol.right
+        anchors.left: leftIsland.right
         anchors.leftMargin: Theme.spacing
-        anchors.right: rightCol.left
+        anchors.right: rightIsland.left
         anchors.rightMargin: Theme.spacing
         anchors.top: parent.top
         anchors.bottom: parent.bottom
@@ -1267,6 +1456,8 @@ Item {
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true
                         cache: true
+                        opacity: (status === Image.Ready) ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 200; easing.type: Easing.OutCubic } }
                         onStatusChanged: {
                             if (status === Image.Error && studio.wallpaperSource.indexOf("file://") === 0)
                                 studio.wpFailed = true;
@@ -1326,11 +1517,22 @@ Item {
     }
 
     // ── Colonne droite : style de la sélection ─────────────────────────────
-    Item {
-        id: rightCol
+    Rectangle {
+        id: rightIsland
         anchors.right: parent.right
         width: 268
         height: parent.height
+        radius: Theme.radiusCard
+        color: Theme.fill(Theme.alphaCard)
+    }
+
+    Item {
+        id: rightCol
+        anchors.right: parent.right
+        anchors.rightMargin: 12
+        y: 12
+        width: 244
+        height: parent.height - 24
 
         Text {
             id: stTitle
@@ -1392,28 +1594,12 @@ Item {
                     Repeater {
                         model: WidgetRegistry.variantNames(studio.sType())
 
-                        delegate: Rectangle {
-                            id: varChip
+                        delegate: Chip {
                             required property var modelData
-                            readonly property bool active: studio.sVariant() === modelData
-                            width: varLabel.implicitWidth + 20
-                            height: 24
-                            radius: Theme.radiusBtn
-                            color: active ? Theme.a(Theme.accent, 0.85) : Theme.a(Theme.text, 0.06)
-
-                            Text {
-                                id: varLabel
-                                anchors.centerIn: parent
-                                text: varChip.modelData
-                                font.pixelSize: 10
-                                color: (studio.sVariant() === varChip.modelData) ? Theme.ink : Theme.textDim
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: studio.setVariant(varChip.modelData)
-                            }
+                            padX: 20
+                            label: modelData
+                            active: studio.sVariant() === modelData
+                            onActivated: studio.setVariant(modelData)
                         }
                     }
                 }
@@ -1505,28 +1691,14 @@ Item {
                     Repeater {
                         model: studio.styleBounds.accent
 
-                        delegate: Rectangle {
-                            id: accChip
+                        delegate: Chip {
                             required property var modelData
-                            readonly property bool active: studio.sAccent() === modelData
-                            width: accLabel.implicitWidth + 18
+                            fontSize: 9
+                            padX: 18
                             height: 22
-                            radius: Theme.radiusBtn
-                            color: active ? Theme.a(Theme.accent, 0.85) : Theme.a(Theme.text, 0.06)
-
-                            Text {
-                                id: accLabel
-                                anchors.centerIn: parent
-                                text: accChip.modelData
-                                font.pixelSize: 9
-                                color: (studio.sAccent() === accChip.modelData) ? Theme.ink : Theme.textDim
-                            }
-
-                            MouseArea {
-                                anchors.fill: parent
-                                cursorShape: Qt.PointingHandCursor
-                                onClicked: studio.setAccent(accChip.modelData)
-                            }
+                            label: modelData
+                            active: studio.sAccent() === modelData
+                            onActivated: studio.setAccent(modelData)
                         }
                     }
                 }
@@ -1576,28 +1748,12 @@ Item {
                                 wrapMode: Text.NoWrap
                             }
 
-                            Rectangle {
+                            SwitchPill {
                                 id: boolPill
                                 anchors.right: parent.right
                                 anchors.verticalCenter: parent.verticalCenter
-                                width: 46
-                                height: 22
-                                radius: 11
-                                readonly property bool isOn: studio.sOpt(optRow.optKey, false) === true
-                                color: isOn ? Theme.a(Theme.accent, 0.85) : Theme.a(Theme.text, 0.10)
-
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: boolPill.isOn ? "on" : "off"
-                                    font.pixelSize: 9
-                                    color: boolPill.isOn ? Theme.ink : Theme.textDim
-                                }
-
-                                MouseArea {
-                                    anchors.fill: parent
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: studio.setOption(optRow.optKey, !boolPill.isOn)
-                                }
+                                isOn: studio.sOpt(optRow.optKey, false) === true
+                                onToggled: studio.setOption(optRow.optKey, !boolPill.isOn)
                             }
                         }
 
@@ -1616,29 +1772,14 @@ Item {
                             Repeater {
                                 model: optRow.optSpec.values !== undefined ? optRow.optSpec.values : []
 
-                                delegate: Rectangle {
-                                    id: enumChip
+                                delegate: Chip {
                                     required property var modelData
-                                    readonly property bool active: studio.sOpt(optRow.optKey, "") === modelData
-                                    width: enumLabel.implicitWidth + 18
+                                    fontSize: 9
+                                    padX: 18
                                     height: 22
-                                    radius: Theme.radiusBtn
-                                    color: active ? Theme.a(Theme.accent, 0.85) : Theme.a(Theme.text, 0.06)
-
-                                    Text {
-                                        id: enumLabel
-                                        anchors.centerIn: parent
-                                        text: enumChip.modelData
-                                        font.pixelSize: 9
-                                        color: (studio.sOpt(optRow.optKey, "") === enumChip.modelData)
-                                               ? Theme.ink : Theme.textDim
-                                    }
-
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: studio.setOption(optRow.optKey, enumChip.modelData)
-                                    }
+                                    label: modelData
+                                    active: studio.sOpt(optRow.optKey, "") === modelData
+                                    onActivated: studio.setOption(optRow.optKey, modelData)
                                 }
                             }
                         }
@@ -1651,48 +1792,17 @@ Item {
                     visible: studio.sel !== null
                     spacing: 8
 
-                    Rectangle {
+                    PushButton {
                         width: Math.round((styleCol.width - 8) / 2)
-                        height: 28
-                        radius: Theme.radiusBtn
-                        color: resetHover.containsMouse ? Theme.a(Theme.accent, 0.75) : Theme.a(Theme.text, 0.08)
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: "Réinitialiser"
-                            font.pixelSize: 10
-                            color: resetHover.containsMouse ? Theme.ink : Theme.text
-                        }
-
-                        MouseArea {
-                            id: resetHover
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: studio.resetSelected()
-                        }
+                        label: "Réinitialiser"
+                        onActivated: studio.resetSelected()
                     }
 
-                    Rectangle {
+                    PushButton {
                         width: Math.round((styleCol.width - 8) / 2)
-                        height: 28
-                        radius: Theme.radiusBtn
-                        color: removeHover.containsMouse ? Theme.a(Theme.hot, 0.55) : Theme.a(Theme.text, 0.08)
-
-                        Text {
-                            anchors.centerIn: parent
-                            text: "Retirer"
-                            font.pixelSize: 10
-                            color: removeHover.containsMouse ? Theme.ink : Theme.text
-                        }
-
-                        MouseArea {
-                            id: removeHover
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-                            onClicked: studio.removeWidget(studio.selId)
-                        }
+                        label: "Retirer"
+                        tone: "danger"
+                        onActivated: studio.removeWidget(studio.selId)
                     }
                 }
             }
