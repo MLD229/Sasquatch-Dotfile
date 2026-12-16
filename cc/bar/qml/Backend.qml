@@ -2,13 +2,14 @@
 //
 // Brief §5 : un timer unique (~2 s) alimente tous les modules. Aucun module
 // n'ouvre de requête ni de timer : il lit les propriétés de ce singleton.
+// Une sonde ne tourne que si un consommateur existe (module présent dans une
+// barre activée, ou popup ouverte) ; une seule requête GET en vol par route.
 // Brief §10.11 : les routes sont GET ou POST, lues dans cc/server.py :
-//   GET  /api/stats              → cpu, ram{used,total,pct}, net{up,down,iface} (Ko/s)
+//   GET  /api/stats              → ram{used,total,pct}, net{up,down,iface} (Ko/s)
 //   GET  /api/system/volume      → {volume, muted}          (PLAT, pas imbriqué)
 //   POST /api/system/volume      {"v": 0-100} ou {"mute": bool}
 //   GET  /api/system/brightness  → {brightness}
 //   POST /api/system/brightness  {"v": 0-100}
-//   GET  /api/music/status       → {source, playing, title, artist} (rafraîchi à la demande)
 pragma Singleton
 import QtQuick
 import Quickshell
@@ -36,7 +37,6 @@ QtObject {
     property var stats: ({})
     property var volume: ({ volume: 0, muted: false })
     property int brightness: -1
-    property var music: ({ playing: false, title: null, artist: null })
     property bool ttlOk: false            // au moins une réponse /api/stats reçue
     property bool volOk: false
     property bool brightOk: false
@@ -48,18 +48,37 @@ QtObject {
     readonly property real netDown: be.stats && be.stats.net ? (be.stats.net.down || 0) : -1
     readonly property string netIface: be.stats && be.stats.net ? (be.stats.net.iface || "") : ""
     readonly property real ramPct: be.stats && be.stats.ram ? (be.stats.ram.pct || 0) : -1
-    readonly property real cpu: be.stats ? (be.stats.cpu || 0) : -1
     readonly property int volPct: be.volume ? (be.volume.volume || 0) : 0
     readonly property bool muted: be.volume ? !!be.volume.muted : false
     readonly property bool online: be.netIface.length > 0
 
     // ── HTTP ──────────────────────────────────────────────────────────────
+    // Au-delà de staleMs, la requête en vol est abandonnée : la garde ne peut
+    // pas rester bloquée si xhr.timeout n'est pas honoré par le moteur QML.
+    readonly property int staleMs: 8000
+    property var _inflight: ({})
+    property int _seq: 0
+
     function get(path, cb) {
+        var now = Date.now();
+        var prev = be._inflight[path];
+        if (prev) {
+            if (Math.abs(now - prev.at) < be.staleMs)
+                return;
+            delete be._inflight[path];
+            prev.xhr.abort();
+        }
         var xhr = new XMLHttpRequest();
+        var seq = ++be._seq;
+        be._inflight[path] = { xhr: xhr, at: now, seq: seq };
         xhr.timeout = 3000;
         xhr.onreadystatechange = function () {
             if (xhr.readyState !== XMLHttpRequest.DONE)
                 return;
+            var cur = be._inflight[path];
+            if (!cur || cur.seq !== seq)
+                return;            // requête abandonnée
+            delete be._inflight[path];
             if (xhr.status < 200 || xhr.status >= 300) {
                 if (cb) cb(null);
                 return;
@@ -140,12 +159,6 @@ QtObject {
         });
     }
 
-    function refreshMusic() {
-        be.get("/api/music/status", function (d) {
-            if (d) be.music = d;
-        });
-    }
-
     // DND : mako est le serveur de notifications de la session (le QML ne
     // déclare PAS de NotificationServer : deux démons se disputeraient
     // org.freedesktop.Notifications). On lit donc l'état avec makoctl.
@@ -200,21 +213,40 @@ QtObject {
         });
     }
 
+    // ── Consommateurs ─────────────────────────────────────────────────────
+    function _has(name) {
+        return Config.modules.indexOf(name) >= 0;
+    }
+    readonly property bool needStats:
+        (Config.enabled && (be._has("netRate") || be._has("quickToggles")))
+        || Ui.popup === "network"
+    readonly property bool needVolume:
+        (Config.enabled && (be._has("volume") || be._has("quickToggles")))
+        || Ui.popup === "volume"
+    readonly property bool needDnd:
+        (Config.enabled && be._has("quickToggles")) || Ui.popup === "notifications"
+
+    // Lecture immédiate quand un besoin apparaît (bar.json rechargé à chaud).
+    onNeedStatsChanged: if (be.needStats) be.pollStats()
+    onNeedVolumeChanged: if (be.needVolume) be.pollVolume()
+    onNeedDndChanged: if (be.needDnd) be.pollDnd()
+
     // ── Timer unique (brief §5 / §10.10) ──────────────────────────────────
+    // Arrêté sans consommateur. La luminosité n'est lue qu'à la demande.
     property int tickCount: 0
     property Timer tick: Timer {
         interval: 2000
         repeat: true
-        running: true
+        running: be.needStats || be.needVolume || be.needDnd
         triggeredOnStart: true
         onTriggered: {
-            be.tickCount += 1;
-            be.pollStats();
-            be.pollVolume();
-            if (be.tickCount % 5 === 0)   // 10 s
-                be.pollBrightness();
-            if (be.tickCount % 5 === 3)   // 10 s, décalé
+            if (be.needStats)
+                be.pollStats();
+            if (be.needVolume)
+                be.pollVolume();
+            if (be.needDnd && be.tickCount % 5 === 0)   // 10 s
                 be.pollDnd();
+            be.tickCount += 1;
         }
     }
 }

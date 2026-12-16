@@ -1,11 +1,15 @@
 // BarPalette.qml — singleton : palette générée depuis le wallpaper (CC 8765).
 //
-// Source : GET http://127.0.0.1:8765/api/palette toutes les 2 s (brief §5).
+// Source : GET http://127.0.0.1:8765/api/palette, déclenché par la surveillance
+// du fichier Palette.qml installé (écrit par theme-apply.py). Filet lent 30 s,
+// actif seulement si la barre est activée ou une popup ouverte.
 // Aucune couleur en dur hors les valeurs de SECOURS ci-dessous (commentées).
 // Les valeurs de secours sont les défauts de cc/palette.py : si le backend est
 // absent au démarrage, la barre reste lisible au lieu d'être noire sur noire.
 pragma Singleton
 import QtQuick
+import Quickshell
+import Quickshell.Io
 
 QtObject {
     id: pal
@@ -79,53 +83,121 @@ QtObject {
     // Fond des pastilles de secours (icône d'app non résolue) : accent très dilué.
     readonly property color accentSoft: pal.a(pal.accent, 0.22)
 
+    readonly property bool active: Config.enabled || Ui.popup !== ""
+    readonly property int safetyMs: 30000
+    readonly property int staleMs: 5000
+    property var _xhr: null
+    property real _sentAt: 0
+    property int _seq: 0
+    property bool _again: false     // fichier modifié pendant une requête
+    property int _retries: 5        // essais rapprochés (2 s), bornés
+
     function refresh() {
+        var now = Date.now();
+        if (pal._xhr) {
+            if (Math.abs(now - pal._sentAt) < pal.staleMs)
+                return;
+            var old = pal._xhr;
+            pal._xhr = null;
+            pal._seq += 1;
+            old.abort();
+        }
         var xhr = new XMLHttpRequest();
+        var seq = ++pal._seq;
+        pal._xhr = xhr;
+        pal._sentAt = now;
         xhr.timeout = 2500;
         xhr.onreadystatechange = function () {
-            if (xhr.readyState !== XMLHttpRequest.DONE)
+            if (xhr.readyState !== XMLHttpRequest.DONE || seq !== pal._seq)
                 return;
-            if (xhr.status < 200 || xhr.status >= 300) {
-                pal.lastError = "palette: HTTP " + xhr.status;
-                console.warn("bar: /api/palette HTTP " + xhr.status);
-                return;
+            pal._xhr = null;
+            var ok = pal._apply(xhr);
+            if (ok)
+                pal._retries = 0;
+            if (pal._again) {
+                pal._again = false;
+                pal._schedule(400);
+            } else if (!ok && pal._retries > 0) {
+                pal._retries -= 1;
+                pal._schedule(2000);
             }
-            var p = null;
-            try {
-                p = JSON.parse(xhr.responseText);
-            } catch (e) {
-                pal.lastError = "palette: JSON invalide";
-                return;
-            }
-            if (!p || !p.bg)
-                return;
-            if (p.bg) pal.bg = p.bg;
-            if (p.bgSolid) pal.bgSolid = p.bgSolid;
-            if (p.card) pal.card = p.card;
-            if (p.cardSolid) pal.cardSolid = p.cardSolid;
-            if (p.text) pal.text = p.text;
-            if (p.textDim) pal.textDim = p.textDim;
-            if (p.accent) pal.accentRaw = p.accent;
-            if (p.accent2) pal.accent2Raw = p.accent2;
-            if (p.overlay) pal.overlay = p.overlay;
-            if (p.good) pal.good = p.good;
-            if (p.warn) pal.warn = p.warn;
-            if (p.hot) pal.hot = p.hot;
-            if (!pal.live)
-                console.info("bar: palette reçue (accent " + p.accent + ", bg " + p.bg + ")");
-            pal.live = true;
-            pal.lastError = "";
-            pal.revision += 1;
         };
         xhr.open("GET", pal.apiBase + "/api/palette");
         xhr.send(null);
     }
 
+    function _apply(xhr) {
+        if (xhr.status < 200 || xhr.status >= 300) {
+            pal.lastError = "palette: HTTP " + xhr.status;
+            console.warn("bar: /api/palette HTTP " + xhr.status);
+            return false;
+        }
+        var p = null;
+        try {
+            p = JSON.parse(xhr.responseText);
+        } catch (e) {
+            pal.lastError = "palette: JSON invalide";
+            return false;
+        }
+        if (!p || !p.bg)
+            return false;
+        if (p.bg) pal.bg = p.bg;
+        if (p.bgSolid) pal.bgSolid = p.bgSolid;
+        if (p.card) pal.card = p.card;
+        if (p.cardSolid) pal.cardSolid = p.cardSolid;
+        if (p.text) pal.text = p.text;
+        if (p.textDim) pal.textDim = p.textDim;
+        if (p.accent) pal.accentRaw = p.accent;
+        if (p.accent2) pal.accent2Raw = p.accent2;
+        if (p.overlay) pal.overlay = p.overlay;
+        if (p.good) pal.good = p.good;
+        if (p.warn) pal.warn = p.warn;
+        if (p.hot) pal.hot = p.hot;
+        if (!pal.live)
+            console.info("bar: palette reçue (accent " + p.accent + ", bg " + p.bg + ")");
+        pal.live = true;
+        pal.lastError = "";
+        pal.revision += 1;
+        return true;
+    }
+
+    // ── Événementiel ──────────────────────────────────────────────────────
+    function _schedule(ms) {
+        if (!pal.active)
+            return;
+        pal.debounce.interval = ms;
+        pal.debounce.restart();
+    }
+    property Timer debounce: Timer {
+        repeat: false
+        onTriggered: if (pal.active) pal.refresh()
+    }
+
+    // Même chemin que theme-apply.py et cc/palette.py. Le fichier ne sert que
+    // de signal : le parsing reste côté serveur.
+    property FileView paletteFile: FileView {
+        path: Quickshell.env("HOME") + "/.config/cc/qml/Palette.qml"
+        watchChanges: true
+        printErrors: false
+        onFileChanged: {
+            pal.paletteFile.reload();
+            pal._retries = 5;
+            if (pal._xhr)
+                pal._again = true;
+            else
+                pal._schedule(400);
+        }
+    }
+
+    // Filet : watch raté (os.replace), fichier absent, serveur revenu.
     property Timer poll: Timer {
-        interval: 2000
+        interval: pal.safetyMs
         repeat: true
-        running: true
+        running: pal.active
         triggeredOnStart: true
-        onTriggered: pal.refresh()
+        onTriggered: {
+            pal.paletteFile.reload();
+            pal.refresh();
+        }
     }
 }

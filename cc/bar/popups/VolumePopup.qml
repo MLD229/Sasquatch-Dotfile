@@ -49,9 +49,12 @@ PanelWindow {
 
     BackgroundEffect.blurRegion: Region { item: card; radius: 16 }
 
-    Component.onCompleted: {
-        Backend.pollVolume();
-        Backend.pollBrightness();
+    // À chaque ouverture (onCompleted ne tournait qu'au démarrage de la barre).
+    onVisibleChanged: {
+        if (visible) {
+            Backend.pollVolume();
+            Backend.pollBrightness();
+        }
     }
 
     Rectangle {

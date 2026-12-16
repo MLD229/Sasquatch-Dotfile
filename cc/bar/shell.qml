@@ -11,8 +11,10 @@
 //   appindex.py      index .desktop (icônes + lancement)
 //
 // RÈGLES RESPECTÉES
-//   - aucune couleur en dur : tout vient de BarPalette (GET /api/palette, 2 s) ;
-//   - aucun timer par module : un seul timer de données (Backend) + palette ;
+//   - aucune couleur en dur : tout vient de BarPalette (GET /api/palette,
+//     déclenché par la surveillance de Palette.qml + filet lent 30 s) ;
+//   - aucun timer par module : un seul timer de données (Backend),
+//     arrêté sans consommateur (module présent ou popup ouverte) ;
 //   - on n'anime jamais la largeur ni l'exclusiveZone de la fenêtre
 //     (quickshell#866) ; le masquage = arrêt du service (bar.sh) ;
 //   - exclusiveZone = largeur de la barre : Hyprland ajoute marginLeft, ce qui
