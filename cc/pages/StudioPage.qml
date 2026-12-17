@@ -103,6 +103,14 @@ Item {
         for (var i = 0; i < list.length; ++i)
             ids.push(list[i].id);
         studio.apBusy = true;
+        var host = studio.hostFilter;
+        var backOps = [];
+        for (var k = 0; k < list.length; ++k)
+            backOps = backOps.concat(studio.geoOps(list[k].id, list[k].geo, host));
+        // Sans couper le suivi, le prochain fond annulerait l'annulation.
+        if (studio.apAuto)
+            backOps.push({ op: "setplacement", auto: false });
+        var turnsOff = studio.apAuto;
         var op = {
             op: "autoplace",
             host: studio.hostFilter,
@@ -133,6 +141,9 @@ Item {
             if (d.ok === true) {
                 studio.lastError = "";
                 studio.postCount += 1;
+                studio.undo = { label: "Annuler le placement"
+                                + (turnsOff ? " (coupe le suivi du fond)" : ""),
+                                ops: backOps, stopsFollow: turnsOff };
                 // NE PAS poser studio.revision ici : applyText ignore une
                 // révision identique à nombre d'instances égal, donc la
                 // relecture serait jetée et l'aperçu garderait les anciennes
@@ -343,7 +354,7 @@ Item {
         Api.post("/api/widgets", op, function (d) {
             if (!d || d.ok !== true) {
                 studio.lastError = (d && d.error) ? (op.op + " : " + d.error)
-                                                  : (op.op + " : pas de réponse");
+                                                  : (op.op + " : " + (Api.lastReason || "pas de réponse"));
                 if (cb)
                     cb(null);
                 return;
@@ -444,14 +455,67 @@ Item {
         studio.post({ op: "resize", id: studio.sel.id, geo: geo });
     }
 
+    // Dernière action réversible : { label, ops }.
+    property var undo: null
+
+    function runUndo() {
+        var u = studio.undo;
+        if (!u)
+            return;
+        studio.undo = null;
+        if (u.stopsFollow)
+            studio.apAuto = false;
+        studio.postSeq(u.ops, 0);
+    }
+
+    function geoOps(id, geo, host) {
+        var scr = { w: studio.screenW, h: studio.screenH };
+        var size = { w: geo.w, h: geo.h };
+        var pos = host === "cc" ? { col: geo.col, row: geo.row } : { x: geo.x, y: geo.y };
+        return [{ op: "resize", id: id, geo: size, screen: scr },
+                { op: "move", id: id, geo: pos, screen: scr }];
+    }
+
+    function committed(id, before) {
+        studio.lastError = "";
+        studio.postCount += 1;
+        if (before) {
+            var follows = studio.apAuto && studio.placement && studio.placement.host === "background";
+            studio.undo = { label: "Annuler le déplacement"
+                            + (follows ? " (le prochain fond replacera tout)" : ""),
+                            ops: studio.geoOps(id, before, "background") };
+        }
+        studio.file.reload();
+    }
+
+    function nudge(dx, dy) {
+        var g = studio.sel ? studio.sel.geo : null;
+        if (!g || studio.sel.host !== "background")
+            return;
+        studio.post({ op: "move", id: studio.sel.id,
+                      geo: { x: studio.r4(Math.max(0, g.x + dx / studio.screenW)),
+                             y: studio.r4(Math.max(0, g.y + dy / studio.screenH)) },
+                      screen: { w: studio.screenW, h: studio.screenH } });
+    }
+
     function removeWidget(id) {
         if (!id || id.length === 0)
             return;
+        var old = studio.byId(id);
+        var back = old ? { label: "Annuler le retrait de " + id,
+                           ops: [{ op: "add", id: id, type: old.type, host: old.host,
+                                   variant: old.variant, geo: old.geo, style: old.style,
+                                   options: old.options,
+                                   screen: { w: studio.screenW, h: studio.screenH } }] } : null;
         if (studio.selId === id) {
             studio.selId = "";
             studio.sel = null;
         }
-        studio.post({ op: "rm", id: id });
+        studio.post({ op: "rm", id: id }, function () {
+            // `rm` répond {id} : un échec laisse lastError rempli.
+            if (studio.lastError.length === 0)
+                studio.undo = back;
+        });
     }
 
     function resetSelected() {
@@ -1432,6 +1496,21 @@ Item {
                 anchors.centerIn: parent
                 clip: true
 
+                // Flèches : 1 px (Maj : 10) · Suppr : retirer · Ctrl+Z : annuler.
+                Keys.onPressed: function (ev) {
+                    if (ev.isAutoRepeat)
+                        return;
+                    var n = (ev.modifiers & Qt.ShiftModifier) ? 10 : 1;
+                    if (ev.key === Qt.Key_Left) studio.nudge(-n, 0);
+                    else if (ev.key === Qt.Key_Right) studio.nudge(n, 0);
+                    else if (ev.key === Qt.Key_Up) studio.nudge(0, -n);
+                    else if (ev.key === Qt.Key_Down) studio.nudge(0, n);
+                    else if (ev.key === Qt.Key_Delete && studio.selId.length > 0) studio.removeWidget(studio.selId);
+                    else if (ev.key === Qt.Key_Z && (ev.modifiers & Qt.ControlModifier)) studio.runUndo();
+                    else return;
+                    ev.accepted = true;
+                }
+
                 // Fond de secours (image absente ou en cours de chargement).
                 Rectangle {
                     anchors.fill: parent
@@ -1487,7 +1566,12 @@ Item {
                         editing: true
                         instances: studio.bgInstances
                         selectedId: studio.selId
-                        onInstanceClicked: function (id) { studio.select(id); }
+                        onInstanceClicked: function (id) {
+                            studio.select(id);
+                            previewBox.forceActiveFocus();
+                        }
+                        onGeometryCommitted: function (id, before) { studio.committed(id, before); }
+                        onOpFailed: function (message) { studio.lastError = message; }
                         onInstanceRemoveRequested: function (id) { studio.removeWidget(id); }
                     }
                 }
@@ -1502,6 +1586,43 @@ Item {
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.NoWrap
                     elide: Text.ElideRight
+                }
+
+                // Retour d'action, posé sur l'aperçu : erreur ou annulation.
+                Rectangle {
+                    objectName: "studio-feedback"
+                    z: 10
+                    visible: studio.undo !== null || studio.lastError.length > 0
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    anchors.bottom: parent.bottom
+                    anchors.bottomMargin: 10
+                    width: Math.min(parent.width - 20, feedback.implicitWidth + 28)
+                    height: 30
+                    radius: Theme.radiusBtn
+                    color: Theme.a(Theme.bgSolid, 0.94)
+                    border.width: 1
+                    border.color: studio.lastError.length > 0 ? Theme.hot : Theme.accent
+
+                    Text {
+                        id: feedback
+                        anchors.centerIn: parent
+                        width: Math.min(implicitWidth, previewBox.width - 48)
+                        elide: Text.ElideRight
+                        text: studio.lastError.length > 0 ? "⚠ " + studio.lastError
+                              : (studio.undo ? "↶ " + studio.undo.label : "")
+                        color: studio.lastError.length > 0 ? Theme.hot : Theme.ink
+                        font.pixelSize: 11
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: {
+                            if (studio.lastError.length > 0)
+                                studio.lastError = "";
+                            else
+                                studio.runUndo();
+                        }
+                    }
                 }
 
                 // Cadre par-dessus l'image (coins arrondis + teinte accent).

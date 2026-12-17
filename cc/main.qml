@@ -166,13 +166,16 @@ FloatingWindow {
     readonly property real boardW: Math.min(1340, Math.max(640, root.width - 80))
     // Pleine hauteur pour les pages à listes ; sur l'Accueil, le board prend la
     // hauteur de ses widgets (grille 12 colonnes) et ne laisse plus de vide.
+    // Plancher : le rail (et ses marges) doit toujours tenir dans le board,
+    // même quand l'Accueil n'a aucun widget.
+    readonly property real boardMinH: rail.implicitHeight + Theme.spacing * 2
     readonly property real boardH: {
         if (root.page !== "home")
             return Math.max(420, root.height - 80);
         var content = boardColumn.implicitHeight;
         if (!(content > 0))
             return Math.max(420, root.height - 80);
-        return Math.min(root.height - 80, content + Theme.spacing * 2);
+        return Math.min(root.height - 80, Math.max(root.boardMinH, content + Theme.spacing * 2));
     }
 
     // Icônes du rail, dessinées : aucun émoji (la police couleur casse la
@@ -535,7 +538,9 @@ FloatingWindow {
 
     Component {
         id: homePage
-        HomePage {}
+        HomePage {
+            onOpenStudio: root.page = "widgets"
+        }
     }
 
     Component {

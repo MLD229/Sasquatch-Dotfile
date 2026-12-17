@@ -105,11 +105,21 @@ MouseArea {
     drag.axis: Drag.XAndYAxis
     drag.threshold: 4
     drag.smoothed: false
+    // Le widget ne sort plus de la surface pendant le geste.
+    drag.minimumX: 0
+    drag.minimumY: 0
+    drag.maximumX: base.dragEnabled && base.dragTarget.parent
+                   ? Math.max(0, base.dragTarget.parent.width - base.dragTarget.width) : 0
+    drag.maximumY: base.dragEnabled && base.dragTarget.parent
+                   ? Math.max(0, base.dragTarget.parent.height - base.dragTarget.height) : 0
+    readonly property bool busy: base.editing && (base.drag.active || gripArea.pressed)
 
     onPressed: function (mouse) {
         base._pressX = mouse.x;
         base._pressY = mouse.y;
         base._moved = false;
+        if (base.editing)
+            base.editClicked();   // saisir un widget le sélectionne
     }
 
     onPositionChanged: function (mouse) {
@@ -194,7 +204,7 @@ MouseArea {
         anchors.fill: parent
         radius: base.radius
         color: "transparent"
-        border.width: 1
+        border.width: Math.round(1 / base.dragScale)
         border.color: Theme.accent
     }
 
@@ -208,7 +218,7 @@ MouseArea {
         anchors.margins: -1
         radius: base.radius + 1
         color: "transparent"
-        border.width: 2
+        border.width: Math.round(2 / base.dragScale)
         border.color: Theme.accent
     }
 
@@ -217,8 +227,10 @@ MouseArea {
         id: grip
         z: 100
         visible: base.editing && base.dragTarget !== null
-        width: 10
-        height: 10
+        // 18 px À L'ÉCRAN, quelle que soit la réduction de l'aperçu
+        // (10 px de scène = 3-4 px visibles dans le Studio).
+        width: Math.round(18 / base.dragScale)
+        height: width
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         anchors.margins: 3
@@ -248,8 +260,11 @@ MouseArea {
                 // /dragScale : l'aperçu du Studio est mis à l'échelle, la
                 // poignée mesure des pixels de scène ; sans ça le widget
                 // grossissait 1/échelle fois moins vite que la souris.
-                base.dragTarget.width = Math.max(120, grip._w0 + (p.x - grip._sx) / base.dragScale);
-                base.dragTarget.height = Math.max(64, grip._h0 + (p.y - grip._sy) / base.dragScale);
+                var box = base.dragTarget.parent;
+                base.dragTarget.width = Math.max(120, Math.min(box.width - base.dragTarget.x,
+                    grip._w0 + (p.x - grip._sx) / base.dragScale));
+                base.dragTarget.height = Math.max(64, Math.min(box.height - base.dragTarget.y,
+                    grip._h0 + (p.y - grip._sy) / base.dragScale));
             }
             onReleased: base.resizeFinished()
         }

@@ -65,6 +65,9 @@ QtObject {
     property int okCount: 0
     property int failCount: 0
     property int lastStatus: 0
+    // Motif du dernier échec : le `error` du serveur serait sinon perdu
+    // (les appelants reçoivent `null`).
+    property string lastReason: ""
 
     // ── Transport ─────────────────────────────────────────────────────────
     // `retries` : un GET est retenté une fois (démarrage du serveur), un POST
@@ -108,6 +111,8 @@ QtObject {
                 return;
             }
             api.failCount += 1;
+            api.lastReason = (data && data.error) ? String(data.error)
+                             : (xhr.status === 0 ? "" : "HTTP " + xhr.status);
             if (xhr.status === 0)
                 api.online = false;
             api.lastError = method + " " + path + " → " + xhr.status;

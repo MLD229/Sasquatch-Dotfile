@@ -13,7 +13,16 @@ Item {
     id: sysPage
 
     // Refcount Env : stats seulement quand la page est affichée.
-    Component.onCompleted: Env.want("systempage:env", "stats", sysPage.visible)
+    // Identité machine : /api/stats ne la fournit pas (son `cpu` est un
+    // pourcentage). Lue UNE fois à l'ouverture de la page, aucun poll.
+    property var info: ({})
+    Component.onCompleted: {
+        Env.want("systempage:env", "stats", sysPage.visible);
+        Api.get("/api/sysinfo", function (d) {
+            if (d)
+                sysPage.info = d;
+        }, 8000);
+    }
     onVisibleChanged: Env.want("systempage:env", "stats", sysPage.visible)
     Component.onDestruction: Env.want("systempage:env", "stats", false)
 
@@ -117,7 +126,7 @@ Item {
         GlassCard {
             width: cards.width
             title: "Machine"
-            subtitle: sysPage.st.distro || "—"
+            subtitle: sysPage.info.distro || "—"
 
             RowLayout {
                 Layout.fillWidth: true
@@ -125,9 +134,9 @@ Item {
 
                 Repeater {
                     model: [
-                        { k: "Processeur", v: sysPage.st.cpu || "—" },
-                        { k: "Noyau", v: sysPage.st.kernel || "—" },
-                        { k: "Session", v: sysPage.st.uptime || "—" }
+                        { k: "Processeur", v: sysPage.info.cpu || "—" },
+                        { k: "Noyau", v: sysPage.info.kernel || "—" },
+                        { k: "Session", v: sysPage.info.uptime || "—" }
                     ]
                     delegate: ColumnLayout {
                         required property var modelData

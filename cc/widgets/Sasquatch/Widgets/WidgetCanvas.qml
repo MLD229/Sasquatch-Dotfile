@@ -52,6 +52,69 @@ Item {
         }
         canvas.loggedIds = logged;
         canvas.renderable = out;
+        canvas.syncModel(out);
+    }
+
+    // Modèle indexé par id : une relecture met à jour les widgets existants au
+    // lieu de tous les détruire et recharger (clignotement après chaque action).
+    property var instById: ({})
+    ListModel { id: ids }
+    function syncModel(list) {
+        var map = {};
+        for (var i = 0; i < list.length; ++i)
+            map[list[i].id] = list[i];
+        for (var j = ids.count - 1; j >= 0; --j)
+            if (!map[ids.get(j).wid])
+                ids.remove(j);
+        canvas.instById = map;
+        for (var k = 0; k < list.length; ++k) {
+            var at = -1;
+            for (var m = k; m < ids.count; ++m)
+                if (ids.get(m).wid === list[k].id) { at = m; break; }
+            if (at < 0)
+                ids.insert(k, { wid: list[k].id });
+            else if (at !== k)
+                ids.move(at, k, 1);
+        }
+    }
+
+    // ── Aimantation (édition libre) : bords, marge, centre, voisins ────────
+    signal geometryCommitted(string id, var before)
+    signal opFailed(string message)
+    property real guideX: -1
+    property real guideY: -1
+    readonly property real px: 1 / Math.max(0.01, canvas.scale)   // 1 px écran
+
+    function snapAxis(pos, size, total, others) {
+        var cand = [[0, 0], [24, 24], [total - size, total], [total - size - 24, total - 24],
+                    [(total - size) / 2, total / 2]];
+        for (var i = 0; i < others.length; ++i) {
+            var a = others[i][0], b = a + others[i][1];
+            cand.push([a, a], [b - size, b], [b + 12, b + 12], [a - size - 12, a - 12]);
+        }
+        var best = { v: pos, guide: -1 }, dist = 8 * canvas.px;
+        for (var j = 0; j < cand.length; ++j) {
+            var d = Math.abs(cand[j][0] - pos);
+            if (d < dist && cand[j][0] >= 0 && cand[j][0] <= total - size) {
+                dist = d;
+                best = { v: cand[j][0], guide: cand[j][1] };
+            }
+        }
+        return best;
+    }
+
+    function snapped(wrapper) {
+        var xs = [], ys = [];
+        for (var i = 0; i < canvas.renderable.length; ++i) {
+            var it = canvas.renderable[i];
+            if (it.id === wrapper.wid)
+                continue;
+            var r = canvas.rectFor(it);
+            xs.push([r.x, r.w]);
+            ys.push([r.y, r.h]);
+        }
+        return { x: canvas.snapAxis(wrapper.x, wrapper.width, canvas.width, xs),
+                 y: canvas.snapAxis(wrapper.y, wrapper.height, canvas.height, ys) };
     }
 
     onInstancesChanged: canvas.refreshRenderable()
@@ -253,6 +316,11 @@ Item {
         var inst = wrapper.inst;
         if (!inst)
             return;
+        if (canvas.layout !== "grid") {
+            var s = canvas.snapped(wrapper);
+            wrapper.x = s.x.v;
+            wrapper.y = s.y.v;
+        }
         var geo;
         if (canvas.layout === "grid") {
             var col = Math.round(wrapper.x / (canvas.cellWidth + canvas.gap));
@@ -295,23 +363,85 @@ Item {
         canvas.post(op);
     }
 
+    signal resync()
+
     function post(op) {
+        var cur = canvas.instById[op.id];
+        var before = cur ? Object.assign({}, cur.geo) : null;
         Api.post("/api/widgets", op, function (d) {
-            if (!d || d.ok !== true)
-                console.warn("widgets: opération refusée —", d ? d.error : "pas de réponse");
+            if (!d || d.ok !== true) {
+                var why = (d && d.error) || Api.lastReason || "pas de réponse du serveur";
+                console.warn("widgets: opération refusée —", why);
+                canvas.resync();   // l'écran revient à ce que dit le fichier
+                canvas.opFailed(op.op + " : " + why);
+                return;
+            }
+            canvas.geometryCommitted(op.id, before);
         });
+    }
+
+    // Repères d'aimantation, visibles pendant le geste seulement.
+    Rectangle {
+        z: 200; visible: canvas.guideX >= 0; color: Theme.accent
+        x: Math.min(canvas.guideX, canvas.width - width); width: canvas.px; height: canvas.height
+    }
+    Rectangle {
+        z: 200; visible: canvas.guideY >= 0; color: Theme.accent
+        y: Math.min(canvas.guideY, canvas.height - height); height: canvas.px; width: canvas.width
     }
 
     // ── Instances ─────────────────────────────────────────────────────────
     Repeater {
-        model: canvas.renderable
+        model: ids
 
         delegate: Item {
             id: wrapper
             // Nom d'objet : diagnostic (studio-probe.qml compte les wrappers et
             // l'état des Loader pour prouver qu'une instance est RENDUE).
             objectName: "widget-wrapper"
-            property var inst: modelData
+            required property string wid
+            property var inst: canvas.instById[wrapper.wid]
+            readonly property bool busy: !!(loader.item && loader.item.busy === true)
+
+            function sync() {
+                if (!canvas.editing || wrapper.busy || !wrapper.inst)
+                    return;
+                wrapper.x = wrapper.r.x;
+                wrapper.y = wrapper.r.y;
+                wrapper.width = wrapper.r.w;
+                wrapper.height = wrapper.r.h;
+            }
+            // Studio : les Binding sont inactives, on suit la géométrie ici.
+            onRChanged: wrapper.sync()
+            Connections {
+                target: canvas
+                function onResync() { wrapper.sync() }
+            }
+
+            function updateGuides() {
+                if (!wrapper.busy || canvas.layout === "grid")
+                    return;
+                var s = canvas.snapped(wrapper);
+                canvas.guideX = s.x.guide;
+                canvas.guideY = s.y.guide;
+            }
+            onXChanged: wrapper.updateGuides()
+            onYChanged: wrapper.updateGuides()
+            onBusyChanged: if (!wrapper.busy) { canvas.guideX = -1; canvas.guideY = -1; }
+
+            // Cote en direct pendant le geste.
+            Text {
+                z: 201
+                visible: wrapper.busy
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: wrapper.y > height ? -height : wrapper.height
+                text: Math.round(wrapper.x) + ", " + Math.round(wrapper.y) + "  ·  "
+                      + Math.round(wrapper.width) + " × " + Math.round(wrapper.height)
+                font.pixelSize: Math.round(11 * canvas.px)
+                color: Theme.ink
+                style: Text.Outline
+                styleColor: Theme.bgSolid
+            }
             property var r: canvas.rectFor(wrapper.inst)
             // Luminance du papier peint DERRIÈRE cette carte (0..1), -1 =
             // inconnue. Seul l'hôte `background` la fournit : ailleurs le
