@@ -28,7 +28,8 @@ import re
 import subprocess
 import sys
 
-from PIL import Image
+# PIL importé paresseusement dans extract()/lumgrid() : sans Pillow, la
+# palette par défaut doit quand même s'appliquer (pas de crash à l'import).
 
 CONFIG = os.path.expanduser("~/.config")
 # Runtime dir (0700, tmpfs) pour lock/cache : plus sûr que /tmp (mono-user OK
@@ -111,7 +112,15 @@ _WALL_LUM = None
 def extract(path):
     """Retourne le dict palette (hex)."""
     global _WALL_LUM
-    img = Image.open(path).convert("RGB")
+    from PIL import Image
+    with Image.open(path) as src:
+        # draft() : JPEG décodé réduit (÷8) avant conversion — une 8K ne doit
+        # pas être décodée pleine résolution juste pour 6 couleurs.
+        try:
+            src.draft("RGB", (320, 320))
+        except Exception:
+            pass
+        img = src.convert("RGB")
     img.thumbnail((160, 160))
     # Luminance MOYENNE du papier peint (0..1) : sert à caler la luminosité du
     # fond de l'écran de verrouillage (et à savoir si une encre claire y tient).
@@ -158,7 +167,14 @@ def lumgrid(path):
     luminance pondérée WCAG (0.2126/0.7152/0.0722). Identique au bit près, donc
     un widget ne change pas d'encre selon que la valeur vient du fichier ou de
     l'API."""
-    img = Image.open(path).convert("RGB").resize((LUMGRID_W, LUMGRID_H))
+    from PIL import Image, ImageOps
+    with Image.open(path) as src:
+        try:
+            src.draft("RGB", (LUMGRID_W * 2, LUMGRID_H * 2))
+        except Exception:
+            pass
+        img = ImageOps.exif_transpose(src).convert("RGB").resize(
+            (LUMGRID_W, LUMGRID_H))
     raw = img.tobytes()
     values = []
     for i in range(0, len(raw), 3):
@@ -295,7 +311,7 @@ def apply_theme_live(p):
 
 
 def b_hyprlock(p, clock=None):
-    clock = clock or {}
+    clock = clock if isinstance(clock, dict) else {}
     # lock-ja.py : heure + date en hiragana — le lock doit rester en japonais
     # même après un changement de wallpaper (theme-apply régénère CE bloc).
     # Police OBLIGATOIRE : Noto Sans CJK JP (hiragana, pas de tofu).
@@ -512,7 +528,7 @@ def _clean_palette(p):
     """Garantit des valeurs hex valides — toute valeur invalide retombe sur le défaut."""
     out = dict(p)
     for k, v in p.items():
-        if not HEX_RE.match(v):
+        if not isinstance(v, str) or not HEX_RE.match(v):
             print("⚠ valeur invalide %s=%s — défaut utilisé" % (k, v), file=sys.stderr)
             out[k] = DEFAULTS.get(k, "#000000")
     return out
@@ -533,8 +549,16 @@ def replace_block(path, begin, end, new):
     replacement = begin + new.rstrip() + "\n" + end
     if content[m.start():m.end()] == replacement:
         return None
-    with open(path, "w", encoding="utf-8") as f:
-        f.write(pat.sub(lambda _: replacement, content))
+    # Atomique (tmp même dossier + os.replace, mode préservé) : un crash en
+    # pleine écriture ne doit pas tronquer kitty.conf/mako/config/…
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        f.write(pat.sub(lambda _: replacement, content, count=1))
+    try:
+        os.chmod(tmp, os.stat(path).st_mode & 0o777)
+    except OSError:
+        pass
+    os.replace(tmp, path)
     return True
 
 def main():
@@ -560,13 +584,17 @@ def main():
     except Exception:
         _settings = {}
     pal = _settings.get("palette", {}) if isinstance(_settings, dict) else {}
+    if not isinstance(pal, dict):
+        pal = {}
     if pal.get("mode") == "manual":
-        if HEX_RE.match(pal.get("accent", "")):
+        if isinstance(pal.get("accent"), str) and HEX_RE.match(pal["accent"]):
             p["ACCENT"] = pal["accent"]
-        if HEX_RE.match(pal.get("accent2", "")):
+        if isinstance(pal.get("accent2"), str) and HEX_RE.match(pal["accent2"]):
             p["ACCENT2"] = pal["accent2"]
         print("◈ palette MANUELLE: ACCENT=%s ACCENT2=%s" % (p["ACCENT"], p["ACCENT2"]), file=sys.stderr)
     _clock = _settings.get("clock", {}) if isinstance(_settings, dict) else {}
+    if not isinstance(_clock, dict):
+        _clock = {}
 
     p = _clean_palette(p)
 
@@ -613,8 +641,13 @@ def main():
         except OSError as e:
             problems.append("%s (illisible: %s)" % (fpath, e))
             continue
-        if begin not in content or end not in content:
-            problems.append("%s (marqueurs %s manquants)" % (fpath, begin.strip()))
+        # Exactement une paire, dans l'ordre : BEGIN/END présents mais inversés
+        # passaient ce contrôle puis replace_block échouait APRÈS l'écriture
+        # des fichiers précédents (palette à moitié appliquée).
+        if (content.count(begin) != 1 or content.count(end) != 1
+                or content.index(begin) > content.index(end)):
+            problems.append("%s (marqueurs %s manquants/inversés/dupliqués)"
+                            % (fpath, begin.strip()))
     if problems:
         for p in problems:
             print("⚠ fichier cible: %s" % p, file=sys.stderr)
@@ -629,8 +662,9 @@ def main():
         elif r is True:
             changed = True
 
-    # Cache kitty : ne réécrire que si la palette a réellement changé.
-    if changed:
+    # Cache kitty : réécrire si la palette a changé OU si le cache a disparu
+    # (runtime nettoyé) — sinon theme-apply.sh saute le reload kitty en silence.
+    if changed or not os.path.isfile(FILES["kitty_cache"]):
         with open(FILES["kitty_cache"], "w", encoding="utf-8") as f:
             f.write(b_kitty(p) + "\n")
 

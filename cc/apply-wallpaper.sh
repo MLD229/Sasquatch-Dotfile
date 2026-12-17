@@ -37,17 +37,77 @@ if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
     exit 1
 fi
 
+# ── Sérialiser les applys ──────────────────────────────────────────
+# Deux applys en rafale (login + picker, clics rapides) se tuaient/relançaient
+# hyprpaper mutuellement et rm le socket de l'autre : le dernier choix n'était
+# pas garanti. On attend le verrou ; le fd est fermé (8>&-) pour les process
+# qui survivent (hyprpaper, theme-apply en arrière-plan), sinon ils
+# garderaient le verrou pour toujours.
+exec 8>"$XDG_RUNTIME_DIR/sasquatch-wallpaper.lock"
+if ! flock -w 30 8; then
+    echo "apply-wallpaper: verrou occupé >30 s, apply ignoré" >&2
+    exit 1
+fi
+
 # ── Déterminer le wallpaper ────────────────────────────────────────
 CONFIG_INI="$HOME/.config/waypaper/config.ini"
 WALL="${1:-}"
-if [ -z "$WALL" ] || [ ! -f "$WALL" ]; then
-    # Restaure depuis config.ini (strippe préfixe moniteur façon waypaper :
-    # "eDP-1:~/..." → "~/...").
-    RAW=$(grep -m1 '^wallpaper' "$CONFIG_INI" 2>/dev/null | sed 's/^[^=]*= *//; s/^[^:~]*://')
+EXPLICIT=0
+if [ -n "$WALL" ]; then
+    EXPLICIT=1
+    if [ ! -f "$WALL" ]; then
+        # Argument explicite invalide ≠ restauration : ne PAS retomber en
+        # silence sur l'ancien fond de config.ini (le backend a déjà écrit
+        # le nouveau chemin → config et écran désynchronisés, succès mensonger).
+        echo "apply-wallpaper: wallpaper introuvable: $WALL" >&2
+        exit 1
+    fi
+    # Absolu : un chemin relatif persisté dans config.ini serait introuvable
+    # au login suivant (cwd différent).
+    WALL=$(python3 -c 'import os,sys; print(os.path.abspath(sys.argv[1]))' "$WALL")
+else
+    # Restaure depuis config.ini. Clé exacte (wallpaperengine_folder commence
+    # aussi par "wallpaper") ; préfixe moniteur retiré seulement devant ~/ ou /
+    # (un chemin "/home/.../a:b.jpg" ne doit pas être tronqué au ":").
+    RAW=$(grep -m1 '^wallpaper[[:space:]]*=' "$CONFIG_INI" 2>/dev/null | sed 's/^[^=]*= *//; s/^[^\/:~]*:\(\~\|\/\)/\1/')
     case "$RAW" in
         "~"*) WALL="$HOME${RAW#\~}" ;;
         *)    WALL="$RAW" ;;
     esac
+fi
+if [ "$EXPLICIT" -eq 1 ]; then
+    # Persister le choix ici (folder + wallpaper), pas seulement côté backend :
+    # set-wall.sh appelle ce script directement et le fond revenait à l'ancien
+    # au login suivant. Atomique, préserve le reste de config.ini.
+    WALL="$WALL" CONFIG_INI="$CONFIG_INI" python3 - <<'PYEOF' || echo "apply-wallpaper: config.ini non persisté" >&2
+import os
+wall, cfg = os.environ["WALL"], os.environ["CONFIG_INI"]
+try:
+    lines = open(cfg).readlines()
+except OSError:
+    lines = []
+out, wf, ww = [], False, False
+for line in lines:
+    key = line.strip().partition("=")[0].strip()
+    if key == "folder":
+        if not wf:
+            out.append(f"folder = {os.path.dirname(wall)}\n")
+        wf = True
+    elif key == "wallpaper":
+        if not ww:
+            out.append(f"wallpaper = {wall}\n")
+        ww = True
+    else:
+        out.append(line)
+if not wf:
+    out.append(f"folder = {os.path.dirname(wall)}\n")
+if not ww:
+    out.append(f"wallpaper = {wall}\n")
+os.makedirs(os.path.dirname(cfg), exist_ok=True)
+with open(cfg + ".tmp", "w") as f:
+    f.writelines(out)
+os.replace(cfg + ".tmp", cfg)
+PYEOF
 fi
 if [ -z "$WALL" ] || [ ! -f "$WALL" ]; then
     echo "apply-wallpaper: wallpaper introuvable: ${WALL:-vide}" >&2
@@ -76,7 +136,7 @@ rm -f "$SOCK"
 # Repli direct si systemd-run échoue (D-Bus indisponible…).
 HP_STARTED=0
 if command -v systemd-run >/dev/null 2>&1; then
-    systemd-run --user --quiet --collect --scope -- hyprpaper >/dev/null 2>&1 &
+    systemd-run --user --quiet --collect --scope -- hyprpaper >/dev/null 2>&1 8>&- &
     HP_PID=$!
     for _ in $(seq 1 30); do
         [ -S "$SOCK" ] && { HP_STARTED=1; break; }
@@ -87,7 +147,7 @@ fi
 if [ "$HP_STARTED" -ne 1 ]; then
     pkill -x hyprpaper 2>/dev/null
     rm -f "$SOCK"
-    hyprpaper >/dev/null 2>&1 &
+    hyprpaper >/dev/null 2>&1 8>&- &
     HP_PID=$!
     for _ in $(seq 1 30); do
         [ -S "$SOCK" ] && break
@@ -126,7 +186,7 @@ fi
 
 # ── 4. Palette (ex-post_command waypaper) — fire & forget, le flock de
 #      theme-apply.sh sérialise avec le login/les switchs rapides ────
-"$HOME/.config/scripts/theme-apply.sh" "$WALL" >/dev/null 2>&1 &
+"$HOME/.config/scripts/theme-apply.sh" "$WALL" >/dev/null 2>&1 8>&- &
 
 # ── 5. Le placement auto suit le fond ───────────────────────────────
 # op `reapply` = rejoue le DERNIER placement mémorisé (Studio « Remplir » /

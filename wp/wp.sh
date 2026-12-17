@@ -3,7 +3,7 @@
 #
 # Remplace waypaper comme outil de changement de wallpaper. Backend = serveur
 # CC (sasquatch-cc, port 8765) : /api/wallpapers (liste), /api/wallpaper/apply
-# (waypaper --restore → theme-apply.sh → toute la palette suit), /api/wallpaper/
+# (apply-wallpaper.sh → theme-apply.sh → toute la palette suit), /api/wallpaper/
 # pick (zenity dossier/fichier). L'UI suit la palette du thème.
 set -uo pipefail
 
@@ -19,7 +19,9 @@ title = sys.argv[1]
 try:
     out = subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True, timeout=3)
     data = json.loads(out.stdout)
-    sys.exit(0 if any(title in (c.get("title") or "") for c in data) else 1)
+    # Titre EXACT : un onglet navigateur contenant le titre ne doit pas
+    # faire croire le panneau ouvert (même correctif que pl.sh).
+    sys.exit(0 if any((c.get("title") or "") == title for c in data) else 1)
 except Exception:
     sys.exit(1)
 EOF
@@ -44,7 +46,9 @@ fi
 # Attente de la réponse du serveur (max ~6s).
 server_up=0
 for i in $(seq 1 30); do
-    if curl -s -o /dev/null -m 1 "http://127.0.0.1:8765/api/stats"; then
+    # -f : un 403/500 n'est pas "serveur up" ; /api/palette ne réveille pas
+    # Metrics/nvidia-smi comme /api/stats.
+    if curl -fs -o /dev/null -m 1 "http://127.0.0.1:8765/api/palette"; then
         server_up=1
         break
     fi

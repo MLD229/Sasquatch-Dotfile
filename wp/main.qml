@@ -2,8 +2,8 @@
 //
 // Remplace waypaper comme outil de changement de wallpaper. Backend = serveur
 // CC (127.0.0.1:8765) : liste, miniatures, choix de dossier (zenity côté
-// serveur), application → waypaper --restore → theme-apply.sh → toute la
-// palette du dotfile suit (waybar, kitty, fastfetch, CC, overlays japonais).
+// serveur), application → apply-wallpaper.sh → theme-apply.sh → toute la
+// palette du dotfile suit (cc/bar, kitty, fastfetch, CC, overlays japonais).
 //
 // Le « souvenir » du dossier = la config waypaper (clé folder=) : le sélecteur
 // retombe dessus au lancement ; sur un fresh install où le dossier n'existe
@@ -82,19 +82,23 @@ FloatingWindow {
     function api(method, path, body, cb, timeoutMs) {
         var xhr = new XMLHttpRequest();
         xhr.timeout = timeoutMs || 3000;
+        // Callback UNE seule fois : timeout/erreur puis DONE rappelaient cb
+        // (applyBusy/picking relâchés deux fois, rechargements en double).
+        var done = false;
+        function finish(v) { if (!done) { done = true; if (cb) cb(v); } }
         xhr.onreadystatechange = function() {
             if (xhr.readyState === XMLHttpRequest.DONE) {
                 if (xhr.status >= 200 && xhr.status < 300) {
                     var parsed = null;
                     try { parsed = JSON.parse(xhr.responseText); } catch (e) { parsed = null; }
-                    if (cb) cb(parsed);
+                    finish(parsed);
                 } else {
-                    if (cb) cb(null);
+                    finish(null);
                 }
             }
         };
-        xhr.ontimeout = function() { if (cb) cb(null); };
-        xhr.onerror = function() { if (cb) cb(null); };
+        xhr.ontimeout = function() { finish(null); };
+        xhr.onerror = function() { finish(null); };
         try {
             xhr.open(method, "http://127.0.0.1:8765" + path);
             var _tok = root._sasquatchToken();
@@ -106,8 +110,15 @@ FloatingWindow {
                 xhr.send();
             }
         } catch (e) {
-            if (cb) cb(null);
+            finish(null);
         }
+    }
+
+    // Chemin → URL file:// : encoder chaque segment (un nom avec # ou ?
+    // coupait l'URL, l'aperçu restait vide alors que la miniature marchait).
+    function fileUrl(path) {
+        if (!path) return "";
+        return "file://" + path.split("/").map(encodeURIComponent).join("/");
     }
 
     // ---------- normalisation (recherche) ----------
@@ -301,10 +312,15 @@ FloatingWindow {
     Timer { interval: 2000; running: true; repeat: true; triggeredOnStart: true
         onTriggered: root.api("GET", "/api/palette", null, function(p) {
             if (!p) return;
-            root.cBg = p.bg; root.cBgSolid = p.bgSolid; root.cCard = p.card;
-            root.cCardSolid = p.cardSolid; root.cText = p.text; root.cTextDim = p.textDim;
-            root.cAccent = p.accent; root.cAccent2 = p.accent2; root.cOverlay = p.overlay;
-            root.cGood = p.good; root.cWarn = p.warn; root.cHot = p.hot;
+            // Champs absents = garder la valeur courante (palette partielle
+            // ne doit pas mettre les couleurs à undefined).
+            root.cBg = p.bg || root.cBg; root.cBgSolid = p.bgSolid || root.cBgSolid;
+            root.cCard = p.card || root.cCard; root.cCardSolid = p.cardSolid || root.cCardSolid;
+            root.cText = p.text || root.cText; root.cTextDim = p.textDim || root.cTextDim;
+            root.cAccent = p.accent || root.cAccent; root.cAccent2 = p.accent2 || root.cAccent2;
+            root.cOverlay = p.overlay || root.cOverlay;
+            root.cGood = p.good || root.cGood; root.cWarn = p.warn || root.cWarn;
+            root.cHot = p.hot || root.cHot;
         });
     }
 
@@ -475,7 +491,7 @@ FloatingWindow {
                         id: imgOld
                         anchors.fill: parent
                         fillMode: Image.PreserveAspectFit
-                        source: root.oldPath ? "file://" + root.oldPath : ""
+                        source: root.fileUrl(root.oldPath)
                         opacity: 0
                         Behavior on opacity { NumberAnimation { duration: 300; easing.type: Easing.OutCubic } }
                     }
@@ -483,7 +499,7 @@ FloatingWindow {
                         id: imgNew
                         anchors.fill: parent
                         fillMode: Image.PreserveAspectFit
-                        source: root.curPath ? "file://" + root.curPath : ""
+                        source: root.fileUrl(root.curPath)
                         smooth: true
                     }
 

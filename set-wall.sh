@@ -3,7 +3,8 @@
 # Usage : ./set-wall.sh <chemin_image>
 #
 # Délègue à apply-wallpaper.sh (même chaîne que le picker Super+Y et que
-# wallpaper.sh au login) : hyprpaper direct + gestion socket stale + thème.
+# wallpaper.sh au login) : hyprpaper direct + gestion socket stale + thème
+# + persistance config.ini (le fond survit au relogin).
 # Ne PAS utiliser hyprctl hyprpaper unload/preload : commandes mortes dans
 # hyprpaper v0.8 ("invalid hyprpaper request") — le wallpaper passe direct.
 set -u

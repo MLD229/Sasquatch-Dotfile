@@ -17,6 +17,7 @@ import hashlib
 import io
 import os
 import random
+import re
 import subprocess
 import threading
 
@@ -42,42 +43,61 @@ def _read_config():
                 elif key == "wallpaper":
                     # Pas startswith : "wallpaperengine_folder" commence aussi
                     # par "wallpaper" → matching strict par clé exacte.
-                    wallpaper = os.path.expanduser(val.strip())
+                    raw = val.strip()
+                    # Préfixe moniteur waypaper ("eDP-1:~/..." / "eDP-1:/...") :
+                    # ne retirer que devant ~/ ou /, sinon un chemin contenant
+                    # ":" ("/home/.../a:b.jpg") serait tronqué.
+                    raw = re.sub(r"^[^/:~]+:(?=[~/])", "", raw)
+                    wallpaper = os.path.expanduser(raw)
     except OSError:
         pass
     return folder, wallpaper
 
 
+_CONFIG_LOCK = threading.Lock()
+
+
 def _write_config(folder, wallpaper):
-    """Écrit folder= / wallpaper= dans config.ini, préserve le reste."""
-    try:
-        with open(CONFIG_INI) as f:
-            lines = f.readlines()
-    except OSError:
-        lines = []
-    out = []
-    wf = ww = False
-    for line in lines:
-        s = line.strip()
-        key = s.partition("=")[0].strip()
-        if key == "folder" and folder is not None:
+    """Écrit folder= / wallpaper= dans config.ini, préserve le reste.
+
+    Atomique (tmp + os.replace) et sérialisé : deux applys concurrents ne
+    doivent ni tronquer le fichier ni perdre l'écriture de l'autre. Le
+    dossier parent est créé (fresh install sans ~/.config/waypaper)."""
+    with _CONFIG_LOCK:
+        try:
+            with open(CONFIG_INI) as f:
+                lines = f.readlines()
+        except OSError:
+            lines = []
+        out = []
+        wf = ww = False
+        for line in lines:
+            s = line.strip()
+            key = s.partition("=")[0].strip()
+            if key == "folder" and folder is not None:
+                if not wf:
+                    out.append(f"folder = {folder}\n")
+                wf = True
+            elif key == "wallpaper" and wallpaper is not None:
+                if not ww:
+                    out.append(f"wallpaper = {wallpaper}\n")
+                ww = True
+            else:
+                out.append(line)
+        if folder is not None and not wf:
             out.append(f"folder = {folder}\n")
-            wf = True
-        elif key == "wallpaper" and wallpaper is not None:
+        if wallpaper is not None and not ww:
             out.append(f"wallpaper = {wallpaper}\n")
-            ww = True
-        else:
-            out.append(line)
-    if folder is not None and not wf:
-        out.append(f"folder = {folder}\n")
-    if wallpaper is not None and not ww:
-        out.append(f"wallpaper = {wallpaper}\n")
-    try:
-        with open(CONFIG_INI, "w") as f:
-            f.writelines(out)
-        return True
-    except OSError:
-        return False
+        try:
+            parent = os.path.dirname(CONFIG_INI)
+            os.makedirs(parent, exist_ok=True)
+            tmp = CONFIG_INI + ".tmp"
+            with open(tmp, "w") as f:
+                f.writelines(out)
+            os.replace(tmp, CONFIG_INI)
+            return True
+        except OSError:
+            return False
 
 
 def list_wallpapers():
@@ -184,7 +204,14 @@ def thumbnail(path):
         from PIL import Image
     except ImportError:
         return None
-    key = hashlib.sha1(path.encode()).hexdigest()[:16]
+    try:
+        st = os.stat(path)
+        # mtime+taille dans la clé : remplacer l'image au même chemin ne doit
+        # pas servir l'ancienne miniature pour toujours.
+        key = hashlib.sha1(
+            f"{path}\0{st.st_mtime_ns}\0{st.st_size}".encode()).hexdigest()[:16]
+    except OSError:
+        return None
     os.makedirs(THUMB_DIR, exist_ok=True)
     out_path = os.path.join(THUMB_DIR, key + ".jpg")
     if os.path.exists(out_path):
@@ -214,8 +241,11 @@ def thumbnail(path):
                 buf = io.BytesIO()
                 src.convert("RGB").save(buf, "JPEG", quality=82)
             data = buf.getvalue()
-            with open(out_path, "wb") as f:
+            # Atomique : un lecteur hors verrou ne doit pas lire un JPEG tronqué.
+            tmp = out_path + ".tmp"
+            with open(tmp, "wb") as f:
                 f.write(data)
+            os.replace(tmp, out_path)
             return data
         except Exception:
             return None
@@ -227,6 +257,7 @@ def thumbnail(path):
 LUMGRID_W = 32
 LUMGRID_H = 18
 _LUMGRID_CACHE: dict = {"key": None, "data": None}
+_LUMGRID_LOCK = threading.Lock()
 
 
 def lumgrid():
@@ -235,7 +266,13 @@ def lumgrid():
     Sert au texte adaptatif des widgets (Theme.qml) : fond clair → encre sombre.
     Cache par (chemin, mtime, taille). Si PIL est absent ou si l'image est
     illisible : `values` vide — le thème garde son texte clair, jamais de crash.
+    Sérialisé : deux requêtes concurrentes ne décodent pas deux fois la 4K.
     """
+    with _LUMGRID_LOCK:
+        return _lumgrid_locked()
+
+
+def _lumgrid_locked():
     _, path = _read_config()
     if not path or not os.path.isfile(path):
         return {"wallpaper": path or "", "w": 0, "h": 0, "values": []}
@@ -249,13 +286,19 @@ def lumgrid():
         return cached["data"]
 
     try:
-        from PIL import Image
+        from PIL import Image, ImageOps
     except ImportError:
         return {"wallpaper": path, "w": 0, "h": 0, "values": []}
     try:
-        img = Image.open(path).convert("RGB").resize((LUMGRID_W, LUMGRID_H))
-        # tobytes() plutôt que getdata() : getdata est déprécié (Pillow 14) et
-        # l'ordre RGB est garanti par convert("RGB").
+        # MÊME séquence que scripts/theme-apply.py:lumgrid() (draft JPEG,
+        # orientation EXIF, resize) : fichier et API donnent la même grille.
+        with Image.open(path) as src:
+            try:
+                src.draft("RGB", (LUMGRID_W * 2, LUMGRID_H * 2))
+            except Exception:
+                pass
+            img = ImageOps.exif_transpose(src).convert("RGB").resize(
+                (LUMGRID_W, LUMGRID_H))
         raw = img.tobytes()
         values = []
         for i in range(0, len(raw), 3):

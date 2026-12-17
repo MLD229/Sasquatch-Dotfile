@@ -23,7 +23,7 @@ SCRIPT_DIR="$REPO/scripts"
 WALL="${1:-}"
 if [ -z "$WALL" ] || [ ! -f "$WALL" ]; then
     # Strippe un éventuel préfixe moniteur (façon waypaper) : "eDP-1:~/..." → "~/..."
-    RAW=$(grep -m1 '^wallpaper' "$HOME/.config/waypaper/config.ini" 2>/dev/null | sed 's/^[^=]*= *//; s/^[^:~]*://')
+    RAW=$(grep -m1 '^wallpaper[[:space:]]*=' "$HOME/.config/waypaper/config.ini" 2>/dev/null | sed 's/^[^=]*= *//; s/^[^\/:~]*:\(\~\|\/\)/\1/')
     case "$RAW" in
         "~"*) WALL="$HOME${RAW#\~}" ;;
         *)    WALL="$RAW" ;;
@@ -62,12 +62,15 @@ fi
 # absent (atomicité) — sinon il applique toujours quelque chose, y compris la
 # palette par défaut quand l'extraction échoue.
 # Ne JAMAIS sortir avant les rechargements : waybar est lancé ICI au login.
+PALETTE_OK=0
 if [ -f "$WALL" ]; then
     if ! python3 "$SCRIPT_DIR/theme-apply.py" "$WALL"; then
         notify-send "Thème" "⚠ Palette non appliquée (fichier cible absent ?)" -t 3000 2>/dev/null 9>&-
         MSG="Échec palette"
     else
-        echo "$WALL" > "$LAST"
+        # LAST écrit en fin de script, après les rechargements : tué entre
+        # palette et reload, le prochain apply ne doit pas skipper.
+        PALETTE_OK=1
         MSG="Palette appliquée — $(basename "$WALL")"
     fi
 else
@@ -104,6 +107,7 @@ if [ -f "$KITTYC" ] && command -v kitty >/dev/null 2>&1; then
     kitty @ set-colors -a "$KITTYC" >/dev/null 2>&1
 fi
 
+[ "$PALETTE_OK" -eq 1 ] && echo "$WALL" > "$LAST"
 notify-send -h string:x-canonical-private-synchronous:theme "Thème" "$MSG" -t 1500 2>/dev/null 9>&-
 echo "theme-apply: OK ($WALL)"
 exit 0
