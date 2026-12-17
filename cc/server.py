@@ -582,7 +582,9 @@ class Handler(guard.GuardMixin, BaseHTTPRequestHandler):
             qs = urllib.parse.parse_qs(parsed.query)
             folder = (qs.get("folder") or [None])[0]
             q = (qs.get("q") or [None])[0]
-            self._json(library_list(folder=folder, query=q))
+            # meta=1 : dossier/inLibrary sans scan (ouverture du panneau).
+            meta = (qs.get("meta") or ["0"])[0] in ("1", "true", "yes")
+            self._json(library_list(folder=folder, query=q, meta=meta))
             return
 
         if path == "/api/system/brightness":

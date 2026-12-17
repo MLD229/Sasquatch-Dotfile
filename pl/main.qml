@@ -36,12 +36,12 @@ FloatingWindow {
     }
     title: "Sasquatch Playlist"
     // Fenêtre COMPACTE (pas de voile plein écran) : le panneau = la fenêtre,
-    // le reste de l'écran (waybar, fenêtres…) reste visible — pattern Aiko
+    // le reste de l'écran (barre, fenêtres…) reste visible — pattern Aiko
     // (demande momo « le reste de l'écran visible »). Position injectée par
-    // pl.sh (droite, sous waybar) — `move 100%-N` ne marche pas avec
+    // pl.sh (à droite) — `move 100%-N` ne marche pas avec
     // match:title (bug Hyprland 0.56).
     implicitWidth: 900
-    implicitHeight: Screen.height - 82   // 42 waybar + 40 marges
+    implicitHeight: Screen.height - 82   // marge haute (pl.sh) + marge basse
     visible: true
     color: "transparent"
 
@@ -66,6 +66,9 @@ FloatingWindow {
     property bool inLibrary: true
     property string lastSig: ""
     property bool searchActive: false
+    property string lastError: ""
+    property int searchSeq: 0
+    property real lastSeekMs: 0
 
     ListModel { id: plModel }
     ListModel { id: libModel }
@@ -74,19 +77,21 @@ FloatingWindow {
     function api(method, path, body, cb, timeoutMs) {
         var xhr = new XMLHttpRequest();
         xhr.timeout = timeoutMs || 3000;
+        var done = false;
+        function finish(val) { if (!done) { done = true; if (cb) cb(val); } }
         xhr.onreadystatechange = function() {
             if (xhr.readyState === XMLHttpRequest.DONE) {
                 if (xhr.status >= 200 && xhr.status < 300) {
                     var parsed = null;
                     try { parsed = JSON.parse(xhr.responseText); } catch (e) { parsed = null; }
-                    if (cb) cb(parsed);
+                    finish(parsed);
                 } else {
-                    if (cb) cb(null);
+                    finish(null);
                 }
             }
         };
-        xhr.ontimeout = function() { if (cb) cb(null); };
-        xhr.onerror = function() { if (cb) cb(null); };
+        xhr.ontimeout = function() { finish(null); };
+        xhr.onerror = function() { finish(null); };
         try {
             xhr.open(method, "http://127.0.0.1:8765" + path);
             var _tok = root._sasquatchToken();
@@ -98,7 +103,7 @@ FloatingWindow {
                 xhr.send();
             }
         } catch (e) {
-            if (cb) cb(null);
+            finish(null);
         }
     }
 
@@ -114,16 +119,25 @@ FloatingWindow {
         var r = (root.st.elapsed || 0) / d;
         return Math.max(0, Math.min(1, r));
     }
-    function seekTo(ratio) {
+    function seekTo(ratio, force) {
         var d = root.st && root.st.duration ? root.st.duration : 0;
         if (d <= 0) return;
+        var now = Date.now();
+        if (!force && now - root.lastSeekMs < 250) return;
+        root.lastSeekMs = now;
         var sec = Math.max(0, Math.min(Math.round(ratio * d), Math.floor(d)));
         root.api("POST", "/api/playlist/seek", {sec: sec});
     }
-    function refresh() {
+    function refreshStatus() {
         root.api("GET", "/api/playlist/status", null, function(res) {
-            if (res && res.ok) root.st = res;
+            if (!res || !res.ok) return;
+            var changed = !root.st || root.st.playlistlength !== res.playlistlength
+                          || root.st.song !== res.song;
+            root.st = res;
+            if (changed) root.refreshList();
         });
+    }
+    function refreshList() {
         root.api("GET", "/api/playlist/list", null, function(res) {
             if (!res || !res.ok) return;
             var sig = JSON.stringify(res.tracks || []);
@@ -145,7 +159,7 @@ FloatingWindow {
     }
 
     function loadFolderInfo() {
-        root.api("GET", "/api/playlist/library", null, function(res) {
+        root.api("GET", "/api/playlist/library?meta=1", null, function(res) {
             if (!res || !res.ok) return;
             root.curFolder = res.folder;
             root.inLibrary = res.inLibrary;
@@ -154,10 +168,12 @@ FloatingWindow {
 
     function doSearch() {
         var q = searchField.text.trim();
+        var seq = ++root.searchSeq;
         libModel.clear();
         if (!q) { root.searchActive = false; return; }
         root.searchActive = true;
         root.api("GET", "/api/playlist/library?q=" + encodeURIComponent(q), null, function(res) {
+            if (seq !== root.searchSeq) return;   // recherche plus récente en vol
             libModel.clear();
             if (!res || !res.ok || !res.files) return;
             for (var i = 0; i < res.files.length; i++) {
@@ -173,7 +189,10 @@ FloatingWindow {
     }
 
     function loadAllRandom() {
-        root.api("POST", "/api/playlist/load", {random: true}, function() {});
+        root.api("POST", "/api/playlist/load", {random: true}, function(res) {
+            root.lastError = (res && res.ok) ? "" : ((res && res.error) || "Chargement refusé par le serveur");
+            if (res && res.ok) root.refreshList();
+        }, 30000);
     }
 
     function clearPlaylist() {
@@ -193,7 +212,10 @@ FloatingWindow {
     }
 
     function addTrack(file) {
-        root.api("POST", "/api/playlist/add", {file: file, play: true}, function() {});
+        root.api("POST", "/api/playlist/add", {file: file, play: true}, function(res) {
+            root.lastError = (res && res.ok) ? "" : ((res && res.error) || "Ajout refusé par le serveur");
+            if (res && res.ok) root.refreshList();
+        });
     }
 
     function pickFolder() {
@@ -222,8 +244,13 @@ FloatingWindow {
             root.cGood = p.good; root.cWarn = p.warn; root.cHot = p.hot;
         });
     }
+    // Status 1 s pour la progression ; la liste complète (jusqu'à
+    // 5000 pistes sérialisées) seulement sur changement ou filet 5 s.
     Timer { interval: 1000; running: true; repeat: true; triggeredOnStart: true
-        onTriggered: root.refresh()
+        onTriggered: root.refreshStatus()
+    }
+    Timer { interval: 5000; running: true; repeat: true; triggeredOnStart: true
+        onTriggered: root.refreshList()
     }
 
     Component.onCompleted: root.loadFolderInfo()
@@ -273,10 +300,18 @@ FloatingWindow {
                     PlButton { label: "✕"; fg: root.cHot; bg: root.cCardSolid; onClicked: Qt.quit() }
                 }
 
+                Text {
+                    visible: root.lastError !== ""
+                    text: "⚠ " + root.lastError
+                    font.pixelSize: 12; color: root.cHot
+                    Layout.fillWidth: true
+                    wrapMode: Text.WordWrap
+                }
+
                 // ⚠ Dossier hors bibliothèque MPD : le chargement est impossible.
                 Text {
                     visible: !root.inLibrary
-                    text: "⚠ Dossier hors bibliothèque MPD (" + (root.curFolder === "" ? "~/songs" : "") + ") — MPD ne lit que ~/songs"
+                    text: "⚠ Dossier hors bibliothèque MPD (" + root.curFolder + ") — MPD ne lit que ~/songs"
                     font.pixelSize: 12; color: root.cWarn
                     Layout.fillWidth: true
                     wrapMode: Text.WordWrap
@@ -354,8 +389,9 @@ FloatingWindow {
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onPressed: root.seekTo(mouse.x / width)
+                            onPressed: root.seekTo(mouse.x / width, true)
                             onPositionChanged: if (pressed) root.seekTo(mouse.x / width)
+                            onReleased: root.seekTo(mouse.x / width, true)
                         }
                     }
                     Text {

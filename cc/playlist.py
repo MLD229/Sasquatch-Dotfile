@@ -20,11 +20,12 @@ dossier » permet donc de naviguer dans un dossier SOUS la racine MPD
 (albums, playlists…) ; un dossier hors racine renvoie une erreur claire.
 """
 
+import math
 import os
 import subprocess
+import threading
 
-from config import RUNTIME_DIR
-from mpd import _mpd_quote, _mpd_read_kv, _mpd_readline, _mpd_send, _mpd_socket
+from mpd import _mpd_quote, _mpd_readline, _mpd_send, _mpd_socket
 
 # ── Constantes ─────────────────────────────────────────────────────
 # music_directory du mpd.conf (repo) — la racine que MPD sait lire.
@@ -40,13 +41,38 @@ MAX_LIBRARY_FILES = 5000
 
 
 # ── Primitives MPD ─────────────────────────────────────────────────
+# Bascule random/repeat/… et play/pause sont des read-modify-write :
+# deux clics rapides liraient le même état et poseraient la même valeur.
+_TOGGLE_LOCK = threading.Lock()
+# Un seul sélecteur zenity à la fois (chaque POST bloquait un thread
+# serveur jusqu'à 180 s et empilait les dialogues).
+_PICK_LOCK = threading.Lock()
+
+
+def _read_response(f):
+    """Lit une réponse MPD → (True, dict) si terminée par OK, sinon
+    (False, {}). Un EOF avant OK (MPD qui meurt en pleine réponse) est
+    un échec, pas un succès partiel."""
+    out = {}
+    while True:
+        line = _mpd_readline(f)
+        if line == "OK":
+            return True, out
+        if line == "" or line.startswith("ACK"):
+            return False, {}
+        if ": " in line:
+            k, v = line.split(": ", 1)
+            out[k] = v
+
+
 def _mpd_cmd(cmd):
     """Envoie une commande MPD simple, retourne le dict clé/valeur."""
     try:
         s, f = _mpd_socket()
         try:
             _mpd_send(f, cmd)
-            return _mpd_read_kv(f)
+            ok, out = _read_response(f)
+            return out if ok else {}
         finally:
             s.close()
     except Exception:
@@ -54,17 +80,50 @@ def _mpd_cmd(cmd):
 
 
 def _mpd_ok(cmd):
-    """Envoie une commande MPD, retourne True si OK (pas d'ACK)."""
+    """Envoie une commande MPD, retourne True si OK (pas d'ACK ni d'EOF)."""
     try:
         s, f = _mpd_socket()
         try:
             _mpd_send(f, cmd)
-            _mpd_read_kv(f)
+            ok, _out = _read_response(f)
+            return ok
         finally:
             s.close()
-        return True
     except Exception:
         return False
+
+
+def _mpd_batch(cmds):
+    """Envoie N commandes sur UNE connexion (pipeline par paquets de 100),
+    retourne la liste des succès. Avant : une connexion par `add`, soit
+    jusqu'à MAX_LIBRARY_FILES connexions pour charger la racine.
+    Un échec individuel (fichier pas encore indexé…) n'arrête pas les
+    suivants, comme avant."""
+    results = []
+    if not cmds:
+        return results
+    try:
+        s, f = _mpd_socket()
+        try:
+            for i in range(0, len(cmds), 100):
+                chunk = cmds[i:i + 100]
+                for cmd in chunk:
+                    _mpd_send(f, cmd)
+                for _cmd in chunk:
+                    ok, _out = _read_response(f)
+                    results.append(ok)
+        finally:
+            s.close()
+    except Exception:
+        results.extend([False] * (len(cmds) - len(results)))
+    return results
+
+
+def _int(value, default=0):
+    try:
+        return int(value)
+    except (TypeError, ValueError):
+        return default
 
 
 def _mpd_playlistinfo():
@@ -88,7 +147,7 @@ def _mpd_playlistinfo():
                 elif cur is not None and ": " in line:
                     k, v = line.split(": ", 1)
                     if k == "Pos":
-                        cur["pos"] = int(v)
+                        cur["pos"] = _int(v, -1)
                     elif k == "Title":
                         cur["title"] = v
                     elif k == "Artist":
@@ -147,9 +206,9 @@ def playlist_status():
         "repeat": st.get("repeat", "0") == "1",
         "single": st.get("single", "0") == "1",
         "consume": st.get("consume", "0") == "1",
-        "volume": int(st.get("volume", "0") or 0),
-        "song": int(st.get("song", "-1") or -1),
-        "playlistlength": int(st.get("playlistlength", "0") or 0),
+        "volume": _int(st.get("volume"), 0),
+        "song": _int(st.get("song"), -1),
+        "playlistlength": _int(st.get("playlistlength"), 0),
         "elapsed": elapsed,
         "duration": total,
     }
@@ -157,11 +216,11 @@ def playlist_status():
 
 def playlist_list():
     st = _mpd_cmd("status")
-    cur = int(st.get("song", "-1") or -1)
+    cur = _int(st.get("song"), -1)
     tracks = _mpd_playlistinfo()
     out = []
     for t in tracks:
-        pos = int(t.get("pos", -1))
+        pos = _int(t.get("pos"), -1)
         out.append({
             "pos": pos,
             "file": t.get("file"),
@@ -177,10 +236,13 @@ def playlist_list():
 def playlist_toggle(mode):
     if mode not in ("random", "repeat", "single", "consume"):
         return {"ok": False, "error": "mode inconnu"}
-    st = _mpd_cmd("status")
-    cur = st.get(mode, "0") == "1"
-    new = "1" if not cur else "0"
-    ok = _mpd_ok("%s %s" % (mode, new))
+    with _TOGGLE_LOCK:
+        st = _mpd_cmd("status")
+        if not st:
+            return {"ok": False, "error": "MPD injoignable"}
+        cur = st.get(mode, "0") == "1"
+        new = "1" if not cur else "0"
+        ok = _mpd_ok("%s %s" % (mode, new))
     return {"ok": ok, "mode": mode, "value": new == "1"}
 
 
@@ -189,17 +251,20 @@ def playlist_play(pos):
         pos = int(pos)
     except (TypeError, ValueError):
         return {"ok": False, "error": "pos invalide"}
+    if pos < 0:
+        return {"ok": False, "error": "pos invalide"}
     return {"ok": _mpd_ok("play %d" % pos)}
 
 
 def playlist_playtoggle():
     """Bascule lecture/pause."""
-    st = _mpd_cmd("status")
-    if not st:
-        return {"ok": False, "error": "MPD injoignable"}
-    if st.get("state") == "play":
-        return {"ok": _mpd_ok("pause 1"), "playing": False}
-    return {"ok": _mpd_ok("play"), "playing": True}
+    with _TOGGLE_LOCK:
+        st = _mpd_cmd("status")
+        if not st:
+            return {"ok": False, "error": "MPD injoignable"}
+        if st.get("state") == "play":
+            return {"ok": _mpd_ok("pause 1"), "playing": False}
+        return {"ok": _mpd_ok("play"), "playing": True}
 
 
 def playlist_stop():
@@ -220,6 +285,8 @@ def playlist_seek(sec):
         sec = float(sec)
     except (TypeError, ValueError):
         return {"ok": False, "error": "sec invalide"}
+    if not math.isfinite(sec):
+        return {"ok": False, "error": "sec invalide"}
     if sec < 0:
         sec = 0
     return {"ok": _mpd_ok("seekcur %d" % int(sec))}
@@ -229,6 +296,8 @@ def playlist_remove(pos):
     try:
         pos = int(pos)
     except (TypeError, ValueError):
+        return {"ok": False, "error": "pos invalide"}
+    if pos < 0:
         return {"ok": False, "error": "pos invalide"}
     return {"ok": _mpd_ok("delete %d" % pos)}
 
@@ -252,21 +321,21 @@ def playlist_add(file_, play=False):
         uri = _mpd_quote(file_)
     except ValueError:
         return {"ok": False, "error": "nom de fichier invalide (caractère de contrôle)"}
-    if not _mpd_ok('add "%s"' % uri):
+    if not play:
+        if not _mpd_ok('add "%s"' % uri):
+            return {"ok": False, "error": "add refusé (hors bibliothèque MPD ?)"}
+        return {"ok": True}
+    # addid + playid : jouer LA piste ajoutée, pas « la dernière » relue
+    # après coup (un add concurrent ou un consume entre les deux faisait
+    # jouer autre chose).
+    res = _mpd_cmd('addid "%s"' % uri)
+    song_id = _int(res.get("Id"), -1)
+    if song_id < 0:
         return {"ok": False, "error": "add refusé (hors bibliothèque MPD ?)"}
-    if play:
-        st = _mpd_cmd("status")
-        n = int(st.get("playlistlength", "0") or 0)
-        if n > 0:
-            _mpd_ok("play %d" % (n - 1))
-    return {"ok": True}
+    return {"ok": _mpd_ok("playid %d" % song_id)}
 
 
 # ── Bibliothèque (scan du dossier courant) ─────────────────────────
-def music_dir():
-    return MUSIC_DIR
-
-
 def get_folder():
     """Dossier de bibliothèque courant (défaut : racine MPD)."""
     try:
@@ -285,45 +354,59 @@ def set_folder(folder):
         return {"ok": False, "error": "dossier introuvable"}
     try:
         os.makedirs(os.path.dirname(FOLDER_STATE), exist_ok=True)
-        with open(FOLDER_STATE, "w", encoding="utf-8") as f:
+        tmp = FOLDER_STATE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
             f.write(folder + "\n")
+        os.replace(tmp, FOLDER_STATE)
     except OSError:
         return {"ok": False, "error": "état illisible"}
     return {"ok": True, "folder": folder}
 
 
-def _scan_audio(folder, query=None):
-    """Fichiers audio du dossier (récursif, cap MAX_LIBRARY_FILES), triés."""
+def _scan_audio(folder, query=None, limit=MAX_LIBRARY_FILES):
+    """Fichiers audio du dossier (récursif, cap `limit`), triés par dossier."""
     query = (query or "").strip().lower()
     files = []
     try:
-        for root, _dirs, names in os.walk(folder):
+        for root, dirs, names in os.walk(folder):
+            dirs.sort()
             for n in sorted(names):
-                if len(files) >= MAX_LIBRARY_FILES:
+                if len(files) >= limit:
                     break
                 if not n.lower().endswith(AUDIO_EXTS):
                     continue
                 if query and query not in n.lower():
                     continue
                 files.append(os.path.join(root, n))
-            if len(files) >= MAX_LIBRARY_FILES:
+            if len(files) >= limit:
                 break
     except OSError:
         pass
     return files
 
 
-def library_list(folder=None, query=None):
-    """Fichiers audio du dossier courant (ou choisi) + chemins relatifs MPD."""
-    folder = os.path.expanduser((folder or "").strip()) or get_folder()
-    in_library = False
-    rel_files = []
+def _rel_to_music(folder):
+    """Chemin relatif à MUSIC_DIR si `folder` est dedans, sinon None.
+    Un sous-dossier nommé « ..hidden » est DEDANS : seul un composant
+    « .. » exact sort de la racine."""
     try:
         rel = os.path.relpath(folder, MUSIC_DIR)
-        in_library = not rel.startswith("..") and rel != ".."
     except ValueError:
-        in_library = False
-    if os.path.isdir(folder):
+        return None
+    if rel == ".." or rel.startswith(".." + os.sep):
+        return None
+    return rel
+
+
+def library_list(folder=None, query=None, meta=False):
+    """Fichiers audio du dossier courant (ou choisi) + chemins relatifs MPD.
+    meta=True : dossier + inLibrary seuls, SANS scan récursif — c'est ce
+    que demande le panneau à l'ouverture (il jetait la liste complète,
+    jusqu'à 5000 fichiers scannés et sérialisés pour rien)."""
+    folder = os.path.expanduser((folder or "").strip()) or get_folder()
+    in_library = _rel_to_music(folder) is not None
+    rel_files = []
+    if not meta and os.path.isdir(folder):
         for path in _scan_audio(folder, query):
             rel_files.append({
                 "name": os.path.basename(path),
@@ -335,7 +418,7 @@ def library_list(folder=None, query=None):
         "folder": folder,
         "musicDir": MUSIC_DIR,
         "inLibrary": in_library,
-        "count": len(rel_files),
+        "count": None if meta else len(rel_files),
         "files": rel_files,
     }
 
@@ -346,41 +429,49 @@ def load_folder(folder=None, random=False):
     folder = os.path.expanduser((folder or "").strip()) or get_folder()
     if not os.path.isdir(folder):
         return {"ok": False, "error": "dossier introuvable"}
-    try:
-        rel = os.path.relpath(folder, MUSIC_DIR)
-    except ValueError:
-        rel = None
-    if rel is None or rel.startswith(".."):
+    rel = _rel_to_music(folder)
+    if rel is None:
         return {"ok": False,
                 "error": "dossier hors bibliothèque MPD (%s)" % MUSIC_DIR}
-    if not _mpd_ok("clear"):
-        return {"ok": False, "error": "MPD injoignable"}
+    # Ne pas vider la file pour un dossier sans audio (avant : clear
+    # d'abord, découverte ensuite).
+    if not _scan_audio(folder, limit=1):
+        return {"ok": False, "error": "aucun fichier audio dans le dossier"}
     if rel == ".":
-        # Racine MPD : pas d'`add` de dossier → on ajoute fichier par fichier.
+        # Racine MPD : pas d'`add` de dossier → ajout fichier par fichier,
+        # mais en pipeline sur une seule connexion (_mpd_batch).
+        cmds = []
         for path in _scan_audio(folder):
             try:
-                _mpd_ok('add "%s"' % _mpd_quote(os.path.relpath(path, MUSIC_DIR)))
+                cmds.append('add "%s"' % _mpd_quote(
+                    os.path.relpath(path, MUSIC_DIR)))
             except ValueError:
                 # Nom de fichier avec caractère de contrôle : ignoré, jamais envoyé.
                 continue
     else:
         try:
-            uri = _mpd_quote(rel)
+            cmds = ['add "%s"' % _mpd_quote(rel)]
         except ValueError:
             return {"ok": False, "error": "nom de dossier invalide (caractère de contrôle)"}
-        if not _mpd_ok('add "%s"' % uri):
-            return {"ok": False, "error": "add refusé"}
+    if not _mpd_ok("clear"):
+        return {"ok": False, "error": "MPD injoignable"}
+    added = _mpd_batch(cmds)
+    if rel != "." and not any(added):
+        return {"ok": False, "error": "add refusé"}
     if random:
         _mpd_ok("random 1")
     st = _mpd_cmd("status")
-    n = int(st.get("playlistlength", "0") or 0)
+    n = _int(st.get("playlistlength"), 0)
     if n > 0:
         _mpd_ok("play 0")
     return {"ok": True, "count": n, "random": random}
 
 
 def pick_folder():
-    """Sélecteur natif zenity (le serveur a DISPLAY/WAYLAND via le manager)."""
+    """Sélecteur natif zenity (le serveur a DISPLAY/WAYLAND via le manager).
+    Un seul à la fois : les POST suivants répondent tout de suite."""
+    if not _PICK_LOCK.acquire(blocking=False):
+        return {"ok": False, "error": "sélecteur déjà ouvert"}
     try:
         proc = subprocess.run(
             ["zenity", "--file-selection", "--directory",
@@ -388,6 +479,8 @@ def pick_folder():
             capture_output=True, text=True, timeout=180)
     except (OSError, subprocess.TimeoutExpired):
         return {"ok": False, "error": "zenity indisponible"}
+    finally:
+        _PICK_LOCK.release()
     path = proc.stdout.strip()
     if proc.returncode != 0 or not path:
         return {"ok": False, "error": "annulé"}
