@@ -19,8 +19,8 @@
 <details>
   <summary>Notable features</summary>
 
-  - **Thème adaptatif** — le fond d'écran pilote toutes les couleurs (waybar, kitty, bordures, hyprlock, mako, rofi, panneaux)
-  - **Interface localisée** — waybar et hyprlock en hiragana, workspaces `いち`〜`じゅう`, toggle FR
+  - **Thème adaptatif** — le fond d'écran pilote toutes les couleurs (barre Quickshell `cc/bar`, kitty, bordures, hyprlock, mako, rofi, panneaux)
+  - **Interface localisée** — barre Quickshell et hyprlock en hiragana, workspaces `いち`〜`じゅう`, toggle FR
   - **Panneaux Quickshell faits main** — Control Center (perf + musique + égaliseur), Settings, Sidebar IA 愛子, Playlist MPD
   - **IA locale avec vision (optionnelle, en développement)** — llama.cpp + Qwen2.5-VL, capture de zone → description ; CUDA et les dépendances sont **skippables** à l'installation
   - **MPD local** — socket user isolé, now-playing partout, cava synchronisé, Shazam intégré
@@ -69,7 +69,7 @@ Sans ça : `iwctl station wlan0 connect <SSID>` associe le WiFi mais aucune IP n
 | Software | Purpose |
 | ------------- | ------------- |
 | [Hyprland](https://github.com/hyprwm/Hyprland) | The compositor (window manager) |
-| [Waybar](https://github.com/Alexays/Waybar) | Status bar — localisée, toggle FR |
+| `cc/bar` (Quickshell) | Barre verticale — localisée, toggle FR (waybar archivée dans `_archive/waybar/`, plus utilisée) |
 | [Quickshell](https://github.com/Quickshell/Quickshell) | Widget system — Control Center, Settings, Aiko, Playlist, wallpaper picker |
 | [Rofi](https://github.com/lbonn/rofi) | Launcher, powermenu, OSD, aide-mémoire |
 | [Mako](https://github.com/emersion/mako) | Notifications |
@@ -97,7 +97,7 @@ Sans ça : `iwctl station wlan0 connect <SSID>` associe le WiFi mais aucune IP n
 
 ### 🧡 Ambiance
 
-**Waybar — barre épurée aux teintes adaptatives, intégrée au fond**
+**Ancienne waybar (archivée, capture historique) — barre épurée aux teintes adaptatives**
 ![image](screenshots/ambre-waybar.png)
 
 **Terminal re-teinté — fastfetch affiche la palette active (bloc SASQUATCH-PALETTE)**
@@ -114,7 +114,7 @@ Sans ça : `iwctl station wlan0 connect <SSID>` associe le WiFi mais aucune IP n
 **Workspaces nommés — `いち`〜`じゅう` renommés à chaud, date du jour en hiragana**
 ![image](screenshots/japonais-piliers.png)
 
-**Waybar localisée — labels hiragana + tooltips avec épellation (yomi) et traduction française**
+**Ancienne waybar localisée (archivée, capture historique) — labels hiragana + tooltips**
 ![image](screenshots/japonais-waybar.png)
 
 ### 🛠️ Widgets & outils
@@ -158,9 +158,10 @@ les anciens `hypr/keybinds.conf` et `hypr/conf.d/*.conf` sont archivés dans `_a
 | **Super + F / D** | Fullscreen / Agrandir |
 | **Super + P / Shift+P** | Playlist MPD / Pseudo-tiling |
 | **Super + R** | Toggle split |
-| **Super + J** | Masquer/afficher la waybar |
+| **Super + J** | Masquer/afficher la barre Quickshell (`cc/bar`) |
+| **Super + X** | Afficher le bureau (showdesktop) |
 | **Super + Shift+V** | Libre/flottant |
-| **Super + S / Alt+S** | Scratchpad : toggle / envoyer dedans |
+| **Super + S / Alt+S** | Subpage (special workspace) : toggle / envoyer la fenêtre active dedans |
 | **Super + H** | Obsidian (toggle, float) |
 | **Super + Z / Shift+Z / Ctrl+Z** | Focus / déplacer / resize (Z,S,Q,D = haut,bas,gauche,droite) |
 | **Super + 1..5 / Shift+1..5** | Workspace / déplacer vers workspace |
@@ -175,13 +176,13 @@ les anciens `hypr/keybinds.conf` et `hypr/conf.d/*.conf` sont archivés dans `_a
 <details>
   <summary>Thème dynamique</summary>
 
-Le fond d'écran pilote les couleurs de **toute** l'interface : waybar, kitty,
+Le fond d'écran pilote les couleurs de **toute** l'interface : barre Quickshell, kitty,
 bordures Hyprland, hyprlock, mako, rofi, CC, settings, fastfetch.
 
 - `scripts/theme-apply.py` extrait la palette (PIL) — fond sombre teinté, texte
   clair, accent = couleur vive du fond, accent2 = complémentaire.
-- `scripts/theme-apply.sh` orchestre (verrou `flock`, rechargement waybar sans flash).
-- Zones retintées entre markers `SASQUATCH-PALETTE-BEGIN/END` dans 8 fichiers.
+- `scripts/theme-apply.sh` orchestre (verrou `flock`, rechargements sans flash).
+- Zones retintées entre markers `SASQUATCH-PALETTE-BEGIN/END` dans 6 fichiers (kitty, hyprlock, mako, rofi, fastfetch, CC), plus `hypr/theme.lua` généré pour les bordures.
 - **Hook auto** : `~/.config/waypaper/config.ini` →
   `post_command = ~/.config/scripts/theme-apply.sh $wallpaper`
 - Manuelle : `./set-wall.sh <image>` change le wallpaper ET applique le thème.
@@ -200,14 +201,14 @@ systemd user permanent (`sasquatch-cc`, logs : `journalctl --user -u sasquatch-c
 
 **⚙️ Panneau Settings — `Super+I`**
 Sections : **VEILLE** (timeouts hypridle), **APPARENCE** (palette auto/manuelle),
-**HORLOGE** (format waybar + hyprlock), **RACCOURCIS** (66 binds éditables, parsés depuis `hypr/hyprland.lua` →
+**HORLOGE** (format hyprlock ; les anciens champs waybar sont sans effet, waybar étant archivée), **RACCOURCIS** (66 binds éditables, parsés depuis `hypr/hyprland.lua` →
 overrides dans `hypr/keybinds-user.lua`), **CONTROL PANEL**, **SYSTÈME** (gaps,
 rounding, animations). Sauvegarde automatique dans `settings/settings.json`.
 
 **🤖 Sidebar 愛子 Aiko — `Super+N`**
 Chat IA **locale** avec vision : llama-server (llama.cpp CUDA) + Qwen2.5-VL-3B
 GGUF, backend stdlib (SSE), capture de zone → vision, historique autosave.
-Lazy : ne tourne que si la sidebar est ouverte. Setup : `aiko/setup.sh`.
+Lazy : ne tourne que si la sidebar est ouverte. Setup : `aiko/installer.sh`.
 **Optionnelle** : CUDA et les dépendances sont skippables à l'installation
 (l'IA n'est pas encore build — réponds NON au prompt `llama.cpp-cuda`).
 
@@ -223,7 +224,7 @@ MPD isolé par utilisateur (socket unix, pas de port TCP partagé).
 ```
 Sasquatch-Dotfile/
 ├── aiko/          ← Sidebar 愛子 — chat IA locale + vision (Super+N)
-│                   backend Python stdlib (8780) + llama-server CUDA (8781, lazy)
+│                   backend Python stdlib (8791) + llama-server (8792, lazy)
 ├── cc/            ← Control Center (Super+G) : dashboard perf, now-playing,
 │                   Shazam, screenshot ; service user permanent `sasquatch-cc`
 ├── fastfetch/     ← logo + palette dynamique (bloc SASQUATCH-PALETTE)
@@ -240,9 +241,9 @@ Sasquatch-Dotfile/
 ├── settings/      ← Panneau Settings (Super+I) : veille, apparence, horloge,
 │                   raccourcis, système — sauvegarde auto
 ├── starship.toml
-├── themes/        ← GTK (Catppuccin/Papirus) + Qt (Papirus-Dark)
-├── waybar/        ← config + style (palette) + scripts (clock-ja,
-│                   wallclock-ja, fastview) ; service systemd user
+├── subpage/       ← Subpage (Super+S) : special workspace + décoration Quickshell
+├── themes/        ← GTK + Qt (voir settings.ini/kdeglobals pour les thèmes demandés)
+├── _archive/      ← ancien code conservé en retour arrière (waybar, hypr-conf) — non utilisé
 └── wp/            ← Sélecteur de fonds d'écran (Super+Y) : grille + 🎲 aléatoire
 ```
 
