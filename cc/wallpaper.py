@@ -9,7 +9,7 @@ via le manager systemd user).
 
 Pipeline apply : config.ini (folder + wallpaper) → `apply-wallpaper.sh`
 (hyprpaper direct, plus de dépendance waypaper) → theme-apply.sh
-→ toute la palette suit (waybar, kitty, fastfetch, CC, overlays japonais…).
+→ toute la palette suit (kitty, fastfetch, CC, overlays japonais…).
 Le script commun est partagé avec wallpaper.sh (restauration au login).
 """
 

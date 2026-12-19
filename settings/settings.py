@@ -2,7 +2,7 @@
 """Sasquatch Settings - backend HTTP (stdlib only, 127.0.0.1:8770).
 
 Panneau de configuration du dotfile (Super+I) : veille (hypridle), palette,
-horloge (waybar + hyprlock), raccourcis clavier (hypr/keybinds-user.lua) et
+horloge (hyprlock), raccourcis clavier (hypr/keybinds-user.lua) et
 options du CC. Lit/écrit ~/.config/settings/settings.json (symlinké vers
 settings/settings.json du repo) et ne modifie QUE la section concernée.
 
@@ -744,7 +744,7 @@ def _hypridle_running():
 
 def _run_theme_apply():
     """~/.config/scripts/theme-apply.sh sans argument : relit le wallpaper
-    (waypaper) et relance waybar/hyprlock. Timeout 60 s, stderr capturé."""
+    (waypaper) et réapplique la palette. Timeout 60 s, stderr capturé."""
     try:
         cmd = [THEME_APPLY]
         if not os.access(THEME_APPLY, os.X_OK):
@@ -1371,7 +1371,7 @@ def _post_lang(body):
     settings = _read_settings()
     settings["lang"] = {"mode": mode}
     _write_settings(settings)
-    # apply-lang.sh en arrière-plan : waybar restart + renameworkspace prennent
+    # apply-lang.sh en arrière-plan : les renameworkspace prennent
     # ~1 s — ne JAMAIS bloquer la réponse HTTP (Popen non bloquant).
     try:
         cmd = [APPLY_LANG]

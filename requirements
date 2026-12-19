@@ -12,8 +12,6 @@ catppuccin-gtk-theme-mocha
 qt5ct
 kvantum
 python-pillow
-python-numpy            # wallclock-ja.py (position auto dans la zone plate du wallpaper)
-python-cairo            # wallclock-ja.py + fastview.py (dessin cairo GTK)
 
 # Outils de base
 eza
@@ -36,7 +34,6 @@ hyprpaper
 hyprlock
 hypridle
 xdg-desktop-portal-hyprland
-waybar
 polkit-gnome
 qt5-wayland
 qt6-wayland
@@ -89,11 +86,9 @@ songrec                 # reconnaissance Shazam (Music Finder)
 tesseract               # OCR écran (cc/ocr.sh)
 tesseract-data-fra      # langue française pour tesseract
 curl                    # healthcheck serveur (cc/cc.sh)
-nvidia-utils            # nvidia-smi (waybar GPU + metrics.py) — machine NVIDIA
+nvidia-utils            # nvidia-smi (metrics.py) — machine NVIDIA
 libva-nvidia-driver     # décodage VA-API NVIDIA (env.conf LIBVA_DRIVER_NAME=nvidia)
 ffmpeg                  # fallback finder (si pw-record absent)
-python-gobject          # fastview.py (waybar/scripts) — bindings GTK Python
-gtk-layer-shell         # fastview.py (waybar/scripts) — GtkLayerShell typelib
 zenity                  # sélecteurs « Parcourir » (wp Super+Y, pl Super+P, cc)
 hyprsunset              # mode « lumière bleue » (sidebar Super+U)
 power-profiles-daemon   # mode « gaming » : powerprofilesctl = performance (sidebar)

@@ -213,27 +213,6 @@ def write_lumgrid(path):
 
 # ─────────────────────────── générateurs de blocs ───────────────────────────
 
-def b_waybar(p):
-    return "\n".join([
-        "@define-color background %s;" % p["BG"],
-        "@define-color foreground %s;" % p["FG"],
-        "@define-color color0 #45475a;",
-        "@define-color color1 %s;" % p["RED"],
-        "@define-color color2 %s;" % p["GREEN"],
-        "@define-color color3 %s;" % p["YELLOW"],
-        "@define-color color4 %s;" % p["ACCENT"],
-        "@define-color color5 %s;" % p["ACCENT2"],
-        "@define-color color6 %s;" % p["CYAN"],
-        "@define-color color7 #bac2de;",
-        "@define-color color8 %s;" % p["FG_DIM"],
-        "@define-color color9 %s;" % p["RED"],
-        "@define-color color10 %s;" % p["GREEN"],
-        "@define-color color11 %s;" % p["YELLOW"],
-        "@define-color color12 %s;" % p["ACCENT"],
-        "@define-color color13 %s;" % p["ACCENT2"],
-        "@define-color color14 %s;" % p["CYAN"],
-        "@define-color color15 #a6adc8;",
-    ])
 
 def b_kitty(p):
     return "\n".join([
@@ -449,7 +428,7 @@ def b_rofi(p):
     # Accent « texte » : l'extraction peut rendre un accent très sombre
     # (wallpaper désaturé → ACCENT #222124) ; en couleur de texte (prompt,
     # curseur) il disparaît sur la fenêtre. On remonte sa luminance SANS
-    # toucher à l'accent des autres composants (waybar/kitty gardent le brut).
+    # toucher à l'accent des autres composants (kitty garde le brut).
     acc = p["ACCENT"]
     if _lum(_rgb(acc)) < 0.32:
         acc = _hx(_to_lum(_rgb(acc), 0.62))

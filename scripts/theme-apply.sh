@@ -61,7 +61,7 @@ fi
 # Palette : theme-apply.py ne sort >0 que si un fichier cible est illisible ou
 # absent (atomicité) — sinon il applique toujours quelque chose, y compris la
 # palette par défaut quand l'extraction échoue.
-# Ne JAMAIS sortir avant les rechargements : waybar est lancé ICI au login.
+# Ne JAMAIS sortir avant les rechargements : la palette doit suivre au login.
 PALETTE_OK=0
 if [ -f "$WALL" ]; then
     if ! python3 "$SCRIPT_DIR/theme-apply.py" "$WALL"; then

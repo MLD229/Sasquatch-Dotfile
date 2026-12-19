@@ -145,8 +145,6 @@ PKGS_ESSENTIAL=(
     mpc                     # client MPD (autostart.sh : mpc clear au boot)
     libqalculate       # calculatrice rofi (calc.sh, SUPER+C)
     python-pillow
-    python-numpy           # wallclock-ja.py (position auto dans la zone plate du wallpaper)
-    python-cairo           # wallclock-ja.py + fastview.py (dessin cairo GTK)
 
     # Presse-papier (clipboard.sh, SUPER+V) + captures (grim/slurp)
     cliphist
@@ -162,7 +160,7 @@ PKGS_ESSENTIAL=(
     blueman
     dolphin
 
-    # Son (module pulseaudio waybar + pavucontrol)
+    # Son (pipewire-pulse + pavucontrol)
     pipewire-pulse
     pavucontrol
     mpv                     # lecteur par défaut audio/vidéo (mimeapps : mp3, mp4…)
@@ -185,7 +183,6 @@ PKGS_ESSENTIAL=(
     brave-bin
     firefox
 
-    waybar
     rofi
     rofi-calc         # plugin modi « calc » du launcher (Super = apps + calcul)
     mako
@@ -223,7 +220,7 @@ PKGS_ESSENTIAL=(
     noto-fonts-cjk
 
     # GPU NVIDIA
-    nvidia-utils            # nvidia-smi (waybar GPU + metrics.py) — machine NVIDIA
+    nvidia-utils            # nvidia-smi (metrics.py) — machine NVIDIA
     libva-nvidia-driver     # décodage VA-API NVIDIA (env.conf LIBVA_DRIVER_NAME=nvidia)
 )
 
@@ -239,8 +236,6 @@ PKGS_FEATURES=(
     curl                    # healthcheck serveur (cc/cc.sh)
     jq                      # parsing JSON (lock-media.sh au lock, scripts)
     ffmpeg                  # fallback finder (si pw-record absent)
-    python-gobject          # fastview.py (waybar/scripts) — bindings GTK Python
-    gtk-layer-shell         # fastview.py (waybar/scripts) — GtkLayerShell typelib
     zenity                  # sélecteurs « Parcourir » (wp Super+Y, pl Super+P, cc)
 
     # ── Slide bar (Super+U, cc/sidebar) ──────────────────────────────────
@@ -553,7 +548,7 @@ else
 fi
 
 # Services USER audio (PipeWire/WirePlumber) — SANS EUX : pas de son, wpctl/pactl
-# échouent (volume.sh, waybar pulseaudio, CC volume morts). Les sockets ne sont
+# échouent (volume.sh, CC volume morts). Les sockets ne sont
 # pas activées par défaut sur une machine neuve → on les active explicitement.
 if systemctl --user enable --now pipewire.socket pipewire-pulse.socket wireplumber 2>/dev/null; then
     success "Services user audio activés (pipewire/pulse/wireplumber)"

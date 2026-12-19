@@ -5,7 +5,7 @@
 # l'ancienne session gardent leur ancienne HYPRLAND_INSTANCE_SIGNATURE dans
 # /proc/<pid>/environ. Leur compositor est mort → ils ne s'affichent plus, mais
 # ils continuent de tourner et bloquent les nouveaux services :
-#   - waybar  → theme-apply.sh voit un "waybar vivant" (pgrep) et skip → pas de barre
+#   - quickshell → theme-apply.sh voit une "barre vivante" (pgrep) et skip → pas de palette
 #   - fcitx5  → singleton : le nouveau `fcitx5 -d` sort → IME japonais (mozc) mort
 #   - mako    → socket $XDG_RUNTIME_DIR/mako.sock occupé → le nouveau crashe
 #   - CC      → port 8765 occupé par l'ancien server.py → "Address already in use"

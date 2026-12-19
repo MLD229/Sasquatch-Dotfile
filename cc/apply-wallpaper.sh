@@ -15,7 +15,7 @@
 #   3. wallpaper sur TOUS les monitors (preload silencieux pour vieilles
 #      versions ; v0.8 n'en a pas besoin) ;
 #   4. theme-apply.sh <wallpaper> (ex-post_command de waypaper : palette
-#      waybar/kitty/hyprlock/…).
+#      kitty/hyprlock/…).
 #
 # Note service systemd : sasquatch-cc tourne SANS WAYLAND_DISPLAY ni
 # HYPRLAND_INSTANCE_SIGNATURE (import-environment capricieux) → on les

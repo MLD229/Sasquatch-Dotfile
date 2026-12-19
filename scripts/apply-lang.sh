@@ -1,14 +1,12 @@
 #!/bin/bash
 # apply-lang.sh — applique la langue mémorisée (settings.json → lang.mode) à l'UI.
 #
-#   Waybar     : copie la config de la langue (config = FR, config.ja = 日本語).
-#                Waybar est MORTE (remplacée par la barre verticale cc/bar) :
-#                ce script ne la DÉMARRE plus jamais — il l'arrête seulement si
-#                elle traîne. Les anciennes branches de lancement sont retirées.
 #   Workspaces : hyprctl eval hl.dsp.workspace.rename 1..10 (noms JA ou numéros FR),
 #                sans déplacer les fenêtres.
-#   wallclock / hyprlock / clock-ja : NON redémarrés — ils relisent
-#                settings.json à chaque tick/exécution.
+#   hyprlock / widgets : NON redémarrés — ils relisent settings.json à
+#                chaque tick/exécution.
+#   Waybar archivée (remplacée par la barre verticale cc/bar) : ce script ne
+#                la DÉMARRE jamais — il l'arrête seulement si elle traîne.
 #
 # Appelé par : settings.py (toggle du panneau Super+I) et autostart.sh (login).
 set -u
@@ -31,9 +29,6 @@ EOF
 # JA : lectures hiragana (règles rules.conf au boot, re-renommés ici selon la
 # langue mémorisée) ; FR : numéros. `dispatch` est la syntaxe 0.56
 # (`hyprctl renameworkspace` = "unknown request").
-# ⚠️ ORDRE : renommer AVANT le redémarrage waybar — si waybar est (re)démarré
-# avant le rename, il garde les anciens noms en cache et ne suit pas le
-# changement (bug observé : noms JA affichés alors que hyprctl dit FR).
 if [ "$LANG_MODE" = "ja" ]; then
     NAMES=(いち に さん よん ご ろく なな はち きゅう じゅう)
 else

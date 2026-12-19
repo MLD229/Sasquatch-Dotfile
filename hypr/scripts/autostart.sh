@@ -36,13 +36,11 @@ systemctl --user restart sasquatch-cc 2>/dev/null || true
 # L'ancienne horloge flottante (waybar/scripts/wallclock-ja.py, layer
 # gtk-layer-shell) est remplacée par le widget `clock`, mode `kana`
 # (cc/widgets/Sasquatch/Widgets/widgets/ClockWidget.qml) : même lecture
-# hiragana, mais placeable/retirable via le Studio. Le script reste sur
-# disque (archive, revert = remettre la ligne ci-dessous), plus rien ne le
-# lance.
-# python3 ~/.config/waybar/scripts/wallclock-ja.py >/dev/null 2>&1 &
+# hiragana, mais placeable/retirable via le Studio. Le script est archivé
+# dans _archive/waybar/scripts/, plus rien ne le lance.
 
 # ── Bar ──────────────────────────────────────
-# waybar est lancé par theme-apply.sh (le thème doit être prêt avant la barre)
+# cc/bar (Quickshell) est lancée par son service sasquatch-bar (systemd user).
 
 # ── Notifications ────────────────────────────
 mako &
@@ -75,10 +73,10 @@ for _ in 1 2 3 4 5; do
     sleep 0.5
 done
 
-# ── Media syncro (waybar mpris : dernier lecteur joué) ───────────
-# playerctld (fourni par playerctl) n'est PAS un service systemd : lancé
-# manuellement hors repo, il ne revient pas au boot → le module mpris de la
-# waybar reste bloqué sur le premier lecteur au lieu du dernier joué.
+# ── Media syncro (playerctl : dernier lecteur joué) ─────────────
+# playerctld (fourni par playerctl) n'est PAS un service systemd : sans lui,
+# playerctl (fallback media-ctl.sh, sidebar) vise le premier lecteur au lieu
+# du dernier joué. Le CC a sa propre récence MPRIS (cc/player_mpris.py).
 playerctld daemon &
 
 # ── Presse-papier ────────────────────────────
@@ -95,8 +93,8 @@ systemctl --user start sasquatch-hotcorner 2>/dev/null &
 ~/.config/scripts/theme-apply.sh >/dev/null 2>&1 &
 
 # ── Langue mémorisée (FR/日本語) ───────────────
-# apply-lang.sh applique la langue de settings.json (waybar : copie config +
-# restart ; workspaces : rename 1..10). wallclock/hyprlock/clock-ja relisent
+# apply-lang.sh applique la langue de settings.json (workspaces : rename
+# 1..10). hyprlock et les widgets relisent
 # settings.json eux-mêmes (pas de restart). Lancé APRÈS les composants pour
 # re-renommer les workspaces selon la langue mémorisée au login.
 ~/.config/scripts/apply-lang.sh >/dev/null 2>&1 &

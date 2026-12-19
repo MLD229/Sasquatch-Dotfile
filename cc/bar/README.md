@@ -300,23 +300,24 @@ cc/bar/
 
 ---
 
-## 8. Waybar : retirée (v4 — plus jamais activée)
+## 8. Waybar : archivée (plus installée, plus jamais activée)
 
-La barre verticale remplace waybar depuis **2026-10-31**. Depuis la v4,
-`install.sh` **ne l'active plus jamais** : il **lie** l'unité (le fichier reste
-dans `~/.config/systemd/user/`), il **l'arrête si elle tourne**, et il vérifie
-que `scripts/theme-apply.sh` et `scripts/apply-lang.sh` gardent leur garde
-(ces deux scripts étaient les lanceurs de waybar au login et à chaque
-changement de wallpaper — c'est ce qui la faisait « revenir »).
+La barre verticale remplace waybar depuis **2026-10-31**. Waybar est archivée
+dans `_archive/waybar/` (2026-12-13) et son paquet n'est plus installé par
+`install.sh` (pas plus que python-numpy/python-cairo/python-gobject/
+gtk-layer-shell, qui ne servaient qu'à ses scripts). `install.sh` ne crée
+aucun lien pour elle, l'arrête et la désactive si une ancienne installation
+l'a laissée active, et vérifie que `scripts/theme-apply.sh` et
+`scripts/apply-lang.sh` gardent leur garde anti-relancement (ces deux
+scripts étaient les lanceurs de waybar au login et à chaque changement de
+wallpaper — c'est ce qui la faisait « revenir »).
 
 État attendu de la machine :
 
 ```
-systemctl --user is-enabled waybar        → linked      (unité présente, AUCUN démarrage auto)
-systemctl --user is-active  waybar        → inactive
+systemctl --user is-active  waybar        → inactive (unité absente ou inactive)
 systemctl --user is-enabled sasquatch-bar → alias       (unité liée : sasquatch-bar est un alias de bar.service)
 systemctl --user is-active  sasquatch-bar → active
-systemctl --user list-unit-files | grep -E "waybar|sasquatch-bar"
 ```
 
 `bar.service` utilise `WantedBy=default.target` comme `sasquatch-cc` et
@@ -324,28 +325,21 @@ systemctl --user list-unit-files | grep -E "waybar|sasquatch-bar"
 actif (Hyprland n'est pas câblé dessus), un `WantedBy=graphical-session.target`
 ne démarrerait donc jamais la barre.
 
-### Retour arrière (commandes exactes)
+### Retour arrière (volontaire, manuel)
+
+Restaurer `_archive/waybar/` vers `waybar/`, réinstaller le paquet `waybar`
+(ainsi que python-numpy/python-cairo/python-gobject/gtk-layer-shell pour
+wallclock/fastview), relier `~/.config/waybar` et l'unité, puis :
 
 ```bash
-# 1. revenir à waybar seule (une seule ligne, la barre verticale s'arrête)
 systemctl --user enable --now waybar && systemctl --user stop sasquatch-bar
-
-# 2. revenir à la barre verticale (annule le 1)
-systemctl --user disable waybar && systemctl --user start sasquatch-bar
-```
-
-Si le fichier d'unité a disparu (un `disable` malheureux, ou `~/.config`
-nettoyé) :
-
-```bash
-ln -sf ~/Downloads/Sasquatch-Dotfile/waybar/waybar.service ~/.config/systemd/user/waybar.service
-systemctl --user daemon-reload
+# revenir à la barre verticale :
+systemctl --user disable --now waybar && systemctl --user start sasquatch-bar
 ```
 
 Le binding Super+J pointe sur `~/.config/cc/bar/bar.sh` dans
-`hypr/keybinds.conf` (l'ancienne ligne `waybar-toggle.sh` est commentée avec la
-date). Waybar reste installée et sa configuration intacte : rien n'est supprimé
-dans `waybar/`.
+`hypr/hyprland.lua`. L'ancien `scripts/waybar-toggle.sh` a été supprimé
+(2026-12-19, plus aucun appelant) ; l'historique git le conserve.
 
 ---
 
