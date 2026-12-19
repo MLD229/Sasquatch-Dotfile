@@ -28,8 +28,20 @@ fi
 MY_PIDS="$(ps -u "$(id -u)" -o pid= 2>/dev/null | tr -d ' ')"
 [ -n "$MY_PIDS" ] || exit 0
 
+# Lecture en bash pur (read -d '') : l'ancienne version spawnait tr+sed+head
+# par PID (~3 exec × tous les process de l'utilisateur, à chaque login).
 old_sig() {
-    tr '\0' '\n' < "/proc/$1/environ" 2>/dev/null | sed -n 's/^HYPRLAND_INSTANCE_SIGNATURE=//p' | head -1
+    local entry
+    [ -r "/proc/$1/environ" ] || return 0
+    while IFS= read -r -d '' entry; do
+        case "$entry" in
+            HYPRLAND_INSTANCE_SIGNATURE=*)
+                printf '%s' "${entry#HYPRLAND_INSTANCE_SIGNATURE=}"
+                return 0
+                ;;
+        esac
+    done < "/proc/$1/environ" 2>/dev/null
+    return 0
 }
 
 # Passe 1 : TERM (fermeture propre — fcitx5 emmène mozc_server avec lui)

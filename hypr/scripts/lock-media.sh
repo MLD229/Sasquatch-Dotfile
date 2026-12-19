@@ -3,16 +3,20 @@
 # Sortie : "♫ titre — artiste" si quelque chose joue, sinon vide → label invisible.
 set -u
 
-out=$(curl -s -m 1 http://127.0.0.1:8765/api/music/status 2>/dev/null) || exit 0
+# -f : une réponse HTTP d'erreur (403/500) vaut serveur injoignable, pas
+# un JSON à parser. Un seul jq pour les 3 champs (pollé toutes les 2 s au
+# lock) ; @tsv échappe tab/newline éventuels du titre au lieu de casser
+# le découpage. Types non-chaîne (réponse inattendue) → champ vide.
+out=$(curl -sf -m 1 http://127.0.0.1:8765/api/music/status 2>/dev/null) || exit 0
 [ -z "$out" ] && exit 0
 
-playing=$(printf '%s' "$out" | jq -r '.playing // false' 2>/dev/null)
+IFS=$'\t' read -r playing title artist <<< "$(printf '%s' "$out" | jq -r '
+    [ (.playing == true),
+      (if (.title | type) == "string" then .title else "" end),
+      (if (.artist | type) == "string" then .artist else "" end) ] | @tsv
+' 2>/dev/null)"
 [ "$playing" = "true" ] || exit 0
-
-title=$(printf '%s' "$out" | jq -r '.title // empty' 2>/dev/null)
 [ -n "$title" ] || exit 0
-
-artist=$(printf '%s' "$out" | jq -r '.artist // empty' 2>/dev/null)
 
 # hyprlock rend le markup Pango des cmd (cf. lock-ja.py) : un titre/artiste
 # contenant & < > (ex. « Tom & Jerry », « <3 ») casserait le label.

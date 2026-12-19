@@ -43,7 +43,10 @@ systemctl --user restart sasquatch-cc 2>/dev/null || true
 # cc/bar (Quickshell) est lancée par son service sasquatch-bar (systemd user).
 
 # ── Notifications ────────────────────────────
-mako &
+# Gardes singleton (mako/polkit/hypridle/playerctld/wl-paste ci-dessous) :
+# un re-lancement manuel d'autostart dans la même session ne doit pas doubler
+# les démons (cleanup-orphans ne purge que l'ancienne signature).
+pgrep -u "$UID" -x mako >/dev/null || mako &
 
 # ── IME japonais (fcitx5 + mozc) ──────────────
 # Unité systemd (Restart=always) : fcitx5 mourait en silence et le clavier
@@ -51,14 +54,15 @@ mako &
 systemctl --user start fcitx5 2>/dev/null || true
 
 # ── Polkit ───────────────────────────────────
-/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 &
+pgrep -u "$UID" -f '^/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1$' >/dev/null \
+    || /usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 &
 
 # ── Idle / Lock ──────────────────────────────
 # hypridle tourne TOUJOURS : le lock au capot (logind HandleLidSwitch=lock
 # → lock-session → lock_cmd → hyprlock) dépend de lui. Si l'idle est
 # désactivé via le panneau Settings (Super+I), settings.py écrit un conf
 # lock-only (pas de timeouts de veille) mais hypridle reste lancé.
-hypridle &
+pgrep -u "$UID" -x hypridle >/dev/null || hypridle &
 
 # ── Lecteur MPD (CC musique + finder) ────────
 # Service user normalement activé par install.sh ; ce start est un filet de
@@ -68,20 +72,26 @@ systemctl --user start mpd 2>/dev/null &
 # File vide au boot : MPD restaure la queue depuis state_file → la playlist
 # précédente restait en pause (repeat on + file à 1 piste) et le CC restait
 # dessus. mpc clear → démarrage propre ; le CC bascule sur le lecteur actif.
-for _ in 1 2 3 4 5; do
-    mpc clear 2>/dev/null && break
-    sleep 0.5
-done
+# En arrière-plan : si mpd met du temps à répondre, la boucle (jusqu'à
+# ~2,5 s) ne doit pas retarder playerctld/presse-papier/thème/langue.
+(
+    for _ in 1 2 3 4 5; do
+        mpc clear 2>/dev/null && break
+        sleep 0.5
+    done
+) &
 
 # ── Media syncro (playerctl : dernier lecteur joué) ─────────────
 # playerctld (fourni par playerctl) n'est PAS un service systemd : sans lui,
 # playerctl (fallback media-ctl.sh, sidebar) vise le premier lecteur au lieu
 # du dernier joué. Le CC a sa propre récence MPRIS (cc/player_mpris.py).
-playerctld daemon &
+pgrep -u "$UID" -x playerctld >/dev/null || playerctld daemon &
 
 # ── Presse-papier ────────────────────────────
-wl-paste --type text --watch cliphist store &
-wl-paste --type image --watch cliphist store &
+pgrep -u "$UID" -f '^wl-paste --type text --watch cliphist store$' >/dev/null \
+    || wl-paste --type text --watch cliphist store &
+pgrep -u "$UID" -f '^wl-paste --type image --watch cliphist store$' >/dev/null \
+    || wl-paste --type image --watch cliphist store &
 
 # ── Coin supérieur gauche (libérer le workspace) ───────────────
 # Le démon lit `hyprctl cursorpos` : il doit démarrer APRÈS l'import du wayland env.
