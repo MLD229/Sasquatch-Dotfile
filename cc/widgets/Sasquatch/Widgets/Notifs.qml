@@ -142,7 +142,9 @@ QtObject {
     property Timer pollTimer: Timer {
         interval: 4000
         repeat: true
-        running: true
+        // Surface cachée/recouverte : aucun poll (même garde que Env/Theme/Music) ;
+        // triggeredOnStart relit dès le retour à l'écran.
+        running: Surface.visible
         triggeredOnStart: true
         onTriggered: nt.refresh()
     }

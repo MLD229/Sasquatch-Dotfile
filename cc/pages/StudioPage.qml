@@ -522,11 +522,18 @@ Item {
         var s = studio.sel;
         if (!s)
             return;
+        var defVariant = WidgetRegistry.variantOrDefault(s.type);
         var ops = [];
         ops.push({ op: "style", id: s.id,
-                   style: WidgetRegistry.defaultStyle(s.type, s.variant) });
-        ops.push({ op: "variant", id: s.id,
-                   variant: WidgetRegistry.variantOrDefault(s.type) });
+                   style: WidgetRegistry.defaultStyle(s.type, defVariant) });
+        ops.push({ op: "variant", id: s.id, variant: defVariant });
+        // Recaler la taille sur la variante par défaut, comme setVariant :
+        // sans ça, réinitialiser un hero gardait sa géométrie en variante normal.
+        var nat = WidgetRegistry.variantSize(s.type, defVariant);
+        if (s.host === "background")
+            ops.push({ op: "resize", id: s.id, geo: { w: nat.w, h: nat.h } });
+        else if (s.host === "cc")
+            ops.push({ op: "resize", id: s.id, geo: { w: nat.cell[0], h: nat.cell[1] } });
         var opts = WidgetRegistry.defaultOptions(s.type);
         var keys = Object.keys(opts);
         for (var i = 0; i < keys.length; ++i)
@@ -658,7 +665,10 @@ Item {
             if (!d)
                 return;
             studio.wpFolder = (typeof d.folder === "string") ? d.folder : "";
-            studio.wpPath = (typeof d.current === "string") ? d.current : "";
+            var cur = (typeof d.current === "string") ? d.current : "";
+            if (cur !== studio.wpPath)
+                studio.wpFailed = false;
+            studio.wpPath = cur;
         }, 6000);
     }
 

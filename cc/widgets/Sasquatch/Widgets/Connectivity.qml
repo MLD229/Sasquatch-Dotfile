@@ -259,7 +259,7 @@ QtObject {
     property Timer audioTimer: Timer {
         interval: 8000
         repeat: true
-        running: conn.hasWpctl
+        running: conn.hasWpctl && Surface.visible
         triggeredOnStart: true
         onTriggered: {
             if (!conn.wpctlProc.running)
@@ -271,7 +271,7 @@ QtObject {
     property Timer ipTimer: Timer {
         interval: 10000
         repeat: true
-        running: conn.checked && !conn.netReady
+        running: conn.checked && !conn.netReady && Surface.visible
         triggeredOnStart: true
         onTriggered: {
             if (!conn.ipProc.running)
