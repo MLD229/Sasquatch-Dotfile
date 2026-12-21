@@ -119,12 +119,43 @@ QtObject {
     // v4 §7/§8 : fermer/ouvrir une popup fait TOUJOURS disparaître
     // l'infobulle (elle décrit une cible qu'on vient de quitter des yeux).
     // Un seul popup à la fois : `popup` est un nom unique, pas un tableau.
+    // Popups pilotables par bar.json (popups.calendar/volume/network/
+    // notifications) : Config.popupOn() existait mais n'était lu nulle part,
+    // un "calendar": false dans bar.json ne changeait donc rien.
+    readonly property var configurablePopups: ["calendar", "volume",
+                                              "network", "notifications"]
+    readonly property var knownPopups: ["calendar", "volume", "network",
+                                        "notifications", "windows",
+                                        "addapp", "appmenu"]
+
     function open(name) {
+        // Liste fermée : un nom inconnu (faute de frappe IPC) posait
+        // popup="garbage", invisible mais « actif » pour BarPalette
+        // (filet 30 s relancé pour rien, barre désactivée comprise).
+        if (ui.knownPopups.indexOf(name) < 0) {
+            Hypr.note("popup inconnue : " + name);
+            return;
+        }
+        if (ui.configurablePopups.indexOf(name) >= 0 && !Config.popupOn(name)) {
+            ui.close();
+            return;
+        }
         ui.windowClass = "";
         ui.windowTitle = "";
         ui.closeMenuContext();
         Tip.hideNow();
         ui.popup = (ui.popup === name) ? "" : name;
+    }
+
+    // bar.json rechargé à chaud : une popup désactivée pendant qu'elle est
+    // ouverte se referme au lieu de rester affichée hors config.
+    property Connections configWatch: Connections {
+        target: Config
+        function onRevisionChanged() {
+            if (ui.configurablePopups.indexOf(ui.popup) >= 0
+                    && !Config.popupOn(ui.popup))
+                ui.close();
+        }
     }
 
     function openWindows(cls, title) {

@@ -286,6 +286,8 @@ QtObject {
         if (!d || !Array.isArray(d) || d.length === 0) {
             if (r)
                 hypr.fallback(r);          // hyprctl absent : repli Quickshell
+            if (hypr.req !== null)
+                hypr.pump();               // requête arrivée pendant la lecture
             return;
         }
         hypr.lastClients = d;
@@ -325,7 +327,7 @@ QtObject {
             var idx = r.delta > 0 ? 1 : found.length - 1;
             var t = found[idx % found.length].win;
             hypr.apply(t.address, t.workspace ? t.workspace.id : -1, r.cls, "cycle",
-                       r.desktop || "");
+                       r.desktop || "", !r.retried);
             return;
         }
         if (found.length === 0) {
@@ -339,7 +341,7 @@ QtObject {
         }
         var w = found[0].win;
         hypr.apply(w.address, w.workspace ? w.workspace.id : -1, r.cls, "focus",
-                   r.desktop || "");
+                   r.desktop || "", !r.retried);
     }
 
     // Repli sans hyprctl : on relit les toplevels Quickshell.
@@ -362,18 +364,18 @@ QtObject {
             return;
         }
         hypr.apply(hypr.addressOf(w), hypr.wsIdOf(w), r.cls, "repli QML",
-                   r.desktop || "");
+                   r.desktop || "", !r.retried);
     }
 
     // Dispatch effectif : workspace cible puis focus de l'adresse (0x…).
-    function apply(addr, ws, cls, why, desktopId) {
+    function apply(addr, ws, cls, why, desktopId, allowRetry) {
         var cur = hypr.focusedWsId();
         if (ws > 0 && ws !== cur)
             Hyprland.dispatch("workspace " + ws);
         Hyprland.dispatch("focuswindow address:" + hypr.addr0x(addr));
         hypr.note(why + " " + cls + " → " + hypr.addr0x(addr)
                   + " (ws " + ws + ", depuis ws " + cur + ")");
-        hypr.check(hypr.addr0x(addr), cls, true, desktopId || "");
+        hypr.check(hypr.addr0x(addr), cls, allowRetry !== false, desktopId || "");
     }
 
     // ── Vérification différée (repli unique) ──────────────────────────────
@@ -392,15 +394,16 @@ QtObject {
     }
 
     function alive(addr) {
+        // Vue Quickshell uniquement : lastClients est l'instantané d'AVANT le
+        // clic, il contient toujours l'adresse choisie — le repli unique ne
+        // pouvait donc jamais se déclencher sur le chemin hyprctl.
         if (hypr.addressExists(addr))
             return true;
-        var want = hypr.norm(addr);
-        var list = hypr.lastClients || [];
-        for (var i = 0; i < list.length; i++) {
-            if (hypr.norm(list[i].address) === want)
-                return true;
-        }
-        return false;
+        // Aucun toplevel connu : vue indisponible, pas une preuve de mort.
+        // On suppose vivante plutôt que boucler sur une cible saine (le
+        // budget retried borne de toute façon le repli à un seul essai).
+        var list = hypr.toplevels.values || [];
+        return list.length === 0;
     }
 
     function afterCheck() {
@@ -412,7 +415,8 @@ QtObject {
             return;
         hypr.retryAllowed = false;
         hypr.note("cible disparue (" + addr + ") → nouvelle résolution " + cls);
-        hypr.request({ kind: "focus", cls: cls, desktop: hypr.pendingDesktop });
+        hypr.request({ kind: "focus", cls: cls, desktop: hypr.pendingDesktop,
+                       retried: true });
     }
 
     property QtObject retryTimer: Timer {

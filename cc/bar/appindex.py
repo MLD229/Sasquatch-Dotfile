@@ -17,9 +17,11 @@
 # L'icône est résolue ici (thème hicolor puis Papirus puis Tango) : le QML ne
 # fait aucun parcours de répertoire, il affiche un chemin absolu ou rien.
 
+import functools
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -87,8 +89,13 @@ def _parse_desktop(path):
     return entry or None
 
 
+@functools.lru_cache(maxsize=1)
 def _icon_roots():
-    """Liste des (thème, dossier) à fouiller, dans l'ordre de préférence."""
+    """Liste des dossiers d'icônes à fouiller, dans l'ordre de préférence.
+
+    Mémoïsée : sans ça, chaque resolve_icon() re-stat environ un millier de
+    chemins (thèmes × racines × tailles × catégories) — une fois par app.
+    """
     roots = []
     for theme in ICON_THEMES:
         for root in ICON_ROOTS:
@@ -139,97 +146,164 @@ def resolve_icon(name):
 
 
 def _exec_program(exec_line):
-    """Commande argv à partir de la ligne Exec (substitution %f/%u faite)."""
-    # Nettoyage des jetons de substitution : la barre n'a pas de fichier à
-    # passer, on retire donc les marqueurs (et leur argument collé).
-    cmd = re.sub(r"%[fFuUdDnNickvm]", "", exec_line or "")
-    parts = cmd.split()
-    return [p for p in parts if p]
+    """Commande argv à partir de la ligne Exec (substitution %f/%u faite).
+
+    Découpage shlex (spec Desktop Entry) : un argument quoté
+    (Exec=env FOO="a b" app, chemin avec espace échappé) reste UN argument,
+    là où un split() le cassait en morceaux au lancement. Les codes de champ
+    sont retirés après découpage : un jeton réduit à un code ("%f") disparaît,
+    "%%" devient un "%" littéral.
+    """
+    try:
+        parts = shlex.split(exec_line or "")
+    except ValueError:            # guillemet non fermé : repli tolérant
+        parts = (exec_line or "").split()
+    out = []
+    for part in parts:
+        cleaned = re.sub(r"%[fFuUdDnNickvm]", "", part.replace("%%", "\0"))
+        cleaned = cleaned.replace("\0", "%")
+        if cleaned:
+            out.append(cleaned)
+    return out
+
+
+def _desktop_files(base):
+    """(id, chemin) des .desktop sous `base`, sous-dossiers compris.
+
+    Spec Desktop Entry : un fichier kde/foo.desktop a pour id "kde-foo".
+    Sans récursion, ces entrées (fréquentes côté KDE) étaient invisibles.
+    """
+    found = []
+    for root, dirs, names in os.walk(base):
+        dirs.sort()
+        for fn in sorted(names):
+            if fn.endswith(".desktop"):
+                rel = os.path.relpath(os.path.join(root, fn), base)
+                app_id = rel[: -len(".desktop")].replace(os.sep, "-")
+                found.append((app_id, os.path.join(root, fn)))
+    return found
 
 
 def build_index():
     apps = {}
     classes = {}
-    sys_apps = {}      # NoDisplay/Hidden : fusionnées après (priorité aux visibles)
+    seen = set()       # ids déjà tranchés par un dossier prioritaire
+    order = []         # (app_id, record) dans l'ordre de découverte
     for d in DESKTOP_DIRS:
         if not os.path.isdir(d):
             continue
-        try:
-            names = sorted(os.listdir(d))
-        except OSError:
-            continue
-        for fn in names:
-            if not fn.endswith(".desktop"):
+        for app_id, path in _desktop_files(d):
+            if app_id in seen:    # ~/.local prime sur /usr/share, quel que
+                continue          # soit le type d'entrée (visible/système)
+            entry = _parse_desktop(path)
+            if not entry or entry.get("Type", "Application") != "Application":
                 continue
-            app_id = fn[: -len(".desktop")]
-            if app_id in apps:            # ~/.local prime sur /usr/share
+            seen.add(app_id)
+            # Hidden=true (spec) : l'entrée est SUPPRIMÉE, et elle masque
+            # celle des dossiers moins prioritaires. À ne pas confondre avec
+            # NoDisplay (applis « système » : modules KDE, configurateurs),
+            # absentes d'un menu mais que momo veut pouvoir épingler :
+            # indexées avec "system": true.
+            if entry.get("Hidden", "false").lower() == "true":
                 continue
-            entry = _parse_desktop(os.path.join(d, fn))
-            if not entry:
-                continue
-            if entry.get("Type", "Application") != "Application":
-                continue
-            # NoDisplay/Hidden = applis « système » (modules KDE, configurateurs,
-            # lanceurs internes) : absentes d'un menu, mais momo veut pouvoir les
-            # épingler. On les indexe avec "system": true ; les entrées visibles
-            # gardent la priorité (tableau `apps` et table `classes`).
-            is_system = (entry.get("NoDisplay", "false").lower() == "true"
-                         or entry.get("Hidden", "false").lower() == "true")
+            is_system = entry.get("NoDisplay", "false").lower() == "true"
             exec_line = entry.get("Exec", "")
             argv = _exec_program(exec_line)
             if not argv:
                 continue
-            cls = entry.get("StartupWMClass", "") or app_id
             record = {
                 "name": entry.get("Name", app_id),
                 "icon": resolve_icon(entry.get("Icon", "")),
                 "exec": exec_line,
                 "argv": argv,
-                "class": cls,
+                "class": entry.get("StartupWMClass", "") or app_id,
                 "terminal": entry.get("Terminal", "false").lower() == "true",
                 "system": is_system,
             }
-            if is_system:
-                # Mis de côté : fusionné APRÈS la boucle, sans écraser une
-                # entrée visible portant le même id.
-                sys_apps[app_id] = record
-                continue
             apps[app_id] = record
-            # Plusieurs clés possibles pour retrouver l'icône depuis Hyprland :
-            # la classe déclarée, l'id desktop, et le nom du binaire lancé.
-            for key in (cls, app_id, os.path.basename(argv[0])):
+            order.append((app_id, record))
+
+    # Table classes : plusieurs clés pour retrouver l'icône depuis Hyprland
+    # (classe déclarée, id desktop, nom du binaire). Les entrées visibles
+    # priment sur les entrées système, à ordre de découverte égal.
+    for want_system in (False, True):
+        for app_id, record in order:
+            if record["system"] is not want_system:
+                continue
+            for key in (record["class"], app_id,
+                        os.path.basename(record["argv"][0])):
                 k = _norm_class(key)
                 if k and k not in classes:
                     classes[k] = app_id
-
-    # Entrées système : elles complètent, elles n'écrasent jamais.
-    for app_id, record in sys_apps.items():
-        if app_id in apps:
-            continue
-        apps[app_id] = record
-        for key in (record["class"], app_id, os.path.basename(record["argv"][0])):
-            k = _norm_class(key)
-            if k and k not in classes:
-                classes[k] = app_id
     return {"generated": time.time(), "apps": apps, "classes": classes}
 
 
+# ── Cache ────────────────────────────────────────────────────────────────────
+CACHE_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                          "appindex.json")
+
+
+def _write_cache(idx):
+    """Écriture atomique du cache (tmp + replace) : un lecteur concurrent
+    (AppIndex.qml au démarrage, do_launch) ne voit jamais un JSON tronqué."""
+    tmp = CACHE_PATH + ".tmp"
+    try:
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(idx, fh, ensure_ascii=False)
+        os.replace(tmp, CACHE_PATH)
+    except OSError:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+
+
+def _read_cache():
+    try:
+        with open(CACHE_PATH, "r", encoding="utf-8") as fh:
+            idx = json.load(fh)
+    except (OSError, ValueError):
+        return None
+    return idx if isinstance(idx, dict) and isinstance(idx.get("apps"), dict) else None
+
+
+def _argv_runnable(argv):
+    if not argv:
+        return False
+    prog = argv[0]
+    if os.sep in prog:
+        return os.path.isfile(prog) and os.access(prog, os.X_OK)
+    return shutil.which(prog) is not None
+
+
 # ── Lancement ────────────────────────────────────────────────────────────────
+def _notify(msg):
+    try:
+        subprocess.Popen(["notify-send", "Barre Sasquatch", msg, "-t", "3000"],
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         stdin=subprocess.DEVNULL, start_new_session=True,
+                         close_fds=True)
+    except OSError:
+        pass
+
+
 def do_launch(app_id):
-    idx = build_index()
-    app = idx["apps"].get(app_id)
+    # Cache d'abord : reconstruire tout l'index (scan .desktop + icônes) à
+    # chaque clic coûtait un scan complet pour lancer une app déjà connue.
+    # Rebuild seulement si l'id est absent du cache ou si son binaire a
+    # disparu (paquet retiré depuis le scan) — l'état réel tranche.
+    idx = _read_cache()
+    app = idx["apps"].get(app_id) if idx else None
+    if not app or not _argv_runnable(app.get("argv") or []):
+        idx = build_index()
+        _write_cache(idx)
+        app = idx["apps"].get(app_id)
     if not app:
         # App épinglée devenue indisponible (paquet retiré, id désinstallé) :
         # message explicite, jamais un clic silencieux sans effet (brief §8).
         msg = f"application introuvable : {app_id}"
         print(f"appindex: {msg}", file=sys.stderr)
-        try:
-            subprocess.Popen(["notify-send", "Barre Sasquatch", msg, "-t", "3000"],
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                             stdin=subprocess.DEVNULL, start_new_session=True,
-                             close_fds=True)
-        except OSError:
-            pass
+        _notify(msg)
         return 2
     argv = list(app["argv"])
     if app.get("terminal"):
@@ -241,21 +315,17 @@ def do_launch(app_id):
                          start_new_session=True, close_fds=True,
                          cwd=HOME)
     except OSError as exc:
-        print(f"appindex: lancement impossible ({app_id}): {exc}", file=sys.stderr)
+        msg = f"lancement impossible : {app_id} ({exc.strerror or exc})"
+        print(f"appindex: {msg}", file=sys.stderr)
+        _notify(msg)
         return 3
     return 0
 
 
 def main(argv):
     if "--json" in argv:
-        cache = os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                             "appindex.json")
         idx = build_index()
-        try:
-            with open(cache, "w", encoding="utf-8") as fh:
-                json.dump(idx, fh, ensure_ascii=False)
-        except OSError:
-            pass
+        _write_cache(idx)
         json.dump(idx, sys.stdout, ensure_ascii=False)
         sys.stdout.write("\n")
         return 0

@@ -119,6 +119,10 @@ PanelWindow {
     onVisibleChanged: {
         if (visible) {
             win.query = "";
+            // Rescan paresseux à l'ouverture : une app installée pendant que
+            // la barre tourne était invisible ici jusqu'au redémarrage.
+            // La liste se met à jour via onAppsChanged quand l'index arrive.
+            AppIndex.refresh();
             win.refresh();
             searchField.forceActiveFocus();
         } else {

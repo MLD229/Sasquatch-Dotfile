@@ -10,21 +10,16 @@
 # tout seul (vérifiable avec `hyprctl layers` et monitors[].reserved).
 set -uo pipefail
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-QML="$SCRIPT_DIR/shell.qml"
 CC_PORT="${SASQUATCH_CC_PORT:-8765}"
 # Motif crocheté : « [q]uickshell » ne peut pas matcher la ligne de commande
 # d'un shell qui contiendrait le littéral « quickshell ».
 PATTERN="[q]uickshell.*cc/bar/shell\.qml"
-LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/sasquatch"
-mkdir -p "$LOG_DIR"
-
 # PIDs de la barre. `pgrep -x quickshell` (nom exact) + lecture de
 # /proc/<pid>/cmdline : on ne peut PAS se tuer soi-même, contrairement à un
 # `pkill -f` qui matcherait le script appelant.
 bar_pids() {
     local pid
-    for pid in $(pgrep -x quickshell 2>/dev/null); do
+    for pid in $(pgrep -u "$UID" -x quickshell 2>/dev/null); do
         if tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | grep -q "$PATTERN"; then
             printf '%s\n' "$pid"
         fi

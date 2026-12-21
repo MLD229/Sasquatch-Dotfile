@@ -97,12 +97,26 @@ QtObject {
         xhr.send(null);
     }
 
+    // Dernière requête POST par route : un drag de slider en émet beaucoup,
+    // et une réponse ancienne arrivée après une récente ne doit pas faire
+    // revenir l'affichage en arrière. Le statut HTTP compte : un 403/500
+    // n'est pas un succès, cb reçoit null et l'appelant resynchronise.
+    property var _postSeq: ({})
+
     function post(path, body, cb) {
         var xhr = new XMLHttpRequest();
+        var seq = (be._postSeq[path] || 0) + 1;
+        be._postSeq[path] = seq;
         xhr.timeout = 3000;
         xhr.onreadystatechange = function () {
             if (xhr.readyState !== XMLHttpRequest.DONE)
                 return;
+            if (be._postSeq[path] !== seq)
+                return;            // une requête plus récente a pris le relais
+            if (xhr.status < 200 || xhr.status >= 300) {
+                if (cb) cb(null);
+                return;
+            }
             var d = null;
             try {
                 d = JSON.parse(xhr.responseText);
@@ -191,6 +205,8 @@ QtObject {
         be.post("/api/system/volume", { v: val }, function (d) {
             if (d && typeof d.volume === "number")
                 be.volume = d;
+            else
+                be.pollVolume();   // échec : l'optimiste ne doit pas rester
         });
     }
     function nudgeVolume(delta) {
@@ -202,6 +218,8 @@ QtObject {
         be.post("/api/system/volume", { mute: m }, function (d) {
             if (d && typeof d.volume === "number")
                 be.volume = d;
+            else
+                be.pollVolume();
         });
     }
     function setBrightness(v) {
@@ -210,6 +228,8 @@ QtObject {
         be.post("/api/system/brightness", { v: val }, function (d) {
             if (d && typeof d.brightness === "number")
                 be.brightness = d.brightness;
+            else
+                be.pollBrightness();
         });
     }
 
