@@ -274,7 +274,10 @@ def _art_local_read(url):
 
 def _art_cache_get(path):
     try:
-        if not os.path.isfile(path) or os.path.getsize(path) > _ART_MAX_BYTES:
+        # TTL en lecture aussi : même URL, image changée = ancienne
+        # pochette servie pour toujours sinon (purge seulement à l'écriture).
+        if (not os.path.isfile(path) or os.path.getsize(path) > _ART_MAX_BYTES
+                or time.time() - os.path.getmtime(path) > 7 * 86400):
             return None
         with open(path, "rb") as f:
             return f.read(_ART_MAX_BYTES) or None
@@ -332,7 +335,7 @@ def fetch_art(url):
     if data:
         return data
     data = _art_http_fetch(url)
-    if data and len(data) > 100:
+    if data:  # pas de seuil de taille : un PNG 1x1 valide fait ~70 o
         _art_cache_put(path, data)
         return data
     return None

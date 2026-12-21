@@ -125,7 +125,12 @@ def apply(op):
             target = int(op.get("id"))
         except (TypeError, ValueError):
             raise OpError("champ `id` manquant ou non numérique")
-        kept = [n for n in notes if int(n.get("id", -1) or -1) != target]
+        def _nid(n):
+            try:
+                return int(n.get("id"))
+            except (TypeError, ValueError):
+                return None  # id corrompu dans le fichier : note conservée
+        kept = [n for n in notes if _nid(n) != target]
         if len(kept) == len(notes):
             raise OpError("note inconnue : %r" % op.get("id"))
         doc["notes"] = kept

@@ -16,7 +16,7 @@ from config import (TRANSLATE_LOCAL_URL, TRANSLATE_PUBLIC_URLS, TRANSLATE_GTX_UR
                     TRANSLATE_TIMEOUT, TRANSLATE_MAX_LEN)
 
 
-def _post_lt(url, text, target):
+def _post_lt(url, text, target, accept_identical=False):
     """POST JSON {q, source:auto, target} → {"translatedText": ...}."""
     payload = json.dumps({
         "q": text, "source": "auto", "target": target, "format": "text",
@@ -27,9 +27,13 @@ def _post_lt(url, text, target):
                  "User-Agent": "sasquatch-cc/1.0"},
     )
     with urllib.request.urlopen(req, timeout=TRANSLATE_TIMEOUT) as r:
-        data = json.loads(r.read().decode("utf-8", "replace"))
-    out = (data.get("translatedText") or "").strip()
-    if out and out != text:
+        data = json.loads(r.read(256 * 1024).decode("utf-8", "replace"))
+    raw = data.get("translatedText")
+    out = raw.strip() if isinstance(raw, str) else ""
+    # Identique = texte déjà dans la langue cible (OCR français) : accepté
+    # du backend LOCAL seulement. Le traiter en échec envoyait le texte
+    # vers les instances publiques puis Google — fuite inutile.
+    if out and (out != text or accept_identical):
         return out
     raise RuntimeError("réponse vide ou identique")
 
@@ -40,7 +44,7 @@ def _get_gtx(text, target):
            % (TRANSLATE_GTX_URL, target, urllib.parse.quote(text)))
     req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=TRANSLATE_TIMEOUT) as r:
-        data = json.loads(r.read().decode("utf-8", "replace"))
+        data = json.loads(r.read(256 * 1024).decode("utf-8", "replace"))
     parts = []
     for seg in data[0]:
         if seg and seg[0]:
@@ -69,7 +73,8 @@ def translate(text, target=None, max_len=TRANSLATE_MAX_LEN):
     # 1) LibreTranslate local (self-hosted — l'option la plus propre)
     try:
         return {"ok": True, "engine": "libretranslate-local",
-                "translation": _post_lt(TRANSLATE_LOCAL_URL, text, target)}
+                "translation": _post_lt(TRANSLATE_LOCAL_URL, text, target,
+                                        accept_identical=True)}
     except Exception as e:
         errors.append("local: %s" % e)
 

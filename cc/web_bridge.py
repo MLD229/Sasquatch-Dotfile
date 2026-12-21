@@ -20,6 +20,7 @@ Les URL image/page poussées doivent être http(s) : « art » est ensuite
 téléchargé par /albumart, un file:// ou un chemin local n'a rien à y faire.
 """
 
+import math
 import threading
 import time
 import urllib.parse
@@ -50,10 +51,13 @@ _CMD_TIMEOUT = 3.0     # au-delà : la commande en attente est périmée
 
 
 def _f(v):
+    """Nombre fini ≥ 0 : "nan"/"inf"/négatif de l'extension ne doivent pas
+    émettre du JSON invalide (NaN) vers le QML."""
     try:
-        return float(v or 0)
-    except (TypeError, ValueError):
+        out = float(v or 0)
+    except (TypeError, ValueError, OverflowError):
         return 0.0
+    return out if math.isfinite(out) and out > 0 else 0.0
 
 
 def _s(v, max_len=512):
@@ -79,6 +83,12 @@ def handle_web_post(body, header_token=None):
     if not (guard.token_ok(header_token) or guard.token_ok(body.get("token"))):
         return {"error": "bad token"}
     with _lock:
+        # Source morte puis revenue : l'ancien playing=True périmé masquait
+        # la transition False→True, playing_since restait celui d'il y a
+        # une heure et faussait l'arbitrage de récence entre sources.
+        if not _fresh():
+            _state["playing"] = False
+            _state["playing_since"] = 0.0
         playing = bool(body.get("playing"))
         # Transition False→True = la lecture a démarré dans le navigateur.
         # C'est LA récence qui départage les sources (le « dernier lancé »).
@@ -138,9 +148,3 @@ def web_status():
             "art": ("/albumart?url=" + urllib.parse.quote(_state["art"]))
                    if _state["art"] else None,
         }
-
-
-def is_active():
-    """La source web est-elle considérée présente (fraîche) ?"""
-    with _lock:
-        return _state["token_ok"] and _fresh()

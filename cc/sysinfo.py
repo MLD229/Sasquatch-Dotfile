@@ -11,6 +11,7 @@ import re
 import shutil
 import socket
 import subprocess
+import threading
 import time
 import urllib.parse
 import urllib.request
@@ -19,6 +20,9 @@ STATE_DIR = os.path.expanduser("~/.local/state/sasquatch-cc")
 TASKS_FILE = os.path.join(STATE_DIR, "tasks.json")
 
 _sys_cache = {"at": 0.0, "data": None}
+# ThreadingHTTPServer : sans verrou, N requêtes simultanées sur cache froid
+# lancent N fois lspci / pacman+yay (25 s) / les 2 appels open-meteo.
+_refresh_lock = threading.Lock()
 _upd_cache = {"at": 0.0, "data": None}
 _UPD_TTL = 900.0
 
@@ -93,6 +97,11 @@ def _user():
 
 def sysinfo():
     """Profil système pour la carte identité. Cache 60 s (l'uptime est recalculé)."""
+    with _refresh_lock:
+        return _sysinfo_locked()
+
+
+def _sysinfo_locked():
     now = time.time()
     if not _sys_cache["data"] or now - _sys_cache["at"] > 60:
         _sys_cache["data"] = {
@@ -130,6 +139,11 @@ def updates(max_age=_UPD_TTL):
     synchronisée — sinon la liste est vide sans erreur, on le dit).
     yay -Qua   : paquets AUR à mettre à jour (réseau, ~1-3 s).
     """
+    with _refresh_lock:
+        return _updates_locked(max_age)
+
+
+def _updates_locked(max_age):
     now = time.time()
     if _upd_cache["data"] is not None and now - _upd_cache["at"] < max_age:
         d = dict(_upd_cache["data"])
@@ -160,6 +174,9 @@ def _tasks_read():
         with open(TASKS_FILE, "r", encoding="utf-8") as fh:
             d = json.load(fh)
         if isinstance(d, dict) and isinstance(d.get("items"), list):
+            # Entrée corrompue (chaîne, nombre) : écartée, sinon toggle/
+            # remove/done plantent sur it.get et coupent la connexion.
+            d["items"] = [it for it in d["items"] if isinstance(it, dict)]
             return d
     except (OSError, ValueError):
         pass
@@ -181,7 +198,15 @@ def tasks(action="list", **kw):
     if action == "add":
         t = kw.get("text").strip() if isinstance(kw.get("text"), str) else ""
         if t:
-            items.append({"id": int(time.time() * 1000), "text": t[:200],
+            # Id unique même pour deux ajouts dans la même milliseconde
+            # (toggle/remove visent par id : un doublon coche les deux).
+            new_id = int(time.time() * 1000)
+            for it in items:
+                try:
+                    new_id = max(new_id, int(it.get("id")) + 1)
+                except (TypeError, ValueError):
+                    pass
+            items.append({"id": new_id, "text": t[:200],
                           "done": False, "at": time.strftime("%Y-%m-%d %H:%M")})
             _tasks_write(d)
     elif action == "toggle":
@@ -219,11 +244,19 @@ def _get_json(url, timeout=6):
 
 
 def weather(city=None):
-    """{ok, city, temp, code, label, lat, lon, age_s}. open-meteo, cache 10 min."""
+    """{ok, city, temp, code, label, lat, lon, age_s}. open-meteo, cache 10 min
+    (60 s seulement après un échec : un hoquet réseau ne doit pas figer
+    « indisponible » pendant 10 minutes)."""
     city = (city or "").strip() or "Lyon"
+    with _refresh_lock:
+        return _weather_locked(city)
+
+
+def _weather_locked(city):
     now = time.time()
     c = _wx_cache
-    if c["data"] and c["city"] == city and now - c["at"] < _WX_TTL:
+    ttl = _WX_TTL if (c["data"] or {}).get("ok") else 60.0
+    if c["data"] and c["city"] == city and now - c["at"] < ttl:
         d = dict(c["data"])
         d["age_s"] = int(now - c["at"])
         return d

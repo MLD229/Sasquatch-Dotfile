@@ -63,6 +63,11 @@ def _write_config(folder, wallpaper):
     Atomique (tmp + os.replace) et sérialisé : deux applys concurrents ne
     doivent ni tronquer le fichier ni perdre l'écriture de l'autre. Le
     dossier parent est créé (fresh install sans ~/.config/waypaper)."""
+    # Un chemin contenant \n/\r (légal sous Linux) injecterait des clés
+    # arbitraires dans config.ini : refusé, jamais écrit tel quel.
+    for v in (folder, wallpaper):
+        if v is not None and ("\n" in v or "\r" in v):
+            return False
     with _CONFIG_LOCK:
         try:
             with open(CONFIG_INI) as f:
@@ -136,7 +141,8 @@ def set_folder(folder):
     folder = os.path.expanduser((folder or "").strip())
     if not folder or not os.path.isdir(folder):
         return {"ok": False, "error": "dossier introuvable"}
-    _write_config(folder, None)
+    if not _write_config(folder, None):
+        return {"ok": False, "error": "config illisible"}
     return {"ok": True, **list_wallpapers()}
 
 
@@ -150,11 +156,13 @@ def apply_wallpaper(path):
         return {"ok": False, "error": "config illisible"}
     script = os.path.expanduser("~/.config/cc/apply-wallpaper.sh")
     try:
-        subprocess.Popen(
+        proc = subprocess.Popen(
             [script, path],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
+        # Reaping ciblé (pas de SIGCHLD global, cf. player.py).
+        threading.Thread(target=proc.wait, daemon=True).start()
     except OSError:
         return {"ok": False, "error": "apply-wallpaper.sh introuvable"}
     return {"ok": True}
@@ -212,7 +220,10 @@ def thumbnail(path):
             f"{path}\0{st.st_mtime_ns}\0{st.st_size}".encode()).hexdigest()[:16]
     except OSError:
         return None
-    os.makedirs(THUMB_DIR, exist_ok=True)
+    try:
+        os.makedirs(THUMB_DIR, exist_ok=True)
+    except OSError:
+        return None
     out_path = os.path.join(THUMB_DIR, key + ".jpg")
     if os.path.exists(out_path):
         try:

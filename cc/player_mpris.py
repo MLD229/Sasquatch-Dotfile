@@ -5,6 +5,7 @@ Extrait de player.py (refonte 3) sans changement de comportement. Stdlib
 only ; si `playerctl` est absent, aucune liste n'est produite (jamais d'exception).
 """
 
+import math
 import os
 import shutil
 import subprocess
@@ -44,9 +45,10 @@ def _run_playerctl(args, timeout=2):
 
 def _us_to_sec(v):
     try:
-        return round(float(v) / 1e6, 1)
-    except (TypeError, ValueError):
+        out = round(float(v) / 1e6, 1)
+    except (TypeError, ValueError, OverflowError):
         return 0
+    return out if math.isfinite(out) and out > 0 else 0
 
 
 def _mpris_players():
@@ -59,11 +61,18 @@ def _mpris_players():
     """
     out = _run_playerctl(["--no-messages", "--all-players", "metadata",
                           "--format", _FORMAT])
+    if out is None:
+        # playerctl en échec ≠ aucun lecteur : ne pas purger la récence
+        # (au retour, le lecteur Playing serait re-stampé « maintenant »
+        # et volerait la priorité), ne pas consommer l'init à vide.
+        return []
     players = []
     if out:
         for line in out.splitlines():
             parts = line.split(_SEP)
-            if len(parts) < 9:
+            # != 9 : un \x1f dans un titre décale tous les champs —
+            # ligne rejetée plutôt qu'un statut silencieusement faux.
+            if len(parts) != 9:
                 continue
             name, status, title, artist, album, art, length, position, url = parts[:9]
             if status == "Stopped":

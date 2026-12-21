@@ -4,7 +4,7 @@ actifs vus par `pactl`, recherche du fichier local, primitives mpv.
 Extrait de player.py (refonte 3). La logique de navigation next/prev
 (`_pulse_jump`) reste dans player.py (elle compose ces primitives et doit
 rester patchable depuis la façade). Les mpv lancés par `_pulse_play` sont
-reaptés par SIGCHLD=SIG_IGN, installé par player.py à l'import.
+reaptés par un thread wait() ciblé (pas de SIGCHLD global).
 """
 
 import os
@@ -12,6 +12,7 @@ import re
 import shutil
 import signal
 import subprocess
+import threading
 
 _PULSE_SKIP_APPS = {"libcanberra", "speech-dispatcher", "xdg-desktop-portal",
                     "org.freedesktop.portal.Desktop", "pipewire", "pulseaudio",
@@ -173,9 +174,12 @@ def _pulse_play(playlist):
     if not playlist:
         return False
     try:
-        # start_new_session : le mpv survit au serveur (comme nohup/setsid)
-        subprocess.Popen(["mpv"] + playlist, start_new_session=True,
-                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        # start_new_session : le mpv survit au serveur (comme nohup/setsid).
+        # Thread wait() ciblé : sans lui, zombie à chaque next/prev ; un
+        # SIGCHLD=SIG_IGN global casserait les returncode de tout le serveur.
+        proc = subprocess.Popen(["mpv"] + playlist, start_new_session=True,
+                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        threading.Thread(target=proc.wait, daemon=True).start()
         return True
     except OSError:
         return False

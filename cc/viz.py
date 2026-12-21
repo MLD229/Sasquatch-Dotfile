@@ -29,22 +29,49 @@ class Viz:
                 if not os.path.exists(CAVA_FIFO):
                     time.sleep(1)
                     continue
-                fd = os.open(CAVA_FIFO, os.O_RDONLY | os.O_NONBLOCK)
+                # O_RDWR : tenir aussi le bout écriture évite l'EOF quand
+                # cava ferme (sinon boucle EOF / réouverture en course avec
+                # l'ouverture écrivain de cava). Le remplacement de la fifo
+                # par _stop/_start_cava (nouvel inode) est détecté par
+                # comparaison d'inode ci-dessous.
+                fd = os.open(CAVA_FIFO, os.O_RDWR | os.O_NONBLOCK)
+                inode = os.fstat(fd).st_ino
                 f = os.fdopen(fd, "rb", buffering=0)
                 buf = b""
+                idle = 0
                 while self._running:
                     try:
                         chunk = f.read(4096)
                     except BlockingIOError:
+                        chunk = None
+                    if chunk is None:
+                        # FileIO non-bloquant : None = rien à lire (pas EOF,
+                        # qui rend b""). Confondre les deux fermait/rouvrait
+                        # la fifo en boucle et le writer cava trouvait
+                        # rarement un lecteur (ENXIO).
+                        idle += 1
+                        if idle % 25 == 0:  # ~0,5 s : fifo remplacée ?
+                            try:
+                                replaced = os.stat(CAVA_FIFO).st_ino != inode
+                            except OSError:
+                                replaced = True
+                            if replaced:
+                                with self.lock:
+                                    self.vals = [0.0] * 20
+                                break
                         time.sleep(0.02)
                         continue
+                    idle = 0
                     if not chunk:
-                        # EOF : l'écrivain (cava) a fermé — on purge la trame
-                        # partielle pour qu'un redémarrage ne laisse pas un
-                        # désalignement permanent.
-                        buf = b""
-                        time.sleep(0.05)
-                        continue
+                        # EOF : l'écrivain (cava) a fermé. _stop_cava unlink
+                        # la fifo et _start_cava la RECRÉE (nouvel inode) :
+                        # rester sur ce fd = ancien inode, boucle EOF à
+                        # 20 réveils/s, nouveau cava sans lecteur, barres
+                        # gelées. On remet à zéro, on ferme, et la boucle
+                        # externe rouvre le chemin courant.
+                        with self.lock:
+                            self.vals = [0.0] * 20
+                        break
                     buf += chunk
                     while len(buf) >= 40:
                         frame, buf = buf[:40], buf[40:]
@@ -56,6 +83,7 @@ class Viz:
                         with self.lock:
                             self.vals = vals
                 f.close()
+                time.sleep(0.2)  # anti-boucle serrée si EOF immédiat répété
             except Exception:
                 time.sleep(1)
 

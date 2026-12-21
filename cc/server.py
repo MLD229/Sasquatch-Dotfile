@@ -9,6 +9,10 @@ vers les modules métier. Code découpé pour la lisibilité :
   - mpd.py      → client MPD (status/commandes/albumart)
   - actions.py  → capture, OCR, recherche, finder
   - cava.py     → cycle de vie du process cava
+  - player*.py  → now-playing MPRIS/MPD/pulse, pochettes
+  - playlist.py → panneau playlist MPD
+  - wallpaper.py, palette.py, notes.py, sysinfo.py, web_bridge.py,
+    widgets_*.py, sasquatch_guard.py (token/Origin/Host)
 """
 
 import json
@@ -49,8 +53,7 @@ from playlist import (playlist_status, playlist_list, playlist_toggle,
                       playlist_shuffle, playlist_add, load_folder,
                       library_list, get_folder, set_folder as pl_set_folder,
                       pick_folder, open_panel)
-from cava import (_start_cava, _stop_cava, _cava_watchdog, _cava_idle_watchdog,
-                  _ensure_cava, _touch_viz_poll)
+from cava import _stop_cava, _cava_idle_watchdog, _ensure_cava, _touch_viz_poll
 
 # Instances partagées (créées au chargement, comme dans le single-file original).
 metrics = Metrics()
@@ -140,13 +143,6 @@ _music_cache = {"at": 0.0, "st": None}
 _MUSIC_CACHE_MS = 0.5
 
 
-def _safe_int(v, default=0):
-    try:
-        return int(v)
-    except (TypeError, ValueError, OverflowError):   # OverflowError : Infinity
-        return default
-
-
 def _safe_str(v):
     """Chaîne ou "" : un champ JSON mal typé (nombre, liste…) ne doit pas
     couper la connexion sur .strip(), la route répond son 400 habituel."""
@@ -164,7 +160,10 @@ def _cc_cfg():
     """Réglages CC depuis settings.json (panneau Settings, Super+I)."""
     try:
         with open(os.path.expanduser("~/.config/settings/settings.json"), encoding="utf-8") as f:
-            return json.load(f).get("cc", {}) or {}
+            cfg = json.load(f).get("cc", {})
+            # settings.json édité à la main : "cc": "x" ne doit pas planter
+            # les appelants (.get) — un non-objet vaut « aucun réglage ».
+            return cfg if isinstance(cfg, dict) else {}
     except Exception:
         return {}
 
@@ -240,8 +239,12 @@ _TAG_RE = re.compile(r"<[^>]+>")
 
 
 def _plain(value):
-    """Texte affichable : mako met du balisage (<b>…) dans summary/body."""
-    return " ".join(_TAG_RE.sub(" ", "" + (value or "")).split())
+    """Texte affichable : mako met du balisage (<b>…) dans summary/body.
+    Type inattendu (nombre, liste) → texte vide, jamais un TypeError qui
+    couperait la connexion du widget notifications."""
+    if not isinstance(value, str):
+        return ""
+    return " ".join(_TAG_RE.sub(" ", value).split())
 
 
 def _mako_json(args):
@@ -264,11 +267,11 @@ def _mako_item(n, active):
     return {
         "id": n.get("id"),
         "app": _plain(n.get("app_name")),
-        "icon": "" + (n.get("app_icon") or ""),
+        "icon": n.get("app_icon") if isinstance(n.get("app_icon"), str) else "",
         "summary": _plain(n.get("summary")),
         "body": _plain(n.get("body")),
-        "urgency": n.get("urgency") or "normal",
-        "actions": list((n.get("actions") or {}).keys()),
+        "urgency": n.get("urgency") if isinstance(n.get("urgency"), str) and n.get("urgency") else "normal",
+        "actions": list(n["actions"].keys()) if isinstance(n.get("actions"), dict) else [],
         "active": active,
     }
 
@@ -467,6 +470,7 @@ class Handler(guard.GuardMixin, BaseHTTPRequestHandler):
                 cached["st"] = st
             notify_track_change(st)  # notif au changement de piste (≤1 s)
             if not _cc_cfg().get("cover_art", True):
+                st = dict(st)  # copie : ne pas muter le cache 500 ms
                 st["art"] = None  # réglage panneau Settings (Super+I)
             self._json(st)
             return

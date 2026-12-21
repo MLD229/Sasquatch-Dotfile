@@ -186,7 +186,12 @@ class Metrics:
         pct = round(used / total * 100, 1) if total else 0.0
         return {"used": used // 1024, "total": total // 1024, "pct": pct}
 
+    _gpu_absent = False
+
     def _read_gpu(self):
+        # nvidia-smi absent : ne pas spawner (et échouer) chaque seconde.
+        if self._gpu_absent:
+            return None
         try:
             out = subprocess.run(
                 ["nvidia-smi",
@@ -200,6 +205,9 @@ class Metrics:
             util, mem_used, mem_total, temp = (float(parts[0]), float(parts[1]),
                                                 float(parts[2]), float(parts[3]))
             return {"util": util, "vram_used": mem_used, "vram_total": mem_total, "temp": temp}
+        except FileNotFoundError:
+            self._gpu_absent = True
+            return None
         except Exception:
             return None
 
@@ -313,7 +321,8 @@ class Metrics:
             self.history["ram"].append(ram["pct"])
             self.history["gpu"].append(gpu["util"] if gpu else 0.0)
             self.history["vram"].append(
-                round(gpu["vram_used"] / gpu["vram_total"] * 100, 1) if gpu else 0.0)
+                round(gpu["vram_used"] / gpu["vram_total"] * 100, 1)
+                if gpu and gpu["vram_total"] else 0.0)
             self.history["cpu_temp"].append(cpu_temp or 0.0)
             self.history["gpu_temp"].append(gpu_temp or 0.0)
             self.history["up"].append(net["up"])

@@ -20,7 +20,6 @@ Stdlib only.
 
 import json
 import os
-import signal
 import sys
 import time
 import types
@@ -51,10 +50,10 @@ def _reexport(module):
 for _m in (player_mpris, player_pulse, player_art):
     _reexport(_m)
 
-# Les mpv lancés par _pulse_play (Popen + start_new_session) ne sont jamais
-# reaptés → chaque next/prev laissait un ZOMBIE jusqu'au restart du serveur.
-# SIGCHLD=IGN → reaping automatique par le noyau.
-signal.signal(signal.SIGCHLD, signal.SIG_IGN)
+# PAS de SIGCHLD=SIG_IGN global : il rendait returncode==0 pour TOUS les
+# subprocess du serveur (playerctl, nvidia-smi, zenity en échec acceptés
+# comme succès). Les mpv de _pulse_play sont reapés par un thread wait()
+# ciblé (player_pulse._pulse_play).
 
 # Récence de lecture : quand un lecteur (MPRIS ou MPD) est passé à « Playing ».
 # Le CC affiche « le dernier en général » : si YouTube joue en fond et que
@@ -444,15 +443,19 @@ def stop():
 
 
 def seek(pos):
+    try:
+        pos = max(0, int(pos))
+    except (TypeError, ValueError, OverflowError):
+        return False
     src, name = active_source()
     if src == "web":
-        web_push_command({"type": "seek", "pos": int(pos)})
+        web_push_command({"type": "seek", "pos": pos})
         return True
     if src == "mpris":
-        return _mpris_cmd(name, "position", str(int(pos)))
+        return _mpris_cmd(name, "position", str(pos))
     if src == "pulse":
         return False  # pas de seek sans MPRIS (ne pas chercher MPD par erreur)
-    return mpd_simple_command("seekcur %d" % int(pos))
+    return mpd_simple_command("seekcur %d" % pos)
 
 
 class _Facade(types.ModuleType):

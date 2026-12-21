@@ -216,6 +216,9 @@ def playlist_status():
 
 def playlist_list():
     st = _mpd_cmd("status")
+    if not st:
+        # MPD injoignable ≠ file vide : l'UI doit pouvoir le dire.
+        return {"ok": False, "error": "MPD injoignable", "tracks": []}
     cur = _int(st.get("song"), -1)
     tracks = _mpd_playlistinfo()
     out = []
@@ -243,7 +246,8 @@ def playlist_toggle(mode):
         cur = st.get(mode, "0") == "1"
         new = "1" if not cur else "0"
         ok = _mpd_ok("%s %s" % (mode, new))
-    return {"ok": ok, "mode": mode, "value": new == "1"}
+    # value = état RÉEL : si la commande a échoué, l'ancien état tient.
+    return {"ok": ok, "mode": mode, "value": (new == "1") if ok else cur}
 
 
 def playlist_play(pos):
@@ -456,8 +460,10 @@ def load_folder(folder=None, random=False):
     if not _mpd_ok("clear"):
         return {"ok": False, "error": "MPD injoignable"}
     added = _mpd_batch(cmds)
-    if rel != "." and not any(added):
-        return {"ok": False, "error": "add refusé"}
+    if not any(added):
+        # Racine comprise : tous les add refusés après le clear = file
+        # perdue, jamais un {ok: True, count: 0} mensonger.
+        return {"ok": False, "error": "add refusé (file vidée)"}
     if random:
         _mpd_ok("random 1")
     st = _mpd_cmd("status")

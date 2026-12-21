@@ -2,6 +2,7 @@
 notification au changement de piste (titre/artiste/album + pochette)."""
 
 import hashlib
+import math
 import os
 import re
 import socket
@@ -150,8 +151,12 @@ def _mpd_read_kv(f):
     out = {}
     while True:
         line = _mpd_readline(f)
-        if line == "OK" or line == "":
+        if line == "OK":
             break
+        if line == "":
+            # EOF avant OK (MPD mort sans répondre) = échec, pas un
+            # succès partiel — même règle que playlist._read_response.
+            raise ConnectionError("MPD EOF avant OK")
         if line.startswith("ACK"):
             raise RuntimeError(line)
         if ": " in line:
@@ -174,6 +179,13 @@ def mpd_status():
         return {"playing": False, "paused": False, "title": None, "artist": None,
                 "album": None, "file": None, "volume": 0, "elapsed": 0, "duration": 0}
 
+    def _num(v, cast):
+        try:
+            out = cast(v or 0)
+        except (TypeError, ValueError, OverflowError):
+            return cast(0)
+        return out if math.isfinite(out) else cast(0)
+
     state = status.get("state", "stop")
     file_ = song.get("file")
     # Fallback titre : les fichiers yt-dlp n'ont souvent AUCUN tag Title/Artist.
@@ -188,9 +200,9 @@ def mpd_status():
         "artist": song.get("Artist"),
         "album": song.get("Album"),
         "file": file_,
-        "volume": int(status.get("volume", "0") or 0),
-        "elapsed": float(status.get("elapsed", "0") or 0),
-        "duration": float(status.get("duration", song.get("Time", "0")) or 0),
+        "volume": _num(status.get("volume", "0"), int),
+        "elapsed": _num(status.get("elapsed", "0"), float),
+        "duration": _num(status.get("duration", song.get("Time", "0")), float),
     }
 
 
@@ -248,10 +260,23 @@ def mpd_albumart(uri):
                     break
             if binsize is None or binsize <= 0:
                 break
-            chunk = f.read(binsize)
+            # Plafonds : size/binary annoncés par MPD ne bornent pas la
+            # mémoire à eux seuls (réponse forgée/buggée = OOM du serveur).
+            if (total is not None and total > 16 * 1024 * 1024) or binsize > 16 * 1024 * 1024:
+                return None
+            # Lecture EXACTE : socket buffering=0, read(n) peut rendre
+            # moins que n (recv partiel) et désynchroniser tout le flux.
+            chunk = b""
+            while len(chunk) < binsize:
+                part = f.read(binsize - len(chunk))
+                if not part:
+                    return None
+                chunk += part
             data += chunk
-            f.read(1)          # trailing newline after binary payload
-            _mpd_readline(f)   # OK
+            if f.read(1) != b"\n":   # trailing newline after binary payload
+                return None
+            if _mpd_readline(f) != "OK":
+                return None
             offset += binsize
             if total is not None and offset >= total:
                 break
