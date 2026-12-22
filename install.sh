@@ -35,10 +35,14 @@ header()  { echo -e "\n${BOLD}${BLUE}━━━ $1 ━━━${NC}"; }
 #                    une restructuration du repo) — sinon les symlinks existants
 #                    ne sont pas remplacés et les nouvelles features manquent.
 #   --no-packages  : saute l'installation des paquets (test du CÂBLAGE :
-#                    symlinks, services, permissions — rien ne bloque sur un
-#                    build AUR long comme llama.cpp-cuda).
-#   --yes|-y       : réponse OUI automatique à tous les prompts (non-interactif,
-#                    pratique pour l'automatisation / le test headless).
+#                    symlinks, services user, permissions — rien ne bloque sur
+#                    un build AUR long comme llama.cpp-cuda). Aucun effet
+#                    système : pas de sudo (logind, services système) ni de
+#                    chsh, seulement des avertissements pour ce qui est sauté.
+#   --yes|-y       : OUI automatique aux prompts à défaut OUI seulement
+#                    (non-interactif). Ne consent JAMAIS à la place de
+#                    l'utilisateur pour le build IA (défaut NON, sauté) ni
+#                    pour --clean (confirmation explicite toujours demandée).
 CLEAN=0
 NO_PACKAGES=0
 ASSUME_YES=0
@@ -50,17 +54,19 @@ for arg in "$@"; do
         -h|--help)
             echo "Usage : bash install.sh [--clean|-c] [--no-packages] [--yes|-y]"
             echo "  --clean        : backup ~/.config → ~/.config.backup-<date> puis réinstall propre"
-            echo "  --no-packages  : saute l'installation des paquets (test câblage)"
-            echo "  --yes|-y       : OUI automatique à tous les prompts"
+            echo "  --no-packages  : saute les paquets, sans sudo ni chsh (test câblage)"
+            echo "  --yes|-y       : OUI aux prompts à défaut OUI ; jamais l'IA ni --clean"
             exit 0
             ;;
         *) warning "Argument inconnu ignoré : $arg (voir --help)" ;;
     esac
 done
 
-# Prompt OUI par défaut (Entrée = OUI) — courte-circuité par --yes.
-confirm_yes() { # confirm_yes "message"
-    if [ "$ASSUME_YES" = 1 ]; then return 0; fi
+# Prompt OUI par défaut (Entrée = OUI) — courte-circuité par --yes, sauf si
+# le 2e argument vaut "explicit" : --yes ne consent alors pas à la place de
+# l'utilisateur (réservé à --clean, qui déplace ~/.config).
+confirm_yes() { # confirm_yes "message" [explicit]
+    if [ "$ASSUME_YES" = 1 ] && [ "${2:-}" != "explicit" ]; then return 0; fi
     local ans
     # EOF (stdin fermé) n'est pas un Entrée : pas de consentement implicite
     # pour --clean/chsh. Entrée au clavier = read réussit, ans vide = OUI.
@@ -69,8 +75,13 @@ confirm_yes() { # confirm_yes "message"
 }
 
 # Prompt NON par défaut (Entrée = NON) — pour les options skippables (IA locale).
+# --yes ne le transforme PAS en OUI : le défaut NON est conservé sans prompt
+# (un build AUR long ne doit jamais partir d'un flag d'automatisation).
 confirm_no() { # confirm_no "message"
-    if [ "$ASSUME_YES" = 1 ]; then return 0; fi
+    if [ "$ASSUME_YES" = 1 ]; then
+        info "--yes : défaut NON conservé, sans prompt — $1"
+        return 1
+    fi
     local ans
     read -rp "  $1 [y/N] " ans || return 1
     [[ "$ans" =~ ^[Yy]$ ]]
@@ -85,7 +96,7 @@ if [ "$CLEAN" = 1 ]; then
         if [ -e "$BACKUP" ]; then
             error "$BACKUP existe déjà — nettoyage refusé (mv y imbriquerait la config). Renomme-le puis relance."
             exit 1
-        elif confirm_yes "Sauvegarder $CONFIG → $BACKUP puis vider ?"; then
+        elif confirm_yes "Sauvegarder $CONFIG → $BACKUP puis vider ?" explicit; then
             if ! mv "$CONFIG" "$BACKUP"; then
                 error "Sauvegarde de $CONFIG impossible — rien n'a été déplacé, installation interrompue."
                 exit 1
@@ -278,6 +289,7 @@ PKGS_AI=(
 
 PKGS_FAILED=()
 PKGS_SKIPPED=()    # absents mais volontairement non installés (--no-packages)
+PKGS_DECLINED=()   # absents, groupe optionnel refusé au prompt
 LINKS_SKIPPED=()   # liens refusés/écrasés-non : à rappeler dans le récapitulatif
 
 # Installe un groupe SANS bloquer : échec → warning + collecte + CONTINUE.
@@ -320,7 +332,24 @@ install_group() {
 
 install_group "Essentiel" "${PKGS_ESSENTIAL[@]}"
 install_group "Features"  "${PKGS_FEATURES[@]}"
-install_group "Optionnel" "${PKGS_OPTIONAL[@]}"
+
+# Groupe optionnel : prompt avant d'installer (AUR tablette, VS Code,
+# Obsidian — features indépendantes, pas requises pour la session).
+# Défaut OUI (Entrée ou --yes installent, comme avant) ; en --no-packages
+# aucun prompt, install_group signale déjà les absents comme sautés.
+# Prompt seulement s'il manque vraiment quelque chose.
+_optional_missing=()
+for _pkg in "${PKGS_OPTIONAL[@]}"; do
+    pacman -Qi "$_pkg" &>/dev/null || _optional_missing+=("$_pkg")
+done
+if [ ${#_optional_missing[@]} -eq 0 ] || [ "$NO_PACKAGES" = 1 ]; then
+    install_group "Optionnel" "${PKGS_OPTIONAL[@]}"
+elif confirm_yes "Installer le groupe optionnel (${_optional_missing[*]}) ?"; then
+    install_group "Optionnel" "${PKGS_OPTIONAL[@]}"
+else
+    warning "Groupe optionnel refusé : ${_optional_missing[*]} — binds/mimeapps associés en mode dégradé"
+    PKGS_DECLINED+=("${_optional_missing[@]}")
+fi
 
 # ─── IA locale (Aiko) — SKIPPABLE ──────────
 # llama-cpp (extra, CPU seul 12,8 tok/s) + llama.cpp-cuda (AUR, build LONG).
@@ -401,44 +430,50 @@ link() {
 
 header "Configuration lid switch lock"
 
-# Backup avant modification
-LOGIND=/etc/systemd/logind.conf
-if [ ! -f "${LOGIND}.bak-sasquatch" ]; then
-    if sudo cp "$LOGIND" "${LOGIND}.bak-sasquatch"; then
-        info "Backup créé : ${LOGIND}.bak-sasquatch"
-    else
-        warning "Backup de $LOGIND impossible — modification quand même tentée, à vérifier"
-    fi
-fi
-
-# Lignes commentées ET déjà réglées (ex. HandleLidSwitch=suspend) : sans
-# les formes non commentées, un réglage existant restait en place en silence
-# et le capot ne verrouillait pas, malgré le backup et l'intention affichée.
-sudo sed -i \
-    -e 's/^#\?HandleLidSwitch[[:space:]]*=.*/HandleLidSwitch=lock/' \
-    -e 's/^#\?HandleLidSwitchExternalPower[[:space:]]*=.*/HandleLidSwitchExternalPower=lock/' \
-    -e 's/^#\?HandleLidSwitchDocked[[:space:]]*=.*/HandleLidSwitchDocked=lock/' \
-    "$LOGIND"
-
-# Clé absente : l'ajouter SOUS [Login] (un append en fin de fichier tombe
-# dans la dernière section, où logind l'ignore en silence).
-for _key in HandleLidSwitch HandleLidSwitchExternalPower HandleLidSwitchDocked; do
-    if ! grep -q "^${_key}=" "$LOGIND"; then
-        if grep -q '^\[Login\]' "$LOGIND"; then
-            sudo sed -i "/^\[Login\]/a ${_key}=lock" "$LOGIND"
+# --no-packages = test du câblage : aucun effet système, donc pas de sudo
+# sur /etc. Le lock capot reste à appliquer par une vraie install.
+if [ "$NO_PACKAGES" = 1 ]; then
+    warning "logind : lock capot sauté (--no-packages, aucun sudo) — relance sans le flag pour l'appliquer"
+else
+    # Backup avant modification
+    LOGIND=/etc/systemd/logind.conf
+    if [ ! -f "${LOGIND}.bak-sasquatch" ]; then
+        if sudo cp "$LOGIND" "${LOGIND}.bak-sasquatch"; then
+            info "Backup créé : ${LOGIND}.bak-sasquatch"
         else
-            printf '\n[Login]\n%s=lock\n' "$_key" | sudo tee -a "$LOGIND" >/dev/null
+            warning "Backup de $LOGIND impossible — modification quand même tentée, à vérifier"
         fi
     fi
-done
-_lid_ok=1
-for _key in HandleLidSwitch HandleLidSwitchExternalPower HandleLidSwitchDocked; do
-    grep -q "^${_key}=lock" "$LOGIND" || _lid_ok=0
-done
-if [ "$_lid_ok" = 1 ]; then
-    success "Capot fermé = lock (logind, 3 clés vérifiées)"
-else
-    warning "logind : lock capot NON confirmé dans $LOGIND — vérifier à la main"
+
+    # Lignes commentées ET déjà réglées (ex. HandleLidSwitch=suspend) : sans
+    # les formes non commentées, un réglage existant restait en place en silence
+    # et le capot ne verrouillait pas, malgré le backup et l'intention affichée.
+    sudo sed -i \
+        -e 's/^#\?HandleLidSwitch[[:space:]]*=.*/HandleLidSwitch=lock/' \
+        -e 's/^#\?HandleLidSwitchExternalPower[[:space:]]*=.*/HandleLidSwitchExternalPower=lock/' \
+        -e 's/^#\?HandleLidSwitchDocked[[:space:]]*=.*/HandleLidSwitchDocked=lock/' \
+        "$LOGIND"
+
+    # Clé absente : l'ajouter SOUS [Login] (un append en fin de fichier tombe
+    # dans la dernière section, où logind l'ignore en silence).
+    for _key in HandleLidSwitch HandleLidSwitchExternalPower HandleLidSwitchDocked; do
+        if ! grep -q "^${_key}=" "$LOGIND"; then
+            if grep -q '^\[Login\]' "$LOGIND"; then
+                sudo sed -i "/^\[Login\]/a ${_key}=lock" "$LOGIND"
+            else
+                printf '\n[Login]\n%s=lock\n' "$_key" | sudo tee -a "$LOGIND" >/dev/null
+            fi
+        fi
+    done
+    _lid_ok=1
+    for _key in HandleLidSwitch HandleLidSwitchExternalPower HandleLidSwitchDocked; do
+        grep -q "^${_key}=lock" "$LOGIND" || _lid_ok=0
+    done
+    if [ "$_lid_ok" = 1 ]; then
+        success "Capot fermé = lock (logind, 3 clés vérifiées)"
+    else
+        warning "logind : lock capot NON confirmé dans $LOGIND — vérifier à la main"
+    fi
 fi
 
 # ─── Hook thème dynamique (config waypaper) ──
@@ -550,9 +585,13 @@ fi
 # ─── Services systemd ──────────────────────
 header "Activation des services systemd"
 
+# Services système : sudo requis, donc sautés en --no-packages (test du
+# câblage sans effet système). Lecture seule is-enabled conservée pour info.
 for svc in iwd systemd-networkd bluetooth; do
     if systemctl is-enabled "$svc" &>/dev/null; then
         success "$svc déjà activé"
+    elif [ "$NO_PACKAGES" = 1 ]; then
+        warning "$svc non activé — sauté (--no-packages, aucun sudo)"
     else
         info "Activation de $svc…"
         sudo systemctl enable --now "$svc" && success "$svc activé" || warning "Échec activation $svc (ignore)"
@@ -574,7 +613,11 @@ fi
 # Piège : après un test manuel, le service peut rester arrêté (dead) alors
 # qu'il est enabled → la tablette ne répond plus. On vérifie qu'il tourne
 # VRAIMENT (is-active), pas juste qu'il est activé.
-if systemctl --user enable --now opentabletdriver 2>/dev/null; then
+# Groupe optionnel refusé ou paquet en échec : ne pas tenter d'activer un
+# service absent (le diagnostic « pas de session » serait faux).
+if ! pacman -Qi opentabletdriver &>/dev/null; then
+    warning "opentabletdriver absent (groupe optionnel refusé, échec ou --no-packages) — service tablette non activé"
+elif systemctl --user enable --now opentabletdriver 2>/dev/null; then
     if systemctl --user is-active --quiet opentabletdriver; then
         success "opentabletdriver (service user) actif — tablette XP-Pen Star 03"
     else
@@ -735,7 +778,11 @@ fi
 
 # ─── Fish comme shell par défaut ───────
 header "Shell par défaut"
-if command -v fish >/dev/null 2>&1 && [ "$SHELL" != "$(command -v fish)" ]; then
+# chsh modifie le compte système (et peut demander un mot de passe) :
+# sauté en --no-packages, comme les autres effets système.
+if [ "$NO_PACKAGES" = 1 ] && command -v fish >/dev/null 2>&1 && [ "$SHELL" != "$(command -v fish)" ]; then
+    warning "Fish non défini comme shell — chsh sauté (--no-packages, aucun effet système)"
+elif command -v fish >/dev/null 2>&1 && [ "$SHELL" != "$(command -v fish)" ]; then
     if confirm_yes "Définir Fish comme shell par défaut ?"; then
         chsh -s "$(command -v fish)" && success "Fish défini comme shell par défaut" \
             || warning "chsh a échoué (mot de passe ?) — à faire manuellement"
@@ -783,6 +830,9 @@ elif [ ${#PKGS_SKIPPED[@]} -gt 0 ]; then
     warning "Paquets absents, volontairement non installés (--no-packages, ${#PKGS_SKIPPED[@]}) : ${PKGS_SKIPPED[*]}"
 else
     success "Tous les paquets requis sont présents"
+fi
+if [ ${#PKGS_DECLINED[@]} -gt 0 ]; then
+    info "Groupe optionnel refusé au prompt (${#PKGS_DECLINED[@]}) : ${PKGS_DECLINED[*]} — relance install.sh pour l'installer"
 fi
 if [ ${#LINKS_SKIPPED[@]} -gt 0 ]; then
     warning "Liens NON créés (${#LINKS_SKIPPED[@]}) — relance en acceptant l'écrasement ou avec --yes :"
