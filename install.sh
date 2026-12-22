@@ -11,7 +11,7 @@
 
 set -uo pipefail
 
-DOTDIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+DOTDIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"
 CONFIG="$HOME/.config"
 
 RED='\033[0;31m'
@@ -62,7 +62,9 @@ done
 confirm_yes() { # confirm_yes "message"
     if [ "$ASSUME_YES" = 1 ]; then return 0; fi
     local ans
-    read -rp "  $1 [Y/n] " ans
+    # EOF (stdin fermé) n'est pas un Entrée : pas de consentement implicite
+    # pour --clean/chsh. Entrée au clavier = read réussit, ans vide = OUI.
+    read -rp "  $1 [Y/n] " ans || return 1
     [[ ! "$ans" =~ ^[Nn]$ ]]
 }
 
@@ -70,7 +72,7 @@ confirm_yes() { # confirm_yes "message"
 confirm_no() { # confirm_no "message"
     if [ "$ASSUME_YES" = 1 ]; then return 0; fi
     local ans
-    read -rp "  $1 [y/N] " ans
+    read -rp "  $1 [y/N] " ans || return 1
     [[ "$ans" =~ ^[Yy]$ ]]
 }
 
@@ -80,8 +82,14 @@ if [ "$CLEAN" = 1 ]; then
     TS="$(date +%Y%m%d-%H%M%S)"
     BACKUP="$CONFIG.backup-$TS"
     if [ -e "$CONFIG" ]; then
-        if confirm_yes "Sauvegarder $CONFIG → $BACKUP puis vider ?"; then
-            mv "$CONFIG" "$BACKUP"
+        if [ -e "$BACKUP" ]; then
+            error "$BACKUP existe déjà — nettoyage refusé (mv y imbriquerait la config). Renomme-le puis relance."
+            exit 1
+        elif confirm_yes "Sauvegarder $CONFIG → $BACKUP puis vider ?"; then
+            if ! mv "$CONFIG" "$BACKUP"; then
+                error "Sauvegarde de $CONFIG impossible — rien n'a été déplacé, installation interrompue."
+                exit 1
+            fi
             mkdir -p "$CONFIG"
             success "Ancienne config sauvegardée : $BACKUP"
             info "~/.config vidé — installation propre en cours..."
@@ -105,18 +113,20 @@ elif ! command -v yay &>/dev/null; then
         error "git/base-devel indisponibles (pacman en échec) — corrige puis relance."
         exit 1
     }
-    if [ -d /tmp/yay/.git ]; then
-        info "/tmp/yay existe déjà — mise à jour..."
-        git -C /tmp/yay pull --ff-only || warning "Mise à jour yay impossible (build sur l'existant)"
-    elif ! git clone https://aur.archlinux.org/yay.git /tmp/yay; then
+    # Dossier temporaire imprévisible : un /tmp/yay pré-planté par un autre
+    # utilisateur ferait exécuter son PKGBUILD par makepkg ci-dessous.
+    YAY_TMP="$(mktemp -d)"
+    if ! git clone https://aur.archlinux.org/yay.git "$YAY_TMP/yay"; then
         error "Échec du clone de yay — vérifie ta connexion puis relance."
+        rm -rf "$YAY_TMP"
         exit 1
     fi
-    cd /tmp/yay && makepkg -si --noconfirm || {
+    if ! (cd "$YAY_TMP/yay" && makepkg -si --noconfirm); then
         error "Échec du build/install de yay (makepkg) — corrige puis relance."
+        rm -rf "$YAY_TMP"
         exit 1
-    }
-    cd "$DOTDIR"
+    fi
+    rm -rf "$YAY_TMP"
     success "yay installé"
 else
     success "yay présent"
@@ -290,7 +300,7 @@ install_group() {
         return 1
     fi
     warning "$label manquants : ${missing[*]}"
-    if yay -S --needed --noconfirm "${missing[@]}" 2>/dev/null; then
+    if yay -S --needed --noconfirm "${missing[@]}"; then
         success "$label installés"
         return 0
     fi
@@ -350,29 +360,41 @@ link() {
         if [ "$CLEAN" != 1 ]; then
             warning "  → Ancien clone ou structure périmée ? Relance avec : bash install.sh --clean"
         fi
+        LINKS_SKIPPED+=("$dst (source absente : $src)")
         return 1
     fi
 
-    mkdir -p "$(dirname "$dst")"
+    if ! mkdir -p "$(dirname "$dst")"; then
+        warning "Dossier parent impossible à créer pour : $dst"
+        LINKS_SKIPPED+=("$dst")
+        return 1
+    fi
 
     # Déjà lié vers la même source ? Rien à faire (idempotent, sans prompt).
     if [ -L "$dst" ] && [ "$(readlink -f "$dst")" = "$(readlink -f "$src")" ]; then
         success "Déjà lié : $dst"
-        return
+        return 0
     fi
 
     if [ -e "$dst" ] || [ -L "$dst" ]; then
-        if [ "$ASSUME_YES" = 1 ]; then
-            rm -rf "$dst"
-        else
-            read -rp "  ⚠ '$dst' existe déjà. Écraser ? [y/N] " confirm
-            [[ "$confirm" =~ ^[Yy]$ ]] || { warning "Ignoré : $dst"; LINKS_SKIPPED+=("$dst"); return; }
-            rm -rf "$dst"
+        if [ "$ASSUME_YES" != 1 ]; then
+            read -rp "  ⚠ '$dst' existe déjà. Écraser ? [y/N] " confirm || confirm=""
+            [[ "$confirm" =~ ^[Yy]$ ]] || { warning "Ignoré : $dst"; LINKS_SKIPPED+=("$dst"); return 1; }
+        fi
+        if ! rm -rf "$dst"; then
+            warning "Écrasement impossible (permissions ?) : $dst"
+            LINKS_SKIPPED+=("$dst")
+            return 1
         fi
     fi
 
-    ln -s "$src" "$dst"
-    success "Lié : $dst"
+    if ln -s "$src" "$dst"; then
+        success "Lié : $dst"
+    else
+        warning "Lien impossible à créer : $dst"
+        LINKS_SKIPPED+=("$dst")
+        return 1
+    fi
 }
 
 # ─── Lock à la fermeture du capot ───────────────────────
@@ -382,27 +404,42 @@ header "Configuration lid switch lock"
 # Backup avant modification
 LOGIND=/etc/systemd/logind.conf
 if [ ! -f "${LOGIND}.bak-sasquatch" ]; then
-    sudo cp "$LOGIND" "${LOGIND}.bak-sasquatch"
-    info "Backup créé : ${LOGIND}.bak-sasquatch"
+    if sudo cp "$LOGIND" "${LOGIND}.bak-sasquatch"; then
+        info "Backup créé : ${LOGIND}.bak-sasquatch"
+    else
+        warning "Backup de $LOGIND impossible — modification quand même tentée, à vérifier"
+    fi
 fi
 
 # Lignes commentées ET déjà réglées (ex. HandleLidSwitch=suspend) : sans
 # les formes non commentées, un réglage existant restait en place en silence
 # et le capot ne verrouillait pas, malgré le backup et l'intention affichée.
 sudo sed -i \
-    -e 's/^#\?HandleLidSwitch=.*/HandleLidSwitch=lock/' \
-    -e 's/^#\?HandleLidSwitchExternalPower=.*/HandleLidSwitchExternalPower=lock/' \
-    -e 's/^#\?HandleLidSwitchDocked=.*/HandleLidSwitchDocked=lock/' \
+    -e 's/^#\?HandleLidSwitch[[:space:]]*=.*/HandleLidSwitch=lock/' \
+    -e 's/^#\?HandleLidSwitchExternalPower[[:space:]]*=.*/HandleLidSwitchExternalPower=lock/' \
+    -e 's/^#\?HandleLidSwitchDocked[[:space:]]*=.*/HandleLidSwitchDocked=lock/' \
     "$LOGIND"
 
-grep -q "^HandleLidSwitch=" "$LOGIND" || \
-    echo "HandleLidSwitch=lock" | sudo tee -a "$LOGIND"
-
-grep -q "^HandleLidSwitchExternalPower=" "$LOGIND" || \
-    echo "HandleLidSwitchExternalPower=lock" | sudo tee -a "$LOGIND"
-
-grep -q "^HandleLidSwitchDocked=" "$LOGIND" || \
-    echo "HandleLidSwitchDocked=lock" | sudo tee -a "$LOGIND"
+# Clé absente : l'ajouter SOUS [Login] (un append en fin de fichier tombe
+# dans la dernière section, où logind l'ignore en silence).
+for _key in HandleLidSwitch HandleLidSwitchExternalPower HandleLidSwitchDocked; do
+    if ! grep -q "^${_key}=" "$LOGIND"; then
+        if grep -q '^\[Login\]' "$LOGIND"; then
+            sudo sed -i "/^\[Login\]/a ${_key}=lock" "$LOGIND"
+        else
+            printf '\n[Login]\n%s=lock\n' "$_key" | sudo tee -a "$LOGIND" >/dev/null
+        fi
+    fi
+done
+_lid_ok=1
+for _key in HandleLidSwitch HandleLidSwitchExternalPower HandleLidSwitchDocked; do
+    grep -q "^${_key}=lock" "$LOGIND" || _lid_ok=0
+done
+if [ "$_lid_ok" = 1 ]; then
+    success "Capot fermé = lock (logind, 3 clés vérifiées)"
+else
+    warning "logind : lock capot NON confirmé dans $LOGIND — vérifier à la main"
+fi
 
 # ─── Hook thème dynamique (config waypaper) ──
 # Le fichier config.ini sert de « souvenir » du dossier/wallpaper courants
@@ -497,7 +534,7 @@ if [ -f "$BRAVE_DESKTOP_SRC" ]; then
         # Le .desktop de brave-bin peut écrire Exec=/usr/bin/brave (ou
         # brave-browser[-stable]) : l'ancien motif ^Exec=brave ne matchait
         # alors rien, et le succès était annoncé quand même.
-        sed -i -E "s#^Exec=(/usr/bin/)?(brave|brave-browser|brave-browser-stable)([[:space:]])#Exec=\1\2 --load-extension=$HOME/.config/cc/browser-bridge\3#" "$BRAVE_DESKTOP_DST"
+        sed -i -E "s#^Exec=(/usr/bin/)?(brave|brave-browser|brave-browser-stable)([[:space:]]|$)#Exec=\1\2 --load-extension=$HOME/.config/cc/browser-bridge\3#" "$BRAVE_DESKTOP_DST"
         if grep -q 'load-extension' "$BRAVE_DESKTOP_DST"; then
             success "brave-browser.desktop patché (extension CC chargée)"
         else
@@ -683,18 +720,18 @@ systemctl --user is-enabled --quiet aiko.service && \
 
 # ─── Scripts exécutables ───────────────
 header "Permissions des scripts"
-chmod +x "$DOTDIR"/scripts/*.sh
-chmod +x "$DOTDIR"/hypr/scripts/*.sh
-chmod +x "$DOTDIR"/rofi/scripts/*.sh
-chmod +x "$DOTDIR"/cc/*.sh                # Control Center (cc.sh, ocr.sh)
-chmod +x "$DOTDIR"/aiko/*.sh              # Sidebar 愛子 Aiko (aiko.sh, setup.sh)
-chmod +x "$DOTDIR"/settings/*.sh          # Panneau Settings (settings.sh)
-chmod +x "$DOTDIR"/pl/*.sh                # Playlist MPD (pl.sh)
-chmod +x "$DOTDIR"/wp/*.sh                # Wallpaper picker Quickshell (wp.sh)
-chmod +x "$DOTDIR"/subpage/*.sh "$DOTDIR"/subpage/*.py   # Sub page (subpage.sh, send.sh, state.py)
-chmod +x "$DOTDIR"/subpage/tests/*.sh                   # Preuves de la sub page (verify.sh)
-chmod +x "$DOTDIR"/set-wall.sh
-success "Scripts rendus exécutables"
+_chmod_ok=1
+for _pat in scripts/*.sh hypr/scripts/*.sh rofi/scripts/*.sh cc/*.sh \
+            cc/bar/*.sh cc/sidebar/*.sh aiko/*.sh settings/*.sh pl/*.sh \
+            wp/*.sh subpage/*.sh subpage/*.py subpage/tests/*.sh set-wall.sh; do
+    # Glob sans correspondance = motif littéral passé à chmod = échec visible.
+    chmod +x "$DOTDIR"/$_pat || _chmod_ok=0
+done
+if [ "$_chmod_ok" = 1 ]; then
+    success "Scripts rendus exécutables"
+else
+    warning "Certains scripts n'ont pas pu être rendus exécutables (voir ci-dessus)"
+fi
 
 # ─── Fish comme shell par défaut ───────
 header "Shell par défaut"
