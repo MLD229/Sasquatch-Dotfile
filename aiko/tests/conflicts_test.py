@@ -53,6 +53,20 @@ def check(ok: bool, label: str, detail: str = "") -> bool:
 
 
 # ── HTTP ──────────────────────────────────────────────────────────────────
+def _auth_headers() -> dict:
+    """En-tête token par installation (POST refusés sans lui depuis la garde)."""
+    base = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    try:
+        with open(os.path.join(base, "sasquatch", "token"), encoding="utf-8") as fh:
+            tok = fh.read().strip()
+    except OSError:
+        tok = ""
+    h = {"Content-Type": "application/json"}
+    if tok:
+        h["X-Sasquatch-Token"] = tok
+    return h
+
+
 def get(path: str, timeout: float = 3.0):
     with urllib.request.urlopen(BASE + path, timeout=timeout) as resp:
         return json.loads(resp.read().decode())
@@ -61,7 +75,7 @@ def get(path: str, timeout: float = 3.0):
 def post(path: str, body: dict | None = None, timeout: float = 20.0):
     data = json.dumps(body or {}).encode()
     req = urllib.request.Request(BASE + path, data=data,
-                                 headers={"Content-Type": "application/json"})
+                                 headers=_auth_headers())
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode())
 
@@ -194,7 +208,7 @@ def chat_error(text: str = "test") -> dict:
     """Envoie un message et renvoie le premier événement d'erreur (ou {})."""
     body = json.dumps({"text": text}).encode()
     req = urllib.request.Request(BASE + "/api/chat", data=body,
-                                 headers={"Content-Type": "application/json"})
+                                 headers=_auth_headers())
     with urllib.request.urlopen(req, timeout=120) as resp:
         for raw in resp:
             try:
@@ -330,7 +344,7 @@ def test_close_during_cold_start() -> None:
     def stream() -> None:
         body = json.dumps({"text": "Bonjour"}).encode()
         req = urllib.request.Request(BASE + "/api/chat", data=body,
-                                     headers={"Content-Type": "application/json"})
+                                     headers=_auth_headers())
         try:
             with urllib.request.urlopen(req, timeout=120) as resp:
                 for raw in resp:

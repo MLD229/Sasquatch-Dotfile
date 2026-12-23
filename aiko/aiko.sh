@@ -18,6 +18,12 @@ set -uo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 QML="$SCRIPT_DIR/shell.qml"
 PORT="${AIKO_PORT:-8791}"
+case "$PORT" in
+    ''|*[!0-9]*) echo "aiko: AIKO_PORT invalide ($PORT) — port numérique attendu" >&2; exit 2 ;;
+esac
+if [ "$PORT" -lt 1 ] || [ "$PORT" -gt 65535 ]; then
+    echo "aiko: AIKO_PORT hors limites ($PORT) — 1..65535 attendu" >&2; exit 2
+fi
 # Chemin ABSOLU dans le motif : ne matche pas ce script, ni un autre panneau.
 PATTERN="[q]uickshell.*aiko/shell\.qml"
 LLAMA_PATTERN="[l]lama-server.*aiko-ephemere"
@@ -40,8 +46,10 @@ sasquatch_post() { # sasquatch_post <timeout> <url>
 notify() { notify-send "愛子 (aiko)" "$1" -t "${2:-4000}" 2>/dev/null || true; }
 die()    { notify "$1" 5000; echo "aiko: $1" >&2; exit 1; }
 
-panel_open()  { pgrep -f "$PATTERN" >/dev/null 2>&1; }
-panel_count() { pgrep -fc "$PATTERN" 2>/dev/null || echo 0; }
+panel_open()  { pgrep -u "$UID" -f "$PATTERN" >/dev/null 2>&1; }
+# pgrep -c imprime déjà 0 (avec un code retour 1) : un `|| echo 0` en
+# rajoutait un second, et le test -gt échouait sur deux lignes à chaque ouverture.
+panel_count() { pgrep -u "$UID" -fc "$PATTERN" 2>/dev/null || true; }
 
 # 0 = port libre · 1 = backend aiko vivant · 2 = port tenu par un AUTRE programme
 health_code() {
@@ -82,13 +90,13 @@ if panel_open; then
     # 1. le backend tue llama-server + jette l'historique + sort proprement
     sasquatch_post 5 "http://127.0.0.1:$PORT/api/shutdown"
     # 2. le panneau quitte (il poste déjà shutdown lui-même : idempotent)
-    pkill -TERM -f "$PATTERN" >/dev/null 2>&1 || true
+    pkill -TERM -u "$UID" -f "$PATTERN" >/dev/null 2>&1 || true
     # 3. filet de sécurité : plus un seul llama-server d'aiko
     for _ in 1 2 3 4 5 6 7 8 9 10; do
-        pgrep -f "$LLAMA_PATTERN" >/dev/null 2>&1 || break
+        pgrep -u "$UID" -f "$LLAMA_PATTERN" >/dev/null 2>&1 || break
         sleep 0.2
     done
-    pkill -KILL -f "$LLAMA_PATTERN" >/dev/null 2>&1 || true
+    pkill -KILL -u "$UID" -f "$LLAMA_PATTERN" >/dev/null 2>&1 || true
     # 4. backend : arrêt propre si systemd le gère, sinon on le tue
     if [ "$was_service" = 1 ]; then
         systemctl --user stop aiko >/dev/null 2>&1 || true
@@ -98,10 +106,16 @@ if panel_open; then
         sleep 0.2
     done
     if [ "$(health_code)" != 0 ]; then
-        pkill -KILL -f "$BACKEND_PATTERN" >/dev/null 2>&1 || true
+        pkill -KILL -u "$UID" -f "$BACKEND_PATTERN" >/dev/null 2>&1 || true
     fi
     exec 9>&-
     exit 0
+fi
+
+# quickshell absent (install partielle) : le dire AVANT de lancer le backend,
+# sinon exec échoue et le backend reste seul jusqu'à son idle-timeout.
+if ! command -v quickshell >/dev/null 2>&1; then
+    die "quickshell introuvable dans le PATH — panneau aiko impossible à ouvrir"
 fi
 
 if [ -z "${WAYLAND_DISPLAY:-}" ]; then
@@ -132,9 +146,9 @@ Détail : ${OWNER:-inconnu}
     ;;
 *)
     # Personne sur le port : on nettoie les résidus d'une session précédente.
-    pkill -TERM -f "$LLAMA_PATTERN" >/dev/null 2>&1 || true
-    pkill -KILL -f "$LLAMA_PATTERN" >/dev/null 2>&1 || true
-    pkill -TERM -f "$BACKEND_PATTERN" >/dev/null 2>&1 || true
+    pkill -TERM -u "$UID" -f "$LLAMA_PATTERN" >/dev/null 2>&1 || true
+    pkill -KILL -u "$UID" -f "$LLAMA_PATTERN" >/dev/null 2>&1 || true
+    pkill -TERM -u "$UID" -f "$BACKEND_PATTERN" >/dev/null 2>&1 || true
 
     if service_active; then
         systemctl --user start aiko.service >/dev/null 2>&1 || true
@@ -172,9 +186,10 @@ if [ "$server_up" -ne 1 ]; then
     die "Backend injoignable (port $PORT) — voir $LOG"
 fi
 
-# Deux panneaux aiko ne peuvent pas coexister : on garde le plus récent.
+# Deux panneaux aiko ne peuvent pas coexister : résidus fermés, puis le
+# panneau ci-dessous est le seul (le toggle OFF a déjà traité le cas normal).
 if [ "$(panel_count)" -gt 1 ]; then
-    pkill -TERM -f "$PATTERN" >/dev/null 2>&1 || true
+    pkill -TERM -u "$UID" -f "$PATTERN" >/dev/null 2>&1 || true
 fi
 
 # ── Panneau ───────────────────────────────────────────────────────────────

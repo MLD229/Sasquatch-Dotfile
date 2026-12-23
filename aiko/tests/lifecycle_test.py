@@ -115,6 +115,20 @@ def vram() -> int | None:
     return int(v[0]) if v and v[0].strip().isdigit() else None
 
 
+def _auth_headers() -> dict:
+    """En-tête token par installation (POST refusés sans lui depuis la garde)."""
+    base = os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state")
+    try:
+        with open(os.path.join(base, "sasquatch", "token"), encoding="utf-8") as fh:
+            tok = fh.read().strip()
+    except OSError:
+        tok = ""
+    h = {"Content-Type": "application/json"}
+    if tok:
+        h["X-Sasquatch-Token"] = tok
+    return h
+
+
 def get(path: str, timeout: float = 3.0):
     with urllib.request.urlopen(BASE + path, timeout=timeout) as resp:
         return json.loads(resp.read().decode())
@@ -123,7 +137,7 @@ def get(path: str, timeout: float = 3.0):
 def post(path: str, body: dict | None = None, timeout: float = 10.0):
     data = json.dumps(body or {}).encode()
     req = urllib.request.Request(BASE + path, data=data,
-                                 headers={"Content-Type": "application/json"})
+                                 headers=_auth_headers())
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         return json.loads(resp.read().decode())
 
@@ -186,7 +200,7 @@ def stream_chat(text: str, stop_after: float | None = None) -> dict:
     """Consomme le NDJSON et horodate chaque événement."""
     body = json.dumps({"text": text, "profile": "rapide"}).encode()
     req = urllib.request.Request(BASE + "/api/chat", data=body,
-                                 headers={"Content-Type": "application/json"})
+                                 headers=_auth_headers())
     t0 = time.monotonic()
     events, tokens, first_token_at, ready_at, loading_at = [], 0, None, None, None
     stopped_sent = False

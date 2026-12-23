@@ -11,6 +11,10 @@
 Description=Aiko backend (LLM local éphémère)
 Documentation=file://%h/.config/aiko/README.md
 After=graphical-session.target
+# Restart=on-failure sans borne = boucle toutes les 2 s (et log en append)
+# si le port est pris ou la config cassée : 3 essais par minute, puis failed.
+StartLimitIntervalSec=60
+StartLimitBurst=3
 
 [Service]
 Type=simple

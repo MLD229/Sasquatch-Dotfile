@@ -18,6 +18,7 @@ Ctrl+N    →  nouvelle conversation (vide la RAM)
   shell.qml                PanelWindow GAUCHE, verre, 420 px, exclusiveZone 0
   qml/GlassButton.qml      bouton verre 4 états (repos/survol/pressé/actif)
   server.py                backend HTTP 8791 : chat NDJSON + cycle de vie + prefs
+  sasquatch_guard.py       garde Host/Origin/token (copie de cc/, à synchroniser)
   llm.py                   process llama-server : start / health / stop / stream
   aiko.sh                  toggle Super+N (source de vérité du cycle de vie)
   installer.sh             vérifs prérequis + téléchargement des GGUF
@@ -86,7 +87,7 @@ python au prochain `Super+N`, négligeable devant le panneau.
 | Fichier | Contenu | Durée de vie |
 |---|---|---|
 | `~/.local/state/aiko/prefs.json` | `{"model": "rapide"\|"best", "updated": "..."}` — **la préférence de modèle, rien d'autre** | permanente (c'est le but) |
-| `~/.cache/aiko-backend.log` | log technique (démarrage/arrêt, jamais le contenu des messages) | écrasé/roulé par le système |
+| `~/.cache/aiko-backend.log` | log technique (démarrage/arrêt, jamais le contenu des messages) | append sans rotation (rien ne le roule : à trancher) |
 | `~/models/*.gguf` | les modèles (évidemment) | permanente |
 
 **Pourquoi cette exception ?** momo a demandé « retenir le dernier modèle

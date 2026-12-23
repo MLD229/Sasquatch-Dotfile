@@ -120,7 +120,8 @@ Item {
 
         anchors.fill: parent
         hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
+        enabled: !btn.busy
+        cursorShape: btn.busy ? Qt.ArrowCursor : Qt.PointingHandCursor
         onClicked: btn.clicked()
     }
 

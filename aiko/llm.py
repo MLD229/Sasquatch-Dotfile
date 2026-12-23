@@ -260,8 +260,11 @@ class LlamaManager:
         self.abort = threading.Event()
         self._flash_args: str | None = None
         self._devs_cache: list[str] | None = None
-        self.idle_seconds = int(os.environ.get(
-            "AIKO_IDLE_SEC", self.cfg.get("idle_seconds", 300)))
+        try:
+            self.idle_seconds = int(os.environ.get(
+                "AIKO_IDLE_SEC", self.cfg.get("idle_seconds", 300)))
+        except (TypeError, ValueError):
+            self.idle_seconds = 300   # env/config mal typée : repli, pas un crash
 
     # ── binaire / args ────────────────────────────────────────────────────
     def binary(self) -> str | None:
@@ -647,13 +650,17 @@ class LlamaManager:
                     pass
 
     # ── état ──────────────────────────────────────────────────────────────
-    def status(self) -> dict:
+    def status(self, light: bool = False) -> dict:
         alive = self.proc is not None and self.proc.poll() is None
         if alive and self.state == "loading":
             self.state = "ready"
         if not alive and self.state in ("ready", "loading"):
             self.state = "idle"
         p = self.cfg["profiles"].get(self.profile or "", {})
+        if light:
+            # Healthcheck : aucun spawn (pgrep/nvidia-smi/--list-devices).
+            return {"state": self.state, "profile": self.profile,
+                    "label": p.get("label"), "alive": alive}
         return {
             "state": self.state,
             "profile": self.profile,

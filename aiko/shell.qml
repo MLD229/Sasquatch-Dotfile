@@ -99,7 +99,7 @@ PanelWindow {
         left: true
     }
     margins {
-        top: 8           // la layer-shell « top » commence déjà sous la waybar
+        top: 8           // sous la barre cc/bar (layer-shell « top »)
         bottom: 10
         left: 10
     }
@@ -132,6 +132,8 @@ PanelWindow {
     property string errMsg: ""
     property string notice: ""
     property bool binWarned: false
+    property bool closing: false
+    property bool prefLogged: false
     property bool follow: true
     property var chat: null
     property int cursor: 0
@@ -229,6 +231,19 @@ PanelWindow {
                 root.binWarned = true;
                 root.errMsg = "llama-server introuvable — lancer "
                               + "~/.config/aiko/installer.sh";
+            } else if (root.binWarned && s.binary !== null) {
+                // installer.sh passé entre-temps : ne pas garder l'erreur.
+                root.binWarned = false;
+                if (root.errMsg.indexOf("llama-server introuvable") === 0)
+                    root.errMsg = "";
+            }
+            if (!root.prefLogged) {
+                root.prefLogged = true;
+                if (s.pref_note)
+                    console.log("[aiko-ui] préférence ignorée :", s.pref_note);
+                if (s.profile_pref)
+                    console.log("[aiko-ui] modèle mémorisé :", s.profile_pref,
+                                "(préférence seule, conversation volatile)");
             }
             root.vram = s.vram_mib || 0;
             if (typeof s.tok_s === "number")
@@ -431,16 +446,20 @@ PanelWindow {
     }
 
     function copy(text) {
+        if (copier.running)
+            return;    // un wl-copy déjà en vol : ne pas annoncer une copie perdue
         copier.command = ["wl-copy", text];
         copier.running = true;
-        root.notice = "commande copiée — colle-la toi-même dans kitty";
-        noticeTimer.restart();
+        // Le succès est annoncé par copier.onExited, pas ici : wl-copy absent
+        // ou en échec ne doit pas afficher « copiée ».
     }
 
     // ── Fermeture : tuer le modèle, jeter l'historique, sortir ──────────
     function close() {
-        if (!root.opened)
+        if (root.closing)
             return;
+        root.closing = true;
+        openTimer.stop();    // Échap avant les 40 ms d'ouverture : pas de réouverture
         root.opened = false;
         if (root.chat) {
             try {
@@ -523,19 +542,17 @@ PanelWindow {
         // argv direct : aucun shell, donc aucun risque d'interprétation.
         command: ["wl-copy", ""]
         running: false
+        onExited: function (code, status) {
+            root.notice = code === 0
+                ? "commande copiée — colle-la toi-même dans kitty"
+                : "copie impossible (wl-copy en échec, code " + code + ")";
+            noticeTimer.restart();
+        }
     }
 
     Component.onCompleted: {
         root.refreshPalette();
-        root.refreshState();
-        // Note technique (pas dans l'UI) : préférence ignorée → repli sur le défaut.
-        root.api("GET", "/api/state", null, function (s) {
-            if (s && s.pref_note)
-                console.log("[aiko-ui] préférence ignorée :", s.pref_note);
-            if (s && s.profile_pref)
-                console.log("[aiko-ui] modèle mémorisé :", s.profile_pref,
-                            "(préférence seule, conversation volatile)");
-        });
+        root.refreshState();    // un seul /api/state : pref_note y est loggé
         openTimer.start();
     }
 
@@ -812,6 +829,7 @@ PanelWindow {
                                     delegate: Column {
                                         id: segCol
 
+                                        required property int index
                                         required property var modelData
                                         width: body.width
                                         spacing: 4

@@ -155,28 +155,25 @@ for tool in nvidia-smi grim notify-send ss; do
 done
 
 # ── 4. keybind Super+N ────────────────────────────────────────────────────
+# Source unique : hypr/hyprland.lua (les anciens .conf sont archivés, un bind
+# ajouté dedans ne serait jamais lu). On vérifie, on n'écrit pas dans le Lua.
 echo
 echo "=== Keybind Super+N ==="
 KEYBINDS=""
-for cand in "$HOME/.config/hypr/keybinds.conf" \
-            "$SCRIPT_DIR/../hypr/keybinds.conf"; do
+for cand in "$HOME/.config/hypr/hyprland.lua" \
+            "$SCRIPT_DIR/../hypr/hyprland.lua"; do
     if [ -f "$cand" ]; then KEYBINDS="$cand"; break; fi
 done
 if [ -z "$KEYBINDS" ]; then
-    warn "hypr/keybinds.conf introuvable — ajouter à la main :"
-    info '  bind = $mod, N, exec, ~/.config/aiko/aiko.sh'
-elif grep -Eq '^[[:space:]]*bind[a-z]*[[:space:]]*=[[:space:]]*\$?mod[^,]*,[[:space:]]*N,[[:space:]]*exec,.*aiko\.sh' "$KEYBINDS"; then
-    ok "déjà présent dans $KEYBINDS"
-elif [ "$CHECK_ONLY" = 1 ]; then
-    warn "Super+N absent de $KEYBINDS — relancer sans --check pour l'ajouter"
+    warn "hypr/hyprland.lua introuvable — ajouter à la main :"
+    info '  hl.bind(mod .. " + N", hl.dsp.exec_cmd("~/.config/aiko/aiko.sh"))'
     FAIL=1
+elif grep -Eq 'aiko/aiko\.sh' "$KEYBINDS"; then
+    ok "déjà présent dans $KEYBINDS"
 else
-    {
-        printf '\n# 愛子 (aiko) — sidebar gauche, LLM local éphémère\n'
-        printf 'bind = $mod, N, exec, ~/.config/aiko/aiko.sh\n'
-    } >> "$KEYBINDS"
-    ok "ajouté à $KEYBINDS : bind = \$mod, N, exec, ~/.config/aiko/aiko.sh"
-    info "  (hyprctl reload pour l'activer tout de suite)"
+    warn "Super+N absent de $KEYBINDS — ajouter :"
+    info '  hl.bind(mod .. " + N", hl.dsp.exec_cmd("~/.config/aiko/aiko.sh"))'
+    FAIL=1
 fi
 
 # ── Préférence mémorisée (seul état persisté) ─────────────────────────────

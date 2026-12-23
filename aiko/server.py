@@ -129,7 +129,7 @@ MANAGER = llm.LlamaManager(CFG, log=log)
 # survit pas, ce choix-là oui). Jamais d'exception ici : repli sur le défaut.
 PREF_PROFILE, PREF_NOTE = llm.resolve_profile(CFG)
 
-SYSTEM_PROMPT = """Tu es 愛子 (Aiko), l'assistante locale du dotfile Hyprland de momo (Arch Linux, Hyprland, kitty, fish, waybar, mako, quickshell).
+SYSTEM_PROMPT = """Tu es 愛子 (Aiko), l'assistante locale du dotfile Hyprland de momo (Arch Linux, Hyprland, kitty, fish, barre Quickshell cc/bar, mako, quickshell).
 Règles :
 - Réponds en français, court et direct : 5 lignes max sauf demande explicite.
 - Toute commande shell va dans UN bloc ```bash``` (une commande par bloc, sans "$").
@@ -140,15 +140,15 @@ Règles :
 - Le contexte est petit (4k) : pas de réponse-fleuve."""
 
 CONTEXT_DIGEST = """Contexte dotfile (résumé statique, PAS une lecture récursive) :
-- ~/.config/hypr/        Hyprland : keybinds.conf, conf.d/rules.conf, conf.d/blur.conf
+- ~/.config/hypr/        Hyprland : hyprland.lua (source unique, binds inclus)
 - ~/.config/kitty/       terminal kitty (kitty.conf)
 - ~/.config/fish/        shell fish (config.fish)
-- ~/.config/waybar/      barre waybar (config + style.css)
+- ~/.config/cc/bar/      barre Quickshell (Super+J) ; waybar est archivée, ne pas la relancer
 - ~/.config/mako/        notifications mako (config)
-- ~/.config/cc/sidebar/  slide bar quickshell (shell.qml + server.py, Super+U)
+- ~/.config/cc/sidebar/  slide bar quickshell (shell.qml + server.py, Super+C)
 - ~/.config/aiko/        cette sidebar (shell.qml + server.py, Super+N)
 - ~/.config/settings/    panneau réglages quickshell (Super+I)
-Source : dépôt ~/Downloads/Sasquatch-Dotfile (mêmes fichiers)."""
+Les ~/.config/* sont des liens vers le dépôt Sasquatch-Dotfile (mêmes fichiers)."""
 
 # ── Historique : RAM uniquement, perdu avec le process. ──────────────────
 HISTORY: list[dict] = []
@@ -168,12 +168,17 @@ def history_snapshot(text: str, inject: bool) -> list[dict]:
     """Ajoute le message utilisateur et renvoie system + historique borné."""
     with HIST_LOCK:
         HISTORY.append({"role": "user", "content": text})
-        turns = HISTORY[-(HISTORY_MAX_TURNS * 2):]
+        # Borne RAM : ne garder que les derniers tours, pas toute la session.
+        del HISTORY[:-(HISTORY_MAX_TURNS * 2)]
+        turns = list(HISTORY)
         kept, total = [], 0
         for msg in reversed(turns):
-            total += len(msg["content"])
-            if total > HISTORY_MAX_CHARS:
+            # Le message courant part TOUJOURS (même > HISTORY_MAX_CHARS,
+            # jusqu'à CHAT_MAX_CHARS) : avant, un message long était jeté
+            # en silence et le modèle répondait sans l'avoir vu.
+            if kept and total + len(msg["content"]) > HISTORY_MAX_CHARS:
                 break
+            total += len(msg["content"])
             kept.append(msg)
         kept.reverse()
     system = SYSTEM_PROMPT + ("\n\n" + CONTEXT_DIGEST if inject else "")
@@ -183,6 +188,7 @@ def history_snapshot(text: str, inject: bool) -> list[dict]:
 def history_append(role: str, content: str) -> None:
     with HIST_LOCK:
         HISTORY.append({"role": role, "content": content})
+        del HISTORY[:-(HISTORY_MAX_TURNS * 2)]
 
 
 def read_palette() -> dict:
@@ -261,7 +267,9 @@ class Handler(guard.GuardMixin, BaseHTTPRequestHandler):
     def route_get(self):
         path = self.path.split("?")[0]
         if path in ("/api/health", "/health"):
-            st = MANAGER.status()
+            # Léger : aiko.sh sonde en boucle (curl -m 1) ; status() complet
+            # spawne pgrep + nvidia-smi x2 à chaque sonde.
+            st = MANAGER.status(light=True)
             return self._json({"ok": True, "backend": "aiko", "pid": os.getpid(),
                                "engine": st["state"], "model": st["profile"],
                                "llama_alive": st["alive"]})
@@ -383,10 +391,12 @@ class Handler(guard.GuardMixin, BaseHTTPRequestHandler):
                         break
             except llm.ModelMissing as exc:
                 self._emit({"e": "error", "message": str(exc)})
+                self._stream_end()   # sinon chunked jamais terminé, XHR pendu
                 return
             except Exception as exc:                      # noqa: BLE001
                 log("erreur génération :", exc)
                 self._emit({"e": "error", "message": str(exc)})
+                self._stream_end()
                 return
 
             answer = "".join(acc)
