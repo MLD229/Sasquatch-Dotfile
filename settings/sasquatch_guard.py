@@ -313,7 +313,9 @@ def host_ok(host_header, port):
     if not host_header:
         return False
     name, sep, p = host_header.strip().lower().rpartition(":")
-    if not sep or not p.isdigit() or int(p) != port:
+    # len bornée avant int() : un port de 5000 chiffres levait ValueError
+    # (limite int de Python) → 500 au lieu d'un 403 propre.
+    if not sep or not p.isdigit() or len(p) > 5 or int(p) != port:
         return False
     return name in LOCAL_HOSTS
 
@@ -475,8 +477,10 @@ class GuardMixin:
 
         if method == "GET":
             # Un GET n'a pas de corps ; s'il en annonce un, désynchro garantie.
+            lengths = hdr.get_all("Content-Length") or []
             if (hdr.get("Transfer-Encoding") is not None
-                    or (hdr.get("Content-Length") or "0").strip() != "0"):
+                    or len(lengths) > 1
+                    or (lengths and lengths[0].strip() not in ("0", "00"))):
                 raise Rejected(400, "bad_framing", "GET avec corps refusé",
                                close=True)
 
