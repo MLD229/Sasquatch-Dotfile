@@ -7,6 +7,15 @@
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 THEME="$SCRIPT_DIR/../themes/sasquatch.rasi"
 
+# Rofi absent (install partielle) : le menu ne s'ouvrait pas, en silence.
+if ! command -v rofi >/dev/null 2>&1; then
+    command -v notify-send >/dev/null 2>&1 && \
+        notify-send -a "Alimentation" "Menu indisponible" \
+            "rofi absent : sudo pacman -S rofi" 2>/dev/null
+    echo "rofi introuvable" >&2
+    exit 127
+fi
+
 # Options
 SHUTDOWN="󰐥  Éteindre"
 REBOOT="󰜉  Redémarrer"
@@ -29,12 +38,32 @@ CHOICE=$(printf "%s\n%s\n%s\n%s\n%s\n%s" \
 # polkit…) : prévenir au lieu de laisser croire que l'action est partie.
 fail() { notify-send -a "Alimentation" "Action échouée" "$1" 2>/dev/null; }
 
+# Session graphique courante (XDG_SESSION_ID, repli Display du user).
+session_id() {
+    local session="${XDG_SESSION_ID:-}"
+    [ -n "$session" ] || session="$(loginctl show-user "$USER" -p Display --value 2>/dev/null)"
+    printf '%s' "$session"
+}
+
 # Déconnexion = CETTE session graphique, pas terminate-user qui tue aussi
 # les sessions TTY/SSH du même compte.
 logout() {
-    local session="${XDG_SESSION_ID:-}"
-    [ -n "$session" ] || session="$(loginctl show-user "$USER" -p Display --value 2>/dev/null)"
+    local session
+    session="$(session_id)"
     [ -n "$session" ] && loginctl terminate-session "$session"
+}
+
+# Verrouillage de CETTE session aussi : sans ID, loginctl devine la
+# session de l'appelant, ce qui peut rater quand l'environnement du
+# bind ne porte pas XDG_SESSION_ID. Repli sans ID si rien de résolu.
+lock() {
+    local session
+    session="$(session_id)"
+    if [ -n "$session" ]; then
+        loginctl lock-session "$session"
+    else
+        loginctl lock-session
+    fi
 }
 
 case "$CHOICE" in
@@ -46,6 +75,6 @@ case "$CHOICE" in
                     >/dev/null || fail "Redémarrer" ;;
     "$SUSPEND")   systemctl suspend || fail "Veille" ;;
     "$LOGOUT")    logout || fail "Déconnexion" ;;
-    "$LOCK")      loginctl lock-session || fail "Verrouiller" ;;
+    "$LOCK")      lock || fail "Verrouiller" ;;
     *)            exit 0 ;;
 esac

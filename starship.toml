@@ -41,10 +41,14 @@ format = "[$symbol$version]($style) "
 [rust]
 symbol = " "
 style = "bold #f38ba8"
+# format explicite comme [python] : sans lui, le défaut starship
+# préfixe « via » (via  v1.x) alors que python s'affiche sans.
+format = "[$symbol$version]($style) "
 
 [nodejs]
 symbol = " "
 style = "bold #a6e3a1"
+format = "[$symbol$version]($style) "
 
 [character]
 success_symbol = "[❯](bold #a6e3a1)"

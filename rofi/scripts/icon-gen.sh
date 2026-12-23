@@ -9,7 +9,6 @@
 # ─────────────────────────────────────────────────────────────
 
 ICON_THEME="${ICON_THEME:-Papirus-Dark}"
-ICON_SIZE="${ICON_SIZE:-32}"
 
 # ── Nerd Font glyphs de fallback par catégorie ────────────────
 declare -A CATEGORY_ICONS=(
@@ -27,7 +26,10 @@ declare -A CATEGORY_ICONS=(
     ["System"]="󰌢"
     ["Utility"]="󰏖"
     ["FileManager"]="󰉖"
-    ["TerminalEmulator"]=""
+    # Pas d'entrée TerminalEmulator : un glyphe vide est indistinguable
+    # d'une clé absente dans category_glyph (test -n) et produisait une
+    # ligne commençant par un espace. Sans entrée, la catégorie suivante
+    # (souvent System/Utility) ou le fallback s'applique.
     ["WebBrowser"]="󰖟"
     ["TextEditor"]="󰤌"
     ["Archiving"]="󰛫"
@@ -40,13 +42,25 @@ resolve_icon() {
     local name="$1"
     [[ -z "$name" ]] && echo "" && return
 
-    # Cherche d'abord dans le thème choisi
+    # Icon= peut être un chemin absolu (spec .desktop) ou porter déjà
+    # son extension : « ${name}.png » ne matchait alors jamais rien.
+    if [[ "$name" == /* ]]; then
+        [[ -f "$name" ]] && echo "$name" || echo ""
+        return
+    fi
+    name="${name%.png}"
+    name="${name%.svg}"
+    name="${name%.xpm}"
+
+    # Cherche d'abord dans le thème choisi. -print -quit : s'arrêter au
+    # premier match au lieu de parcourir tout Papirus à chaque app
+    # (head -1 ne fermait le tuyau qu'après coup).
     local path
     path=$(find /usr/share/icons/"$ICON_THEME" \
                 /usr/share/icons/hicolor \
                 /usr/share/pixmaps \
-                -name "${name}.png" -o -name "${name}.svg" \
-                2>/dev/null | head -1)
+                \( -name "${name}.png" -o -name "${name}.svg" \) \
+                -print -quit 2>/dev/null)
 
     if [[ -n "$path" ]]; then
         echo "$path"
@@ -112,17 +126,25 @@ parse_desktop() {
 }
 
 # ── Main ──────────────────────────────────────────────────────
-export -f resolve_icon format_name category_glyph parse_desktop
-
 DESKTOP_DIRS=(
     "$HOME/.local/share/applications"
     "/usr/share/applications"
     "/usr/local/share/applications"
 )
 
+# Déduplication par ID de fichier .desktop, premier dossier gagnant :
+# l'entrée user écrase celle du système (spec XDG), ex. le
+# brave-browser.desktop patché par install.sh ne doit pas apparaître
+# en double à côté de l'original. sort -u ne dédupliquait que les
+# lignes strictement identiques.
+declare -A SEEN_DESKTOP=()
 for dir in "${DESKTOP_DIRS[@]}"; do
     [[ -d "$dir" ]] || continue
     for desktop_file in "$dir"/*.desktop; do
-        [[ -f "$desktop_file" ]] && parse_desktop "$desktop_file"
+        [[ -f "$desktop_file" ]] || continue
+        desktop_id="${desktop_file##*/}"
+        [[ -n "${SEEN_DESKTOP[$desktop_id]:-}" ]] && continue
+        SEEN_DESKTOP["$desktop_id"]=1
+        parse_desktop "$desktop_file"
     done
 done | sort -u

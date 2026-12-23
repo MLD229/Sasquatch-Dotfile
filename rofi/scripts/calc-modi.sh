@@ -19,8 +19,10 @@ case "${1:-}" in
         [ -n "$expr" ] || exit 0
         # Sans chiffre ni fonction/constante connue, qalc invente des
         # unités fantômes pour du texte (« bonjour » → « 0,000000001 B·b·d »).
-        printf '%s' "$expr" | grep -qE \
-            '[0-9]|sqrt|sin|cos|tan|log|ln|pi|abs|round|floor|ceil' || exit 0
+        # Frontières de mot obligatoires : en sous-chaîne, « pizza » (pi),
+        # « sincère » (sin), « logique » (log) et « tante » (tan) passaient.
+        printf '%s' "$expr" | grep -qiE \
+            '[0-9]|\b(sqrt|sin|cos|tan|log|ln|pi|abs|round|floor|ceil)\b' || exit 0
         command -v qalc >/dev/null 2>&1 || exit 0
         result="$(timeout 3 qalc -t "$expr" 2>/dev/null)" || exit 0
         [ -n "$result" ] && printf '%s = %s\n' "$expr" "$result"

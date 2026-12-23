@@ -40,14 +40,28 @@ if [ -n "$PLUGIN_DIR" ]; then
     COMBIS="drun,calc"
     EXTRA+=(-calc-command "printf '%s' '{result}' | wl-copy")
 else
-    # une seule fois par session : dire pourquoi la calculatrice est absente
-    flag="${XDG_RUNTIME_DIR:-/tmp}/sasquatch-rofi-nocalc.warned"
-    if [ ! -e "$flag" ]; then
+    # une seule fois par session : dire pourquoi la calculatrice est absente.
+    # Drapeau dans $XDG_RUNTIME_DIR uniquement (0700, par user) : un nom
+    # prévisible dans /tmp suivrait un symlink planté à la création.
+    # Sans runtime dir, on notifie à chaque lancement (cas rare) plutôt
+    # que d'écrire dans /tmp.
+    flag=""
+    [ -n "${XDG_RUNTIME_DIR:-}" ] && flag="$XDG_RUNTIME_DIR/sasquatch-rofi-nocalc.warned"
+    if [ -z "$flag" ] || [ ! -e "$flag" ]; then
         command -v notify-send >/dev/null 2>&1 && \
             notify-send -a Rofi "Calculatrice indisponible" \
                 "Plugin rofi-calc absent : sudo pacman -S rofi-calc" 2>/dev/null
-        : > "$flag" 2>/dev/null
+        [ -n "$flag" ] && : > "$flag" 2>/dev/null
     fi
+fi
+
+# Rofi absent (install partielle) : le bind Super échouait en silence.
+if ! command -v rofi >/dev/null 2>&1; then
+    command -v notify-send >/dev/null 2>&1 && \
+        notify-send -a Rofi "Lanceur indisponible" \
+            "rofi absent : sudo pacman -S rofi" 2>/dev/null
+    echo "rofi introuvable" >&2
+    exit 127
 fi
 
 ARGS=(-show combi -modi "$MODI" -combi-modes "$COMBIS"

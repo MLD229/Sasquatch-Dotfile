@@ -6,7 +6,11 @@ if command -q starship
 end
 
 # ── Variables ────────────────────────────────
-set -gx EDITOR nvim
+# EDITOR seulement si nvim est là : sinon git & co échouent à ouvrir
+# l'éditeur sur une install partielle (--no-packages).
+if command -q nvim
+    set -gx EDITOR nvim
+end
 set -gx BROWSER firefox
 set -gx TERMINAL kitty
 
@@ -49,6 +53,9 @@ end
 
 # Added by LM Studio CLI (lms)
 # $HOME (et non /home/momo) : le dotfile doit rester portable d'un compte à l'autre.
-set -gx PATH $PATH $HOME/.lmstudio/bin
+# contains : sans garde, chaque fish imbriqué ré-ajoutait l'entrée au PATH.
+if not contains -- $HOME/.lmstudio/bin $PATH
+    set -gx PATH $PATH $HOME/.lmstudio/bin
+end
 # End of LM Studio CLI section
 

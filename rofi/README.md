@@ -25,7 +25,7 @@ rofi/
 | `rofi-calc` | **plugin natif** du mode `calc` (résultat pendant la frappe) |
 | `libqalculate` (`qalc`) | moteur de calcul, appelé par le plugin |
 | `wl-clipboard` (`wl-copy`/`wl-paste`) | copie du résultat |
-| `Papirus-Dark` | thème d'icônes |
+| `papirus-icon-theme` (thème `Papirus-Dark`) | thème d'icônes |
 | `JetBrainsMono Nerd Font` | police |
 
 ```bash
@@ -38,8 +38,10 @@ chmod +x scripts/*.sh
 ### Plugin rofi-calc sans root
 
 Le plugin est extrait du paquet officiel `extra/rofi-calc` dans
-`~/.local/lib/rofi/libcalc.so` (pas besoin de `sudo pacman`), et chargé par
-`-plugin-path "$HOME/.local/lib/rofi"` dans `launcher.sh` (le Super+U de
+`~/.local/lib/rofi/libcalc.so` (pas besoin de `sudo pacman`). `launcher.sh`
+le cherche d'abord dans `/usr/lib/rofi` (paquet installé), puis
+`~/.local/lib/rofi`, puis `/usr/lib64/rofi`, et charge le premier dossier
+contenant vraiment `libcalc.so` via `-plugin-path` (le Super+U de
 `scripts/calc.sh` passe par `calc-modi.sh` + `qalc`, sans plugin).
 
 `qalc` vit dans `/usr/sbin`, absent du PATH d'une session Hyprland : sans
