@@ -10,7 +10,10 @@ After=graphical-session.target
 [Service]
 Type=simple
 ExecStart=/usr/bin/fcitx5
-Restart=always
+# on-failure (pas always) : un crash relance, mais un arrêt propre voulu
+# (quit manuel, autre instance déjà là qui fait sortir celle-ci en code 0)
+# ne boucle pas toutes les 3 s et n'annule pas le choix de l'utilisateur.
+Restart=on-failure
 RestartSec=3
 
 [Install]

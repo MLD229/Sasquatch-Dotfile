@@ -1,5 +1,6 @@
 /* themes/gtk/gtk-3.0/gtk.css */
+/* @import doit précéder toute règle, sinon GTK l'ignore en silence. */
+@import 'colors.css';
 * { -gtk-icon-style: symbolic; }
 window, .background { background: rgba(15,15,25,0.92); }
 headerbar { background: rgba(15,15,25,0.85); border-bottom: 1px solid rgba(136,170,238,0.2); }
-@import 'colors.css';
