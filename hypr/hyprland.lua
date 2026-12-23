@@ -349,7 +349,15 @@ m({ name = "steam-immediate", match = { class = "^(steam_app_.*)$" }, immediate 
 
 -- layer rules (flou derriere aiko et rofi)
 hl.layer_rule({ name = "aiko-blur", match = { namespace = "^(aiko)$" }, blur = true })
-hl.layer_rule({ name = "rofi-blur", match = { namespace = "^(rofi)$" }, blur = true })
+-- Rofi dessine sa fenetre (680px centree, fond alpha 0.62) sur une surface
+-- layer-shell plein ecran transparente : sans ignore_alpha, Hyprland floute
+-- toute la surface, d'ou une page blur plein ecran derriere le launcher.
+-- ignore_alpha = 0.5 (exemple rofi de la doc Hyprland) : le blur ignore les
+-- pixels d'opacite <= 0.5, donc tout le transparent autour de la fenetre, et
+-- ne garde que le fond de la fenetre elle-meme (0.62, genere par
+-- theme-apply.py ; l'OSD est a 0.88). Si bg-window passe un jour sous 0.5,
+-- baisser ce seuil en dessous, sinon la fenetre perd son flou.
+hl.layer_rule({ name = "rofi-blur", match = { namespace = "^(rofi)$" }, blur = true, ignore_alpha = 0.5 })
 
 -- workspace rules
 hl.workspace_rule({ workspace = "special:subpage", gaps_out = 16, gaps_in = 6 })
