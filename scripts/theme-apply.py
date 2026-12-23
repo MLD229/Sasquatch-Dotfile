@@ -6,12 +6,14 @@ theme-apply.py — palette dynamique depuis le wallpaper (Sasquatch-Dotfile)
 Extrait les couleurs dominantes d'un wallpaper (PIL) et réécrit les blocs
 délimités par les marqueurs SASQUATCH-PALETTE-BEGIN/END dans :
   - kitty/kitty.conf          (foreground/background/accents/cursor)
-  - hypr/theme.lua            (col.active_border / col.inactive_border — Lua,
-                              chargé en fin de hypr/hyprland.lua)
-  - mako/config               (fichier entier)
-  - rofi/themes/colors.rasi   (fichier entier)
+  - hypr/hyprlock.conf        (fond flouté, labels, input-field)
+  - mako/config               (bloc couleurs + urgences)
+  - rofi/themes/colors.rasi   (bloc couleurs du lanceur)
   - fastfetch/config.jsonc    (logo arch — couleurs du logo, bloc JSONC)
-Écrit aussi /tmp/sasquatch-palette-kitty.conf pour kitty @ set-colors.
+  - cc/qml/Palette.qml        (palette du Control Center, gitignoré)
+Écrit aussi hypr/theme.lua en entier (bordures, chargé en fin de
+hypr/hyprland.lua) et $XDG_RUNTIME_DIR/sasquatch-palette-kitty.conf
+pour kitty @ set-colors.
 Écrit aussi la grille de luminance du papier peint (32x18) dans
 $XDG_RUNTIME_DIR/sasquatch-lumgrid.json : le shell (Quickshell) la SURVEILLE
 avec un FileView, donc l'encre des cartes suit le changement de fond sans
@@ -27,6 +29,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 
 # PIL importé paresseusement dans extract()/lumgrid() : sans Pillow, la
 # palette par défaut doit quand même s'appliquer (pas de crash à l'import).
@@ -112,7 +115,7 @@ _WALL_LUM = None
 def extract(path):
     """Retourne le dict palette (hex)."""
     global _WALL_LUM
-    from PIL import Image
+    from PIL import Image, ImageOps
     with Image.open(path) as src:
         # draft() : JPEG décodé réduit (÷8) avant conversion — une 8K ne doit
         # pas être décodée pleine résolution juste pour 6 couleurs.
@@ -120,7 +123,8 @@ def extract(path):
             src.draft("RGB", (320, 320))
         except Exception:
             pass
-        img = src.convert("RGB")
+        # exif_transpose comme lumgrid() : même orientation que l'affichage.
+        img = ImageOps.exif_transpose(src).convert("RGB")
     img.thumbnail((160, 160))
     # Luminance MOYENNE du papier peint (0..1) : sert à caler la luminosité du
     # fond de l'écran de verrouillage (et à savoir si une encre claire y tient).
@@ -201,15 +205,37 @@ def write_lumgrid(path):
                     return False
         except OSError:
             pass
-        tmp = LUMGRID_FILE + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write(payload + "\n")
-        # os.replace : jamais de fichier à moitié lu par le shell.
-        os.replace(tmp, LUMGRID_FILE)
+        # Atomique : jamais de fichier à moitié lu par le shell.
+        _atomic_write(LUMGRID_FILE, payload + "\n")
         return True
     except Exception as e:
         print("⚠ lumgrid non écrit (%s)" % e, file=sys.stderr)
         return False
+
+def _atomic_write(path, content):
+    """Écriture atomique via un temporaire imprévisible du même dossier.
+
+    Un tmp au nom fixe (path + ".tmp") suit un éventuel symlink planté :
+    l'écriture tronque sa cible, puis os.replace pose le symlink à la place
+    du fichier. mkstemp crée un fichier neuf (O_EXCL), mode du fichier
+    d'origine préservé quand il existe."""
+    directory = os.path.dirname(path) or "."
+    fd, tmp = tempfile.mkstemp(dir=directory, prefix=".sasquatch-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(content)
+        try:
+            os.chmod(tmp, os.stat(path).st_mode & 0o777)
+        except OSError:
+            pass
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
 
 # ─────────────────────────── générateurs de blocs ───────────────────────────
 
@@ -269,10 +295,7 @@ def write_theme_lua(p):
                     return False
         except OSError:
             pass
-        tmp = FILES["hypr"] + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write(content)
-        os.replace(tmp, FILES["hypr"])
+        _atomic_write(FILES["hypr"], content)
         return True
     except OSError as e:
         print("⚠ theme.lua non écrit (%s)" % e, file=sys.stderr)
@@ -528,16 +551,9 @@ def replace_block(path, begin, end, new):
     replacement = begin + new.rstrip() + "\n" + end
     if content[m.start():m.end()] == replacement:
         return None
-    # Atomique (tmp même dossier + os.replace, mode préservé) : un crash en
-    # pleine écriture ne doit pas tronquer kitty.conf/mako/config/…
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(pat.sub(lambda _: replacement, content, count=1))
-    try:
-        os.chmod(tmp, os.stat(path).st_mode & 0o777)
-    except OSError:
-        pass
-    os.replace(tmp, path)
+    # Atomique (tmp imprévisible même dossier + os.replace, mode préservé) :
+    # un crash en pleine écriture ne doit pas tronquer kitty.conf/mako/…
+    _atomic_write(path, pat.sub(lambda _: replacement, content, count=1))
     return True
 
 def main():
@@ -644,8 +660,7 @@ def main():
     # Cache kitty : réécrire si la palette a changé OU si le cache a disparu
     # (runtime nettoyé) — sinon theme-apply.sh saute le reload kitty en silence.
     if changed or not os.path.isfile(FILES["kitty_cache"]):
-        with open(FILES["kitty_cache"], "w", encoding="utf-8") as f:
-            f.write(b_kitty(p) + "\n")
+        _atomic_write(FILES["kitty_cache"], b_kitty(p) + "\n")
 
     # Bordures Hyprland : theme.lua (durabilité, relu au login) + hyprctl eval
     # (même code, effet immédiat). Hors session Hyprland l'eval échoue en

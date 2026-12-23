@@ -6,11 +6,13 @@ LABEL="${1:-}"
 PCT="${2:-}"
 ICON="${3:-󰓃}"
 case $PCT in ''|*[!0-9]*) exit 1 ;; esac
+# Borne avant l'arithmétique : un PCT démesuré déborderait en négatif (bash 64 bits).
+[ "${#PCT}" -gt 4 ] && PCT=9999
 
 # Tue l'OSD précédent s'il existe (course-safe pendant les rafales bindel).
 # [r]ofi : pattern bracketé — un pkill -f non bracketé s'auto-matcherait
 # quand la cmdline du shell contient le pattern.
-pkill -f "[r]ofi.*osd.rasi" 2>/dev/null
+pkill -u "$UID" -f "[r]ofi.*osd.rasi" 2>/dev/null
 
 BARW=16
 # Volume jusqu'à 150 % (wpctl -l 1.5) : barre pleine, pourcentage affiché tel quel.

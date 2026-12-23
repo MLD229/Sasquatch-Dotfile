@@ -9,9 +9,9 @@
 #   Scan off : 6/6 lancements OK. Fix : relancer jusqu'à 5× si le process
 #   meurt dans les 2 premières secondes (la fenêtre finit par s'ouvrir).
 
-if pgrep -x blueman-manager >/dev/null; then
+if pgrep -u "$UID" -x blueman-manager >/dev/null; then
     # Toggle OFF : fermer la fenêtre
-    pkill -x blueman-manager
+    pkill -u "$UID" -x blueman-manager
     exit 0
 fi
 
@@ -19,7 +19,7 @@ fi
 for i in 1 2 3 4 5; do
     blueman-manager &
     sleep 2
-    if pgrep -x blueman-manager >/dev/null; then
+    if pgrep -u "$UID" -x blueman-manager >/dev/null; then
         exit 0
     fi
 done

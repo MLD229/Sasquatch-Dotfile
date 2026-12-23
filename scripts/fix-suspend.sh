@@ -9,12 +9,26 @@ set -euo pipefail
 GRUB=/etc/default/grub
 
 echo "=== 1/3 — Paramètres kernel NVIDIA (GRUB) ==="
-if grep -q "nvidia_drm.modeset=1" "$GRUB"; then
+# Les DEUX paramètres sont requis : modeset seul (ajouté à la main, autre
+# outil) ne doit pas faire sauter PreserveVideoMemoryAllocations.
+if grep -q "nvidia_drm.modeset=1" "$GRUB" && grep -q "nvidia.NVreg_PreserveVideoMemoryAllocations=1" "$GRUB"; then
     echo "✔ déjà présents dans $GRUB"
 else
-    cp "$GRUB" "${GRUB}.bak.$(date +%Y%m%d-%H%M%S)"
-    echo "→ backup: ${GRUB}.bak.*"
-    sed -i 's/^GRUB_CMDLINE_LINUX_DEFAULT="\(.*\)"$/GRUB_CMDLINE_LINUX_DEFAULT="\1 nvidia_drm.modeset=1 nvidia.NVreg_PreserveVideoMemoryAllocations=1"/' "$GRUB"
+    BAK="${GRUB}.bak.$(date +%Y%m%d-%H%M%S)"
+    cp -n "$GRUB" "$BAK"
+    echo "→ backup: $BAK"
+    # N'ajouter que les paramètres manquants (pas de doublon si un seul présent).
+    ADD=""
+    grep -q "nvidia_drm.modeset=1" "$GRUB" || ADD="$ADD nvidia_drm.modeset=1"
+    grep -q "nvidia.NVreg_PreserveVideoMemoryAllocations=1" "$GRUB" || ADD="$ADD nvidia.NVreg_PreserveVideoMemoryAllocations=1"
+    sed -i "s/^GRUB_CMDLINE_LINUX_DEFAULT=\"\(.*\)\"$/GRUB_CMDLINE_LINUX_DEFAULT=\"\\1$ADD\"/" "$GRUB"
+    # Vérifier que le sed a bien matché (guillemets simples, ligne absente… :
+    # avant, le script annonçait « cmdline modifiée » sans rien changer).
+    if ! grep -q "nvidia_drm.modeset=1" "$GRUB" || ! grep -q "nvidia.NVreg_PreserveVideoMemoryAllocations=1" "$GRUB"; then
+        echo "✘ GRUB_CMDLINE_LINUX_DEFAULT non modifiée dans $GRUB (format inattendu ?)" >&2
+        echo "  Ajoute à la main :$ADD" >&2
+        exit 1
+    fi
     echo "→ cmdline modifiée:"
     grep '^GRUB_CMDLINE_LINUX_DEFAULT' "$GRUB"
     grub-mkconfig -o /boot/grub/grub.cfg

@@ -34,12 +34,14 @@ Super + Shift+V  → Libre / flottant (togglefloating)
 Super + Q        → Fermer la fenêtre (killactive)
 Super + L        → Verrouiller (hyprlock)
 Super + Escape   → Powermenu
+Super + Shift+M  → Quitter Hyprland
 Super + Print    → Capture zone
 Print            → Capture plein écran
 Super + Z        → Focus haut
 Super + Shift+Z/S/Q/D → Déplacer fenêtre haut/bas/gauche/droite
 Super + Ctrl+Z/S/Q/D  → Resize fenêtre
 Super + Gauche/Droite → Workspace précédent/suivant
+Super + Shift+Gauche/Droite → Déplacer la fenêtre de workspace
 Super + 1..5     → Workspaces 1..5
 Super + Shift+1..5    → Déplacer fenêtre vers workspace
 Super + Y        → Sélecteur de fond d'écran (壁紙, Quickshell)

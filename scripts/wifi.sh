@@ -18,22 +18,29 @@ DEV="${DEV:-wlan0}"
 
 case $cmd in
     toggle)
-        if iwctl device "$DEV" show | grep -q "Powered on"; then
-            iwctl device "$DEV" set-property Powered off
-            notify-send "WiFi" "Désactivé" -i network-wireless-off -t 2000
+        if iwctl device "$DEV" show 2>/dev/null | grep -q "Powered on"; then
+            if iwctl device "$DEV" set-property Powered off >/dev/null 2>&1; then
+                notify-send "WiFi" "Désactivé" -i network-wireless-off -t 2000
+            else
+                notify-send "WiFi" "Échec de la désactivation" -t 2000; exit 1
+            fi
         else
-            iwctl device "$DEV" set-property Powered on
-            notify-send "WiFi" "Activé" -i network-wireless -t 2000
+            if iwctl device "$DEV" set-property Powered on >/dev/null 2>&1; then
+                notify-send "WiFi" "Activé" -i network-wireless -t 2000
+            else
+                notify-send "WiFi" "Échec de l'activation (interface $DEV absente ?)" -t 2000; exit 1
+            fi
         fi
     ;;
     status)
-        SSID=$(iwctl station "$DEV" show 2>/dev/null | grep "Connected network" | awk '{print $NF}')
+        # SSID complet : tout ce qui suit le libellé (les espaces sont fréquents).
+        SSID=$(iwctl station "$DEV" show 2>/dev/null | sed -n 's/.*Connected network[[:space:]]*//p' | head -1)
         notify-send "WiFi" "${SSID:-Aucun réseau connecté}" -t 2000
     ;;
     menu)
         kitty --title "iwctl" -e iwctl &
     ;;
     *)
-        echo "Usage: $0 {toggle|status|menu}" >&2
+        echo "Usage: $0 {toggle|status|menu}" >&2; exit 2
     ;;
 esac

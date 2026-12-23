@@ -8,9 +8,9 @@
 # sinon la cmdline du shell qui le contient). "obsidian/app.asar" est
 # unique à Obsidian.
 
-if pgrep -f "[o]bsidian/app.asar" >/dev/null; then
+if pgrep -u "$UID" -f "[o]bsidian/app.asar" >/dev/null; then
     # Toggle OFF : fermer Obsidian
-    pkill -f "[o]bsidian/app.asar"
+    pkill -u "$UID" -f "[o]bsidian/app.asar"
     exit 0
 fi
 

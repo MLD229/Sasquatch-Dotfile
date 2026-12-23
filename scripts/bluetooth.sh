@@ -14,19 +14,29 @@ fi
 
 case $cmd in
     toggle)
-        if bluetoothctl show | grep -q "Powered: yes"; then
-            bluetoothctl power off
-            notify-send "Bluetooth" "Désactivé" -i bluetooth-disabled -t 2000
+        if bluetoothctl show 2>/dev/null | grep -q "Powered: yes"; then
+            if bluetoothctl power off >/dev/null 2>&1; then
+                notify-send "Bluetooth" "Désactivé" -i bluetooth-disabled -t 2000
+            else
+                notify-send "Bluetooth" "Échec de la désactivation" -t 2000; exit 1
+            fi
         else
-            bluetoothctl power on
-            notify-send "Bluetooth" "Activé" -i bluetooth -t 2000
+            if bluetoothctl power on >/dev/null 2>&1; then
+                notify-send "Bluetooth" "Activé" -i bluetooth -t 2000
+            else
+                notify-send "Bluetooth" "Échec de l'activation (adaptateur absent ?)" -t 2000; exit 1
+            fi
         fi
     ;;
     status)
-        DEV=$(bluetoothctl info | grep "Name" | cut -d: -f2 | xargs)
+        # Nom complet après le premier « : » (un nom peut contenir des espaces).
+        DEV=$(bluetoothctl info 2>/dev/null | sed -n 's/^[[:space:]]*Name: *//p' | head -1)
         notify-send "Bluetooth" "${DEV:-Aucun appareil connecté}" -t 2000
     ;;
     menu)
         blueman-manager &
+    ;;
+    *)
+        echo "Usage: $0 {toggle|status|menu}" >&2; exit 2
     ;;
 esac

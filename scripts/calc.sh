@@ -17,7 +17,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 CALC_MODE="$SCRIPT_DIR/../rofi/scripts/calc-modi.sh"
 THEME="$SCRIPT_DIR/../rofi/themes/sasquatch.rasi"
 HIST="$HOME/.cache/sasquatch-calc.hist"
-PIDFILE="/tmp/sasquatch-calc.pid"
+PIDFILE="${XDG_RUNTIME_DIR:-/tmp}/sasquatch-calc.pid"
 
 # qalc vit dans /usr/sbin, souvent absent du PATH d'une session Hyprland
 export PATH="/usr/sbin:/sbin:$PATH"
@@ -28,6 +28,7 @@ export PATH="/usr/sbin:/sbin:$PATH"
 # Piège : ne JAMAIS tuer un PID stocké sans vérifier que c'est bien rofi —
 # après un relogin, le PID peut être réutilisé.
 _pid="$(cat "$PIDFILE" 2>/dev/null || true)"
+case $_pid in ''|*[!0-9]*) _pid="" ;; esac
 if [ -n "$_pid" ] && kill -0 "$_pid" 2>/dev/null \
     && [ "$(cat "/proc/$_pid/comm" 2>/dev/null)" = "rofi" ]; then
     kill "$_pid" 2>/dev/null
