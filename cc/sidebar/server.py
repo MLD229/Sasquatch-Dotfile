@@ -34,6 +34,7 @@ Endpoints
 """
 
 import json
+import math
 import os
 import re
 import shutil
@@ -119,29 +120,64 @@ def _sanitize_state(data):
     en boucle (ticker avale l'exception : timer/alarme ne sonnent plus)."""
     if not isinstance(data, dict):
         return {}
+    def _list(key):
+        v = data.get(key)
+        return v if isinstance(v, list) else []
+    def _num(v):
+        return (isinstance(v, (int, float)) and not isinstance(v, bool)
+                and math.isfinite(v))
     todo = []
-    for it in data.get("todo") or []:
+    for it in _list("todo"):
         if isinstance(it, dict) and isinstance(it.get("id"), int) \
+                and not isinstance(it.get("id"), bool) \
                 and isinstance(it.get("text"), str):
             it["done"] = bool(it.get("done"))
             todo.append(it)
     data["todo"] = todo
     nxt = data.get("next_todo_id")
-    if not isinstance(nxt, int) or nxt <= max([i["id"] for i in todo],
-                                              default=0):
+    if not isinstance(nxt, int) or isinstance(nxt, bool) or nxt <= max(
+            [i["id"] for i in todo], default=0):
         data["next_todo_id"] = max([i["id"] for i in todo], default=0) + 1
     for key in ("stopwatch", "timer", "modes", "modes_saved", "procs"):
         if not isinstance(data.get(key), dict):
             data[key] = {}
-    data["alarms"] = [a for a in data.get("alarms") or []
-                      if isinstance(a, dict)
-                      and isinstance(a.get("target"), (int, float))
-                      and isinstance(a.get("id"), str)]
-    data["events"] = [e for e in data.get("events") or []
-                      if isinstance(e, dict) and isinstance(e.get("id"), int)]
-    if not isinstance(data.get("event_seq"), int):
-        data["event_seq"] = max([e["id"] for e in data["events"]],
-                                default=0)
+    # Dicts imbriqués : un accum/ends_at mal typé plantait snapshot() et
+    # tick() avant les alarmes (plus aucune sonnerie, en silence).
+    sw = data["stopwatch"]
+    sw["accum"] = float(sw["accum"]) if _num(sw.get("accum")) else 0.0
+    sw["started_at"] = sw["started_at"] if _num(sw.get("started_at")) else None
+    sw["running"] = bool(sw.get("running")) and sw["started_at"] is not None
+    t = data["timer"]
+    t["ends_at"] = t["ends_at"] if _num(t.get("ends_at")) else None
+    t["total"] = int(t["total"]) if _num(t.get("total")) else 0
+    t["remaining"] = float(t["remaining"]) if _num(t.get("remaining")) else 0.0
+    t["running"] = bool(t.get("running")) and t["ends_at"] is not None
+    t["label"] = t["label"] if isinstance(t.get("label"), str) else ""
+    t["done"] = bool(t.get("done", True))
+    # procs : pid entiers seulement (un [123] plantait _pid_matches).
+    data["procs"] = {k: v for k, v in data["procs"].items()
+                     if isinstance(v, int) and not isinstance(v, bool)}
+    # modes : kelvin numérique, owners liste de chaînes.
+    modes = data["modes"]
+    if "kelvin" in modes and not _num(modes["kelvin"]):
+        modes.pop("kelvin")
+    saved = data["modes_saved"]
+    for entry in saved.values():
+        if isinstance(entry, dict) and "owners" in entry:
+            v = entry["owners"]
+            entry["owners"] = [x for x in v if isinstance(x, str)] \
+                if isinstance(v, list) else []
+    data["alarms"] = [a for a in _list("alarms")
+                      if isinstance(a, dict) and _num(a.get("target"))
+                      and isinstance(a.get("id"), str)
+                      and isinstance(a.get("hhmm"), str)]
+    data["events"] = [e for e in _list("events")
+                      if isinstance(e, dict) and isinstance(e.get("id"), int)
+                      and not isinstance(e.get("id"), bool)]
+    seq = data.get("event_seq")
+    floor = max([e["id"] for e in data["events"]], default=0)
+    if not isinstance(seq, int) or isinstance(seq, bool) or seq < floor:
+        data["event_seq"] = floor
     return data
 
 
@@ -149,18 +185,32 @@ def load_state():
     try:
         with open(STATE_FILE, encoding="utf-8") as f:
             return _sanitize_state(json.load(f))
-    except (OSError, ValueError):
+    except (OSError, ValueError, TypeError):
         return {}
 
 
 def save_state():
     os.makedirs(STATE_DIR, exist_ok=True)
-    tmp = STATE_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(STATE, f, ensure_ascii=False, indent=1)
-        f.flush()
-        os.fsync(f.fileno())
-    os.replace(tmp, STATE_FILE)     # atomique : jamais de JSON tronqué
+    import tempfile
+    fd, tmp = tempfile.mkstemp(dir=STATE_DIR, prefix=".sidebar-",
+                               suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            json.dump(STATE, f, ensure_ascii=False, indent=1)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, STATE_FILE)  # atomique : jamais de JSON tronqué
+        dfd = os.open(STATE_DIR, os.O_DIRECTORY)
+        try:
+            os.fsync(dfd)
+        finally:
+            os.close(dfd)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
     DIRTY["v"] = False
 
 
@@ -217,7 +267,8 @@ def _cc_get(path, timeout=8):
 
 def _run(cmd, timeout=6):
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(cmd, capture_output=True, text=True,
+                           errors="replace", timeout=timeout)
         return p.returncode, p.stdout.strip(), p.stderr.strip()
     except FileNotFoundError:
         return 127, "", "%s introuvable" % cmd[0]
@@ -308,12 +359,23 @@ def clipboard_entries(n=3):
 def clipboard_copy(cid):
     if not shutil.which("cliphist") or not shutil.which("wl-copy"):
         return {"ok": False, "error": "cliphist/wl-copy absent"}
+    # decode d'abord, en mémoire : un id périmé ne doit pas vider le
+    # presse-papier en annonçant un succès.
     try:
-        p1 = subprocess.Popen(["cliphist", "decode", str(cid)],
-                              stdout=subprocess.PIPE)
-        p2 = subprocess.Popen(["wl-copy"], stdin=p1.stdout)
-        p1.stdout.close()
-        p2.wait(timeout=5)
+        p1 = subprocess.run(["cliphist", "decode", str(cid)],
+                            capture_output=True, timeout=5)
+    except Exception as exc:
+        return {"ok": False, "error": str(exc)}
+    if p1.returncode != 0 or not p1.stdout:
+        return {"ok": False, "error": "cliphist decode en échec (id périmé ?)"}
+    try:
+        p2 = subprocess.Popen(["wl-copy"], stdin=subprocess.PIPE)
+        try:
+            p2.communicate(p1.stdout, timeout=5)
+        except subprocess.TimeoutExpired:
+            p2.kill()
+            p2.wait()
+            return {"ok": False, "error": "wl-copy sans réponse"}
         return {"ok": p2.returncode == 0}
     except Exception as exc:
         return {"ok": False, "error": str(exc)}
@@ -454,8 +516,9 @@ class Handler(guard.GuardMixin, BaseHTTPRequestHandler):
             # ça, le bouton « Lumière bleue » s'affichait éteint alors que le
             # filtre était actif.
             env["hyprsunset_running"] = bool(
-                subprocess.run(["pgrep", "-x", "hyprsunset"],
-                               capture_output=True).returncode == 0)
+                subprocess.run(["pgrep", "-u", str(os.getuid()),
+                                "-x", "hyprsunset"], capture_output=True,
+                               timeout=3).returncode == 0)
             env.update({"volume": get_volume(), "brightness": get_brightness()})
             self._json(env)
             return

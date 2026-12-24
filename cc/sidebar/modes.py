@@ -109,7 +109,7 @@ def default_runner(cmd, timeout=6):
     """Exécute une commande → (returncode, stdout, stderr)."""
     try:
         p = subprocess.run(cmd, capture_output=True, text=True,
-                           timeout=timeout, env=hypr_env())
+                           errors="replace", timeout=timeout, env=hypr_env())
         return p.returncode, p.stdout.strip(), p.stderr.strip()
     except FileNotFoundError:
         return 127, "", "%s introuvable" % cmd[0]
@@ -162,6 +162,8 @@ class ModeEngine:
         try:
             data = json.loads(out)
         except ValueError:
+            return None
+        if not isinstance(data, dict):
             return None
         # getoption -j renvoie {"option":..., "int":1, "set":true, ...} en 0.4x,
         # mais Hyprland >= 0.57 (config Lua) répond "bool": true|false pour les
@@ -292,7 +294,8 @@ class ModeEngine:
     def _owners(self, key):
         saved = self.state["modes_saved"].get(key)
         if isinstance(saved, dict) and isinstance(saved.get("owners"), list):
-            return saved["owners"], saved.get("opts")
+            return [o for o in saved["owners"] if isinstance(o, str)], \
+                saved.get("opts")
         # Rétro-compat : ancien format = {option: valeur} sans enveloppe.
         if isinstance(saved, dict) and saved:
             return ["lite"], saved
@@ -446,7 +449,7 @@ class ModeEngine:
         try:
             with open("/proc/%d/cmdline" % int(pid), "rb") as f:
                 cmdline = f.read().decode("utf-8", "replace")
-        except (OSError, ValueError):
+        except (OSError, ValueError, TypeError):
             return False
         return all(marker in cmdline
                    for marker in self._PROC_MARKERS.get(name, (name,)))
@@ -460,23 +463,26 @@ class ModeEngine:
         if pid and self._pid_matches(pid, name):
             try:
                 os.kill(int(pid), signal.SIGTERM)
-            except (OSError, ValueError):
+            except (OSError, ValueError, TypeError):
                 pass
 
     def _set_bluesun(self, on, kelvin=None):
+        if not on:
+            # Éteindre ne doit jamais exiger le binaire : sinon un mode
+            # actif devient impossible à couper après désinstallation.
+            self._kill_proc("hyprsunset")
+            if not self.dry and self.have("pkill"):
+                self.run(["pkill", "-u", str(os.getuid()), "-x", "hyprsunset"])
+            return {"ok": True, "applied": True, "kelvin": None}
         if not self.have("hyprsunset"):
             return {"ok": False, "missing": True,
                     "error": "hyprsunset non installé "
                              "(sudo pacman -S hyprsunset)"}
-        k = int(kelvin or self.state["modes"].get("kelvin") or 4000)
+        try:
+            k = int(kelvin or self.state["modes"].get("kelvin") or 4000)
+        except (TypeError, ValueError):
+            k = 4000
         k = max(HYPRSUNSET_MIN, min(HYPRSUNSET_MAX, k))
-        if not on:
-            self._kill_proc("hyprsunset")
-            if not self.dry:
-                # -x : nom de process exact (un -f matcherait toute cmdline
-                # contenant « hyprsunset », ex. un éditeur sur un fichier).
-                self.run(["pkill", "-x", "hyprsunset"])
-            return {"ok": True, "applied": True, "kelvin": None}
 
         # hyprsunset ne prend qu'une température au lancement : on relance le
         # process si la température change (léger, il ne fait qu'un shader).
@@ -512,9 +518,15 @@ class ModeEngine:
 
     def _set_dnd(self, on):
         if not self.have("makoctl"):
+            if not on:
+                return {"ok": True, "applied": True,
+                        "reason": "makoctl absent, rien à éteindre"}
             return {"ok": False, "missing": True, "error": "makoctl absent"}
         cur = self._dnd_active()
         if cur is None:
+            if not on:
+                return {"ok": True, "applied": True,
+                        "reason": "mako injoignable, état effacé"}
             return {"ok": False, "error": "mako injoignable "
                                           "(session graphique absente ?)"}
         if cur == bool(on):

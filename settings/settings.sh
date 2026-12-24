@@ -3,12 +3,14 @@
 set -uo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PIDFILE="/tmp/sasquatch-settings-server.pid"
-LOGFILE="/tmp/sasquatch-settings-server.log"
+# Log sous XDG_RUNTIME_DIR (pas de nom prévisible en /tmp, symlink suivi) ;
+# sans runtime dir, /dev/null plutôt qu'un fichier partagé.
+LOGFILE="${XDG_RUNTIME_DIR:+$XDG_RUNTIME_DIR/sasquatch-settings-server.log}"
+LOGFILE="${LOGFILE:-/dev/null}"
 WIN_TITLE="Sasquatch Settings"
 
 is_alive() {
-    curl -s -o /dev/null -m 1 "http://127.0.0.1:8770/api/health"
+    curl -sf -o /dev/null -m 1 "http://127.0.0.1:8770/api/health"
 }
 
 # Détection robuste de fenêtre : parse du JSON hyprctl avec python
@@ -20,7 +22,7 @@ title = sys.argv[1]
 try:
     out = subprocess.run(["hyprctl", "clients", "-j"], capture_output=True, text=True, timeout=3)
     data = json.loads(out.stdout)
-    sys.exit(0 if any(title in (c.get("title") or "") for c in data) else 1)
+    sys.exit(0 if any((c.get("title") or "") == title for c in data) else 1)
 except Exception:
     sys.exit(1)
 EOF
@@ -35,18 +37,17 @@ if window_open; then
 fi
 
 # Purge des instances quickshell orphelines de ce panneau.
-pkill -f "[q]uickshell.*settings/main.qml" >/dev/null 2>&1 || true
+pkill -u "$UID" -f "[q]uickshell.*settings/main.qml" >/dev/null 2>&1 || true
 
 # Démarre le serveur backend s'il n'est pas déjà vivant.
 if ! is_alive; then
     nohup python3 "$SCRIPT_DIR/settings.py" >"$LOGFILE" 2>&1 &
-    echo $! > "$PIDFILE"
 fi
 
 # Attente de la réponse du serveur (max ~6s).
 server_up=0
 for i in $(seq 1 30); do
-    if curl -s -o /dev/null -m 1 "http://127.0.0.1:8770/api/health"; then
+    if curl -sf -o /dev/null -m 1 "http://127.0.0.1:8770/api/health"; then
         server_up=1
         break
     fi

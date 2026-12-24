@@ -19,17 +19,17 @@ LOG_DIR="${XDG_STATE_HOME:-$HOME/.local/state}/sasquatch"
 mkdir -p "$LOG_DIR"
 
 panel_open() {
-    pgrep -f "$PATTERN" >/dev/null 2>&1
+    pgrep -u "$UID" -f "$PATTERN" >/dev/null 2>&1
 }
 
 # ── Toggle OFF ────────────────────────────────────────────────────────────
 if panel_open; then
-    pkill -TERM -f "$PATTERN" >/dev/null 2>&1 || true
+    pkill -u "$UID" -TERM -f "$PATTERN" >/dev/null 2>&1 || true
     exit 0
 fi
 
 # Orphelins d'une session précédente (crash, relogin…)
-pkill -TERM -f "$PATTERN" >/dev/null 2>&1 || true
+pkill -u "$UID" -TERM -f "$PATTERN" >/dev/null 2>&1 || true
 
 # Pas de session Wayland (écran de login, tty) → message clair, pas de crash.
 if [ -z "${WAYLAND_DISPLAY:-}" ]; then
@@ -40,7 +40,7 @@ if [ -z "${WAYLAND_DISPLAY:-}" ]; then
 fi
 
 # ── Backend ───────────────────────────────────────────────────────────────
-if ! curl -s -o /dev/null -m 1 "http://127.0.0.1:$PORT/api/health"; then
+if ! curl -sf -o /dev/null -m 1 "http://127.0.0.1:$PORT/api/health"; then
     if systemctl --user list-unit-files 2>/dev/null | grep -q '^sasquatch-sidebar.service'; then
         systemctl --user start sasquatch-sidebar >/dev/null 2>&1 || true
     else
@@ -52,7 +52,7 @@ fi
 
 server_up=0
 for _ in $(seq 1 30); do
-    if curl -s -o /dev/null -m 1 "http://127.0.0.1:$PORT/api/health"; then
+    if curl -sf -o /dev/null -m 1 "http://127.0.0.1:$PORT/api/health"; then
         server_up=1
         break
     fi

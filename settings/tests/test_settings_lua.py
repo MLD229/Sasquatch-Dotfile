@@ -452,7 +452,7 @@ class TestMigrationOverrides(unittest.TestCase):
                                       return_value=None):
                 result = settings._post_keybinds(
                     {"id": target["id"], "command": "exec, dolphin"})
-            self.assertEqual(result, {"ok": True})
+            self.assertEqual(result, {"ok": True, "reloaded": False})
             with open(saved, encoding="utf-8") as f:
                 written = json.load(f)["keybinds"]
             kitty = by_key(self.binds, "t")

@@ -15,7 +15,7 @@ Environment=PYTHONUNBUFFERED=1
 Environment=PYTHONDONTWRITEBYTECODE=1
 # Nettoyage à l'arrêt : l'inhibiteur d'inactivité du mode « anti-veille » ne
 # doit jamais survivre au service (sinon la machine ne dort plus, en silence).
-ExecStopPost=-/usr/bin/pkill -f "systemd-inhibit.*sasquatch-sidebar"
+ExecStopPost=-/usr/bin/pkill -u %U -f "systemd-inhibit.*sasquatch-sidebar"
 StandardOutput=journal
 StandardError=journal
 TimeoutStopSec=10

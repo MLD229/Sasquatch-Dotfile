@@ -709,21 +709,56 @@ def _section(settings, name):
     return value if isinstance(value, dict) else {}
 
 
-def _read_settings():
+def _read_settings(for_write=False):
+    """settings.json : absent → {} ; corrompu/non-objet → {} en lecture,
+    mais REFUS en écriture (sinon le premier POST réécrirait le fichier
+    avec la seule section touchée et effacerait tout le reste)."""
     try:
         with open(SETTINGS_JSON, encoding="utf-8") as f:
             data = json.load(f)
-        return data if isinstance(data, dict) else {}
-    except Exception:
+    except FileNotFoundError:
         return {}
+    except Exception as exc:
+        if for_write:
+            raise guard.Rejected(500, "settings_corrupt",
+                                 "settings.json illisible (%s) — écriture "
+                                 "refusée pour ne rien effacer" % exc)
+        return {}
+    if not isinstance(data, dict):
+        if for_write:
+            raise guard.Rejected(500, "settings_corrupt",
+                                 "settings.json : objet attendu à la racine "
+                                 "— écriture refusée pour ne rien effacer")
+        return {}
+    return data
+
+
+def _atomic_write(path, text):
+    """Écriture atomique : tmp imprévisible (mkstemp, pas de symlink suivi),
+    fsync avant replace, mode du fichier d'origine préservé."""
+    import tempfile
+    directory = os.path.dirname(path) or "."
+    fd, tmp = tempfile.mkstemp(dir=directory, prefix=".sasquatch-", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        try:
+            os.chmod(tmp, os.stat(path).st_mode & 0o777)
+        except OSError:
+            pass
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
 
 
 def _write_settings(data):
-    tmp = SETTINGS_JSON + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, indent=4)
-        f.write("\n")
-    os.replace(tmp, SETTINGS_JSON)
+    _atomic_write(SETTINGS_JSON, json.dumps(data, indent=4) + "\n")
 
 
 def _safe_minutes(v, default):
@@ -735,8 +770,19 @@ def _safe_minutes(v, default):
 
 def _hypridle_running():
     try:
-        r = subprocess.run(["pgrep", "-x", "hypridle"],
+        r = subprocess.run(["pgrep", "-u", str(os.getuid()), "-x", "hypridle"],
                            capture_output=True, timeout=3)
+        return r.returncode == 0
+    except Exception:
+        return False
+
+
+def _hyprctl_reload():
+    """hyprctl reload sans exception : l'écriture a déjà eu lieu, un échec
+    de reload se rapporte (reloaded: false), il ne devient pas un 500."""
+    try:
+        r = subprocess.run(["hyprctl", "reload"], capture_output=True,
+                           timeout=10)
         return r.returncode == 0
     except Exception:
         return False
@@ -1011,9 +1057,11 @@ def _resolve_overrides(overrides, binds):
     by_combo = {(b["type"], b["mods"], b["key"]): b for b in binds}
     resolved = {}
     for bid, command in overrides.items():
-        if bid in by_id:
+        if bid in by_id and isinstance(command, str):
             resolved[bid] = command
     for bid, command in overrides.items():
+        if not isinstance(command, str):
+            continue
         if bid in by_id:
             continue
         combo = _LEGACY_KEYBIND_IDS.get(bid)
@@ -1082,8 +1130,9 @@ def _keybinds_user_lua(settings=None):
         if not target:
             # hyprland.lua a changé depuis l'override (ou id inconnu) :
             # commenté explicitement, jamais perdu en silence.
+            safe_bid = " ".join(str(bid).splitlines()).strip()
             lines.append("-- override ignoré (bind introuvable, id %s) : %s"
-                         % (bid, command))
+                         % (safe_bid, command))
             continue
         # Hyprland Lua : chaque modificateur séparé par " + "
         # (« SUPER SHIFT » + « V » → « SUPER + SHIFT + V », chaîne exacte
@@ -1111,10 +1160,7 @@ def _keybinds_user_lua(settings=None):
 def _write_keybinds_lua(settings=None):
     """Réécrit hypr/keybinds-user.lua atomiquement (remplacement complet)."""
     content = _keybinds_user_lua(settings)
-    tmp = KEYBINDS_USER_LUA + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(content)
-    os.replace(tmp, KEYBINDS_USER_LUA)
+    _atomic_write(KEYBINDS_USER_LUA, content)
     return {"ok": True}
 
 
@@ -1130,7 +1176,7 @@ def _post_keybinds(body):
         return {"ok": False, "error": "bind introuvable"}
     if not command:
         return {"ok": False, "error": "commande vide"}
-    settings = _read_settings()
+    settings = _read_settings(for_write=True)
     # Migration matérialisée à l'écriture (jamais pendant un GET) : les
     # anciens ids .conf encore présents deviennent des ids courants, les
     # ids inconnus sont conservés tels quels.
@@ -1141,33 +1187,31 @@ def _post_keybinds(body):
     _write_keybinds_lua(settings)
     # Reload complet : hl.bind ne peut PAS surcharger un bind par `eval`
     # (il en ajouterait un second sur le même combo).
-    subprocess.run(["hyprctl", "reload"], capture_output=True, timeout=10)
-    return {"ok": True}
+    return {"ok": True, "reloaded": _hyprctl_reload()}
 
 
 def _post_keybinds_reset():
     """Supprime tous les overrides de binds puis réécrit le Lua."""
-    settings = _read_settings()
+    settings = _read_settings(for_write=True)
     settings["keybinds"] = {}
     _write_settings(settings)
     _write_keybinds_lua(settings)
-    subprocess.run(["hyprctl", "reload"], capture_output=True, timeout=10)
-    return {"ok": True}
+    return {"ok": True, "reloaded": _hyprctl_reload()}
 
 
 # ---------------------------------------------------------------------------
 # POST handlers
 # ---------------------------------------------------------------------------
 def _post_veille(body):
-    settings = _read_settings()
+    settings = _read_settings(for_write=True)
     idle = _section(settings, "idle")
-    enabled = guard.opt_bool(body, "enabled", bool(idle.get("enabled", True)))
+    enabled = guard.opt_bool(body, "enabled", idle.get("enabled") if isinstance(idle.get("enabled"), bool) else True)
     dim_min, lock_min, off_min, suspend_min = (
         max(1, int(guard.opt_num(body, key, _safe_minutes(idle.get(key), dflt),
                                  lo=0, hi=10080)))
         for key, dflt in (("dim_min", 3), ("lock_min", 5),
                           ("off_min", 7), ("suspend_min", 15)))
-    settings["idle"] = {
+    settings["idle"] = {**idle,
         "enabled": enabled,
         "dim_min": dim_min,
         "lock_min": lock_min,
@@ -1186,14 +1230,15 @@ def _post_veille(body):
                 .replace("{SUSPEND}", str(suspend_min * 60)))
     else:
         conf = HYPRIDLE_TEMPLATE_LOCK_ONLY
-    tmp = HYPRIDLE_CONF + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        f.write(conf)
-    os.replace(tmp, HYPRIDLE_CONF)
+    _atomic_write(HYPRIDLE_CONF, conf)
 
     # restart hypridle : pkill systématique, relance TOUJOURS (même si
     # idle désactivé — lock au capot dépend de lock_cmd)
-    subprocess.run(["pkill", "-x", "hypridle"], capture_output=True, timeout=5)
+    try:
+        subprocess.run(["pkill", "-u", str(os.getuid()), "-x", "hypridle"],
+                       capture_output=True, timeout=5)
+    except Exception:
+        pass
     try:
         devnull = open(os.devnull, "w")
         subprocess.Popen(["hypridle"], stdout=devnull, stderr=devnull,
@@ -1211,17 +1256,20 @@ def _post_palette(body):
 
 
 def _post_palette_locked(body):
-    settings = _read_settings()
+    settings = _read_settings(for_write=True)
     pal = _section(settings, "palette")
     hexcol = r"#[0-9a-fA-F]{6}(?:[0-9a-fA-F]{2})?"
     mode = guard.opt_str(body, "mode", None, max_len=16,
                          pattern=r"[a-z][a-z0-9_-]{0,15}")
-    mode = mode if mode is not None else pal.get("mode", "auto")
+    mode = mode if mode is not None else (
+        pal.get("mode") if isinstance(pal.get("mode"), str) else "auto")
     accent = guard.opt_str(body, "accent", None, max_len=9, pattern=hexcol)
-    accent = accent if accent is not None else pal.get("accent", "#88aaee")
+    accent = accent if accent is not None else (
+        pal.get("accent") if isinstance(pal.get("accent"), str) else "#88aaee")
     accent2 = guard.opt_str(body, "accent2", None, max_len=9, pattern=hexcol)
-    accent2 = accent2 if accent2 is not None else pal.get("accent2", "#aa88ff")
-    settings["palette"] = {"mode": mode, "accent": accent, "accent2": accent2}
+    accent2 = accent2 if accent2 is not None else (
+        pal.get("accent2") if isinstance(pal.get("accent2"), str) else "#aa88ff")
+    settings["palette"] = {**pal, "mode": mode, "accent": accent, "accent2": accent2}
     _write_settings(settings)
     return None          # theme-apply lancé par l'appelant, hors verrou
 
@@ -1234,7 +1282,7 @@ def _post_clock(body):
 
 
 def _post_clock_locked(body):
-    settings = _read_settings()
+    settings = _read_settings(for_write=True)
     clk = _section(settings, "clock")
     # Seuls les champs « {:spec} » sont admis : un « {0.__class__…} » dans un
     # format passé à str.format() lirait des attributs d'objets Python.
@@ -1242,10 +1290,11 @@ def _post_clock_locked(body):
         body, "waybar_format", None, max_len=200, strip=False,
         pattern=r"(?:[^{}]|\{:[^{}]*\})*")
     if waybar_format is None:
-        waybar_format = clk.get("waybar_format", "\uf5d4  {:%H:%M   %d %b}")
-    lock_24h = guard.opt_bool(body, "lock_24h", bool(clk.get("lock_24h", True)))
-    lock_date = guard.opt_bool(body, "lock_date", bool(clk.get("lock_date", True)))
-    settings["clock"] = {
+        waybar_format = clk.get("waybar_format") if isinstance(
+            clk.get("waybar_format"), str) else "\uf5d4  {:%H:%M   %d %b}"
+    lock_24h = guard.opt_bool(body, "lock_24h", clk.get("lock_24h") if isinstance(clk.get("lock_24h"), bool) else True)
+    lock_date = guard.opt_bool(body, "lock_date", clk.get("lock_date") if isinstance(clk.get("lock_date"), bool) else True)
+    settings["clock"] = {**clk,
         "waybar_format": waybar_format,
         "lock_24h": lock_24h,
         "lock_date": lock_date,
@@ -1260,17 +1309,18 @@ def _post_clock_locked(body):
 
 
 def _post_cc(body):
-    settings = _read_settings()
+    settings = _read_settings(for_write=True)
     cc = _section(settings, "cc")
-    cava = guard.opt_bool(body, "cava", bool(cc.get("cava", True)))
+    cava = guard.opt_bool(body, "cava", cc.get("cava") if isinstance(cc.get("cava"), bool) else True)
     # ocr_lang finit en argument `-l` de tesseract : codes de langue seulement.
     ocr_lang = guard.opt_str(
         body, "ocr_lang", None, max_len=64,
         pattern=r"[A-Za-z0-9_]{2,16}(?:\+[A-Za-z0-9_]{2,16}){0,3}")
     if ocr_lang is None:
-        ocr_lang = cc.get("ocr_lang", "fra")
-    cover_art = guard.opt_bool(body, "cover_art", bool(cc.get("cover_art", True)))
-    settings["cc"] = {"cava": cava, "ocr_lang": ocr_lang, "cover_art": cover_art}
+        ocr_lang = cc.get("ocr_lang") if isinstance(
+            cc.get("ocr_lang"), str) else "fra"
+    cover_art = guard.opt_bool(body, "cover_art", cc.get("cover_art") if isinstance(cc.get("cover_art"), bool) else True)
+    settings["cc"] = {**cc, "cava": cava, "ocr_lang": ocr_lang, "cover_art": cover_art}
     _write_settings(settings)
     return {"ok": True}
 
@@ -1296,9 +1346,11 @@ def _bar_read():
             data = json.load(fh)
     except (OSError, ValueError) as exc:
         return {"ok": False, "error": "bar.json illisible : %s" % exc}
-    bar = data.get("bar") or {}
-    app = data.get("appearance") or {}
-    run = data.get("runningApps") or {}
+    if not isinstance(data, dict):
+        return {"ok": False, "error": "bar.json : objet attendu à la racine"}
+    bar = data.get("bar") if isinstance(data.get("bar"), dict) else {}
+    app = data.get("appearance") if isinstance(data.get("appearance"), dict) else {}
+    run = data.get("runningApps") if isinstance(data.get("runningApps"), dict) else {}
     return {
         "ok": True,
         "path": BAR_JSON,
@@ -1368,7 +1420,7 @@ def _post_lang(body):
     mode = guard.opt_str(body, "mode", None, max_len=4)
     if mode not in ("ja", "fr"):
         return {"ok": False, "error": "mode invalide (ja|fr)"}
-    settings = _read_settings()
+    settings = _read_settings(for_write=True)
     settings["lang"] = {"mode": mode}
     _write_settings(settings)
     # apply-lang.sh en arrière-plan : les renameworkspace prennent
@@ -1461,25 +1513,30 @@ def _post_system(body):
     Plus aucun .conf n'est modifié : hypr/keybinds-user.lua est la surcouche
     unique, rechargée par `hyprctl reload` (qui relit hyprland.lua → dofile).
     """
+    current = _read_system()
     system = {
-        "gaps_in": max(0, min(30, _safe_int(body.get("gaps_in"), 5))),
-        "gaps_out": max(0, min(50, _safe_int(body.get("gaps_out"), 10))),
-        "rounding": max(0, min(30, _safe_int(body.get("rounding"), 12))),
-        "animations": guard.opt_bool(body, "animations", True),
+        "gaps_in": int(guard.opt_num(body, "gaps_in", current["gaps_in"],
+                                     lo=0, hi=30)),
+        "gaps_out": int(guard.opt_num(body, "gaps_out", current["gaps_out"],
+                                      lo=0, hi=50)),
+        "rounding": int(guard.opt_num(body, "rounding", current["rounding"],
+                                      lo=0, hi=30)),
+        "animations": guard.opt_bool(body, "animations", current["animations"]),
     }
-    settings = _read_settings()
+    settings = _read_settings(for_write=True)
     settings["system"] = system
     _write_settings(settings)
     _write_keybinds_lua(settings)
-    subprocess.run(["hyprctl", "reload"], capture_output=True, timeout=10)
-    return {"ok": True, "system": _read_system()}
+    return {"ok": True, "reloaded": _hyprctl_reload(),
+            "system": _read_system()}
 
 
 def _post_wallpaper(body=None):
     """Ouvre le sélecteur de wallpaper (toggle, comme le keybind SUPER+Y)."""
     try:
-        subprocess.run(["bash", "-c", os.path.join(HOME, ".config", "wp", "wp.sh")],
-                       timeout=3)
+        wp = os.path.join(HOME, ".config", "wp", "wp.sh")
+        cmd = [wp] if os.access(wp, os.X_OK) else ["bash", wp]
+        subprocess.run(cmd, timeout=3)
         return {"ok": True}
     except Exception:
         return {"ok": False}
@@ -1494,9 +1551,10 @@ class Handler(guard.GuardMixin, BaseHTTPRequestHandler):
     # ── Garde (cc/sasquatch_guard.py) ─────────────────────────────────────
     # TOUT POST exige le token (écritures settings.json / hypridle / Lua /
     # hyprctl reload / theme-apply / arrêt). GET sensible : /api/keybinds
-    # expose les commandes shell des raccourcis (le panneau envoie le token).
+    # expose les commandes shell des raccourcis (le panneau envoie le token) ;
+    # /api/state renvoie settings.json entier, overrides inclus : même garde.
     # Les autres GET restent libres : Host/Origin bloquent le DNS-rebinding.
-    SENSITIVE_GET = frozenset({"/api/keybinds"})
+    SENSITIVE_GET = frozenset({"/api/keybinds", "/api/state"})
 
     def log_message(self, fmt, *args):
         pass
