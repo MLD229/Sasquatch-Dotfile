@@ -338,8 +338,11 @@ class Handler(guard.GuardMixin, BaseHTTPRequestHandler):
     # Les GET d'image (/albumart, /api/wallpaper/thumb) restent libres : un
     # <Image source=…> QML ne peut pas porter d'en-tête. Host/Origin les
     # protègent quand même (DNS-rebinding).
+    # /api/playlist/list aussi : chemins et titres de la file, même
+    # famille que library (les clients Api.qml/pl envoient déjà le token).
     SENSITIVE_GET = frozenset({"/api/notes", "/api/notifications",
-                               "/api/tasks", "/api/playlist/library"})
+                               "/api/tasks", "/api/playlist/library",
+                               "/api/playlist/list"})
     # Pont navigateur : l'extension envoie {"token": …} dans le corps et une
     # Origin chrome-extension:// ; corps limité à 64 Kio (titre/URL/position).
     BODY_TOKEN_POST = frozenset({"/api/music/web"})

@@ -22,6 +22,7 @@ dossier » permet donc de naviguer dans un dossier SOUS la racine MPD
 
 import math
 import os
+import tempfile
 import subprocess
 import threading
 
@@ -135,10 +136,12 @@ def _mpd_playlistinfo():
             tracks, cur = [], None
             while True:
                 line = _mpd_readline(f)
-                if line == "OK" or line == "":
+                if line == "OK":
                     break
-                if line.startswith("ACK"):
-                    return []
+                if line == "" or line.startswith("ACK"):
+                    # EOF/ACK en pleine réponse : liste tronquée ≠ file
+                    # vide (même règle que _read_response).
+                    return None
                 if line.startswith("file: "):
                     if cur is not None:
                         tracks.append(cur)
@@ -165,7 +168,7 @@ def _mpd_playlistinfo():
         finally:
             s.close()
     except Exception:
-        return []
+        return None
 
 
 def _title_of(track):
@@ -221,6 +224,8 @@ def playlist_list():
         return {"ok": False, "error": "MPD injoignable", "tracks": []}
     cur = _int(st.get("song"), -1)
     tracks = _mpd_playlistinfo()
+    if tracks is None:
+        return {"ok": False, "error": "MPD injoignable", "tracks": []}
     out = []
     for t in tracks:
         pos = _int(t.get("pos"), -1)
@@ -353,17 +358,31 @@ def get_folder():
 
 
 def set_folder(folder):
-    folder = os.path.expanduser((folder or "").strip())
-    if not folder or not os.path.isdir(folder):
+    raw = (folder or "").strip()
+    if not raw:
+        return {"ok": False, "error": "dossier introuvable"}
+    folder = os.path.abspath(os.path.expanduser(raw))
+    if not os.path.isdir(folder):
         return {"ok": False, "error": "dossier introuvable"}
     try:
         os.makedirs(os.path.dirname(FOLDER_STATE), exist_ok=True)
-        tmp = FOLDER_STATE + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            f.write(folder + "\n")
-        os.replace(tmp, FOLDER_STATE)
+        # mkstemp imprévisible : le tmp fixe suivait un symlink planté.
+        fd, tmp = tempfile.mkstemp(dir=os.path.dirname(FOLDER_STATE),
+                                   prefix=".playlist_folder.")
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(folder + "\n")
+                f.flush()
+                os.fsync(f.fileno())
+            os.replace(tmp, FOLDER_STATE)
+        except BaseException:
+            try:
+                os.unlink(tmp)
+            except OSError:
+                pass
+            raise
     except OSError:
-        return {"ok": False, "error": "état illisible"}
+        return {"ok": False, "error": "état non inscriptible"}
     return {"ok": True, "folder": folder}
 
 

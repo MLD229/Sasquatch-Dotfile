@@ -50,7 +50,7 @@ if window_open; then
 fi
 
 # Purge des instances quickshell orphelines de ce panneau.
-pkill -f "[q]uickshell.*pl/main.qml" >/dev/null 2>&1 || true
+pkill -u "$(id -u)" -f "[q]uickshell.*pl/main.qml" >/dev/null 2>&1 || true
 
 # Garantir le serveur backend (service systemd user, idempotent).
 if ! systemctl --user is-active --quiet sasquatch-cc; then
@@ -98,6 +98,11 @@ except Exception:
 hyprctl eval "hl.window_rule({match = {title = \"^(Sasquatch Playlist)\$\"}, move = \"$X $Y\"})" >/dev/null 2>&1
 # NOTE : la règle runtime s'accumule jusqu'au reload (dernière gagnante, position
 # identique à chaque ouverture → sans effet fonctionnel). Comportement assumé.
+
+if ! command -v quickshell >/dev/null 2>&1; then
+    notify-send "Playlist" "quickshell introuvable — panneau non lancé" -t 3000
+    exit 1
+fi
 
 # Lance le panneau (exec : pas de bash permanent pendant l'ouverture)
 exec quickshell -p "$SCRIPT_DIR/main.qml"
