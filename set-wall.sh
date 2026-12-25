@@ -10,6 +10,10 @@
 set -u
 WALL="${1:-}"
 
-[ -f "$WALL" ] || { echo "Usage: $0 <image>" >&2; exit 1; }
+[ -f "$WALL" ] && [ $# -eq 1 ] || { echo "Usage: $0 <image>" >&2; exit 1; }
+[ -x ~/.config/cc/apply-wallpaper.sh ] || {
+    echo "set-wall: ~/.config/cc/apply-wallpaper.sh introuvable (install.sh lancé ?)" >&2
+    exit 1
+}
 
 ~/.config/cc/apply-wallpaper.sh "$WALL"

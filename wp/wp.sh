@@ -36,7 +36,7 @@ if window_open; then
 fi
 
 # Purge des instances quickshell orphelines de ce panneau.
-pkill -f "[q]uickshell.*wp/main.qml" >/dev/null 2>&1 || true
+pkill -u "$UID" -f "[q]uickshell.*wp/main.qml" >/dev/null 2>&1 || true
 
 # Garantir le serveur backend (service systemd user, idempotent).
 if ! systemctl --user is-active --quiet sasquatch-cc; then
@@ -60,6 +60,10 @@ if [ "$server_up" -ne 1 ]; then
     exit 1
 fi
 
+if ! command -v quickshell >/dev/null 2>&1; then
+    notify-send "Wallpaper" "quickshell introuvable — panneau impossible" -t 3000
+    exit 1
+fi
 quickshell -p "$SCRIPT_DIR/main.qml" &
 QS_PID=$!
 

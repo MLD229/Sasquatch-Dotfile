@@ -13,7 +13,7 @@ margin=10
 icons=1
 max-icon-size=32
 
-font=JetBrains Mono 12
+font=JetBrainsMono Nerd Font 12
 format=<b>%s</b>\n%b
 
 default-timeout=4000

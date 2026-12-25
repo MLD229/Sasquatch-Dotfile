@@ -25,7 +25,8 @@ set -u
 # ── Environnement (auto-détection) ────────────────────────────────
 export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 if [ -z "${WAYLAND_DISPLAY:-}" ]; then
-    WAYLAND_DISPLAY=$(ls "$XDG_RUNTIME_DIR"/wayland-* 2>/dev/null | head -1 | xargs -r basename)
+    # Exclure les .lock : wayland-1.lock n'est pas un display.
+    WAYLAND_DISPLAY=$(ls "$XDG_RUNTIME_DIR"/wayland-* 2>/dev/null | grep -v '\.lock$' | head -1 | xargs -r basename)
     export WAYLAND_DISPLAY
 fi
 if [ -z "${HYPRLAND_INSTANCE_SIGNATURE:-}" ]; then
@@ -80,8 +81,11 @@ if [ "$EXPLICIT" -eq 1 ]; then
     # set-wall.sh appelle ce script directement et le fond revenait à l'ancien
     # au login suivant. Atomique, préserve le reste de config.ini.
     WALL="$WALL" CONFIG_INI="$CONFIG_INI" python3 - <<'PYEOF' || echo "apply-wallpaper: config.ini non persisté" >&2
-import os
+import os, sys, tempfile
 wall, cfg = os.environ["WALL"], os.environ["CONFIG_INI"]
+if "\n" in wall or "\r" in wall:
+    # Un chemin avec saut de ligne injecterait des clés dans config.ini.
+    sys.exit(1)
 try:
     lines = open(cfg).readlines()
 except OSError:
@@ -103,10 +107,21 @@ if not wf:
     out.append(f"folder = {os.path.dirname(wall)}\n")
 if not ww:
     out.append(f"wallpaper = {wall}\n")
-os.makedirs(os.path.dirname(cfg), exist_ok=True)
-with open(cfg + ".tmp", "w") as f:
-    f.writelines(out)
-os.replace(cfg + ".tmp", cfg)
+parent = os.path.dirname(cfg)
+os.makedirs(parent, exist_ok=True)
+fd, tmp = tempfile.mkstemp(dir=parent, prefix=".config-", suffix=".tmp")
+try:
+    with os.fdopen(fd, "w") as f:
+        f.writelines(out)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, cfg)
+except OSError:
+    try:
+        os.unlink(tmp)
+    except OSError:
+        pass
+    raise
 PYEOF
 fi
 if [ -z "$WALL" ] || [ ! -f "$WALL" ]; then
@@ -115,9 +130,9 @@ if [ -z "$WALL" ] || [ ! -f "$WALL" ]; then
 fi
 
 # ── 1. Tuer les hyprpaper orphelins + attendre la mort réelle ──────
-pkill -x hyprpaper 2>/dev/null
+pkill -u "$UID" -x hyprpaper 2>/dev/null
 for _ in $(seq 1 20); do
-    pgrep -x hyprpaper >/dev/null 2>&1 || break
+    pgrep -u "$UID" -x hyprpaper >/dev/null 2>&1 || break
     sleep 0.1
 done
 
@@ -145,7 +160,7 @@ if command -v systemd-run >/dev/null 2>&1; then
     done
 fi
 if [ "$HP_STARTED" -ne 1 ]; then
-    pkill -x hyprpaper 2>/dev/null
+    pkill -u "$UID" -x hyprpaper 2>/dev/null
     rm -f "$SOCK"
     hyprpaper >/dev/null 2>&1 8>&- &
     HP_PID=$!

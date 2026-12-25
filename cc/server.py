@@ -340,9 +340,14 @@ class Handler(guard.GuardMixin, BaseHTTPRequestHandler):
     # protègent quand même (DNS-rebinding).
     # /api/playlist/list aussi : chemins et titres de la file, même
     # famille que library (les clients Api.qml/pl envoient déjà le token).
+    # /api/wallpapers + random + lumgrid : chemins du dossier/fond courant,
+    # même famille que playlist/list (clients wp/Studio/Theme/sidebar
+    # envoient déjà le token).
     SENSITIVE_GET = frozenset({"/api/notes", "/api/notifications",
                                "/api/tasks", "/api/playlist/library",
-                               "/api/playlist/list"})
+                               "/api/playlist/list", "/api/wallpapers",
+                               "/api/wallpaper/random",
+                               "/api/wallpaper/lumgrid"})
     # Pont navigateur : l'extension envoie {"token": …} dans le corps et une
     # Origin chrome-extension:// ; corps limité à 64 Kio (titre/URL/position).
     BODY_TOKEN_POST = frozenset({"/api/music/web"})

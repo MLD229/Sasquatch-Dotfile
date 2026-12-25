@@ -19,6 +19,7 @@ import os
 import random
 import re
 import subprocess
+import tempfile
 import threading
 
 from config import RUNTIME_DIR
@@ -96,10 +97,22 @@ def _write_config(folder, wallpaper):
         try:
             parent = os.path.dirname(CONFIG_INI)
             os.makedirs(parent, exist_ok=True)
-            tmp = CONFIG_INI + ".tmp"
-            with open(tmp, "w") as f:
-                f.writelines(out)
-            os.replace(tmp, CONFIG_INI)
+            # mkstemp imprévisible : un tmp fixe suivrait un symlink planté
+            # (même famille que settings/sidebar/playlist).
+            fd, tmp = tempfile.mkstemp(dir=parent, prefix=".config-",
+                                       suffix=".tmp")
+            try:
+                with os.fdopen(fd, "w") as f:
+                    f.writelines(out)
+                    f.flush()
+                    os.fsync(f.fileno())
+                os.replace(tmp, CONFIG_INI)
+            except OSError:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+                raise
             return True
         except OSError:
             return False
@@ -139,6 +152,9 @@ def random_wallpaper():
 def set_folder(folder):
     """Mémorise le dossier choisi (écrit config.ini folder=) + liste."""
     folder = os.path.expanduser((folder or "").strip())
+    if folder:
+        # Absolu : un relatif persisté serait relu depuis le cwd du serveur.
+        folder = os.path.abspath(folder)
     if not folder or not os.path.isdir(folder):
         return {"ok": False, "error": "dossier introuvable"}
     if not _write_config(folder, None):
@@ -150,11 +166,17 @@ def apply_wallpaper(path):
     """Applique un wallpaper : config.ini + apply-wallpaper.sh (hyprpaper
     direct, plus de dépendance waypaper) + theme-apply.sh (palette)."""
     path = os.path.expanduser((path or "").strip())
+    if path:
+        path = os.path.abspath(path)
     if not path or not os.path.isfile(path):
         return {"ok": False, "error": "fichier introuvable"}
+    script = os.path.expanduser("~/.config/cc/apply-wallpaper.sh")
+    # Vérifier le script AVANT d'écrire config.ini : sinon un apply
+    # impossible laisse config et écran désynchronisés.
+    if not os.access(script, os.X_OK):
+        return {"ok": False, "error": "apply-wallpaper.sh introuvable"}
     if not _write_config(os.path.dirname(path), path):
         return {"ok": False, "error": "config illisible"}
-    script = os.path.expanduser("~/.config/cc/apply-wallpaper.sh")
     try:
         proc = subprocess.Popen(
             [script, path],
@@ -168,6 +190,9 @@ def apply_wallpaper(path):
     return {"ok": True}
 
 
+_PICK_LOCK = threading.Lock()
+
+
 def pick_path(kind):
     """Sélecteur natif zenity (le serveur a DISPLAY/WAYLAND via le manager).
     kind: "folder" → dossier, sinon fichier. Renvoie {ok, path}."""
@@ -177,10 +202,16 @@ def pick_path(kind):
     else:
         cmd = ["zenity", "--file-selection",
                "--title=Choisir un fond d'écran"]
+    # Un seul sélecteur à la fois : deux zenity empilés (double clic,
+    # autre client) se volent le focus et le premier choix écrase le second.
+    if not _PICK_LOCK.acquire(blocking=False):
+        return {"ok": False, "error": "sélecteur déjà ouvert"}
     try:
         proc = subprocess.run(cmd, capture_output=True, text=True, timeout=180)
     except (OSError, subprocess.TimeoutExpired):
         return {"ok": False, "error": "zenity indisponible"}
+    finally:
+        _PICK_LOCK.release()
     path = proc.stdout.strip()
     if proc.returncode != 0 or not path:
         return {"ok": False, "error": "annulé"}
@@ -208,8 +239,20 @@ def thumbnail(path):
     path = os.path.expanduser((path or "").strip())
     if not path or not os.path.isfile(path):
         return None
+    # Route sans token (un <Image> QML ne porte pas d'en-tête) : borner aux
+    # images du picker — enfants directs du dossier courant, ou le fond
+    # courant (Studio). Sans ça, tout processus local pouvait faire
+    # miniaturiser n'importe quelle image du disque (photos perso incluses).
+    # Comparaison lexicale (abspath, pas realpath) : un symlink rangé dans
+    # le dossier reste servi, comme list_wallpapers le liste.
+    folder, current = _read_config()
+    apath = os.path.abspath(path)
+    in_folder = bool(folder) and os.path.dirname(apath) == os.path.abspath(folder)
+    is_current = bool(current) and apath == os.path.abspath(current)
+    if not (in_folder or is_current):
+        return None
     try:
-        from PIL import Image
+        from PIL import Image, ImageOps
     except ImportError:
         return None
     try:
@@ -248,15 +291,26 @@ def thumbnail(path):
                     src.draft("RGB", (THUMB_SIZE[0] * 2, THUMB_SIZE[1] * 2))
                 except Exception:
                     pass
-                src.thumbnail(THUMB_SIZE, resample)
+                # EXIF comme lumgrid : une photo portrait ne doit pas
+                # apparaître couchée dans le filmstrip.
+                img = ImageOps.exif_transpose(src)
+                img.thumbnail(THUMB_SIZE, resample)
                 buf = io.BytesIO()
-                src.convert("RGB").save(buf, "JPEG", quality=82)
+                img.convert("RGB").save(buf, "JPEG", quality=82)
             data = buf.getvalue()
             # Atomique : un lecteur hors verrou ne doit pas lire un JPEG tronqué.
-            tmp = out_path + ".tmp"
-            with open(tmp, "wb") as f:
-                f.write(data)
-            os.replace(tmp, out_path)
+            fd, tmp = tempfile.mkstemp(dir=THUMB_DIR, prefix=".thumb-",
+                                       suffix=".tmp")
+            try:
+                with os.fdopen(fd, "wb") as f:
+                    f.write(data)
+                os.replace(tmp, out_path)
+            except OSError:
+                try:
+                    os.unlink(tmp)
+                except OSError:
+                    pass
+                raise
             return data
         except Exception:
             return None

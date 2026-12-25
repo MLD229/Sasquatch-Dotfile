@@ -9,7 +9,7 @@ set -u
 # On ATTEND (flock -w) au lieu de sortir : si deux wallpapers sont appliqués en
 # rafale, le second attend que le premier finisse puis applique le sien — avec
 # l'ancien `flock -n || exit 0` le dernier choix était perdu (jamais appliqué).
-RUNDIR="${XDG_RUNTIME_DIR:-/tmp}"
+RUNDIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
 exec 9>"$RUNDIR/sasquatch-theme.lock"
 if ! flock -w 20 9; then
     # Un apply bloqué ne doit pas avaler silencieusement le nouveau wallpaper.
