@@ -721,6 +721,23 @@ if systemctl --user enable --now sasquatch-bar 2>/dev/null; then
 else
     warning "sasquatch-bar non activé (pas de session) — bar.sh la lance au besoin"
 fi
+
+# ─── Hôte fond d'écran Quickshell (cc/background) ───────────────────────
+# Sans ce lien + enable, les widgets placés sur le fond (Studio) n'étaient
+# JAMAIS affichés sur une installation neuve : sasquatch-bg.service existait
+# dans le dépôt mais rien ne l'installait ni ne le démarrait (audit CC du
+# 2026-12-25). Même modèle que sasquatch-bar : service = seule autorité,
+# background.sh ne fait que le piloter (toggle/status).
+header "Hôte fond d'écran Quickshell (cc/background)"
+link "$DOTDIR/cc/background/sasquatch-bg.service" "$SD_USER/sasquatch-bg.service"
+chmod +x "$DOTDIR/cc/background/background.sh"
+systemctl --user daemon-reload 2>/dev/null || true
+if systemctl --user enable --now sasquatch-bg 2>/dev/null; then
+    success "sasquatch-bg (service user) activé — widgets du fond affichés"
+else
+    warning "sasquatch-bg non activé (pas de session) — autostart.sh le démarrera au login"
+fi
+
 # Gardes des scripts de thème / de langue : ils ne doivent plus JAMAIS lancer
 # waybar (c'était le lanceur du login et de chaque changement de wallpaper :
 # c'est ce qui la faisait « revenir »). Vérification, pas de correction
@@ -765,7 +782,7 @@ systemctl --user is-enabled --quiet aiko.service && \
 header "Permissions des scripts"
 _chmod_ok=1
 for _pat in scripts/*.sh hypr/scripts/*.sh rofi/scripts/*.sh cc/*.sh \
-            cc/bar/*.sh cc/sidebar/*.sh aiko/*.sh settings/*.sh pl/*.sh \
+            cc/bar/*.sh cc/background/*.sh cc/sidebar/*.sh aiko/*.sh settings/*.sh pl/*.sh \
             wp/*.sh subpage/*.sh subpage/*.py subpage/tests/*.sh set-wall.sh; do
     # Glob sans correspondance = motif littéral passé à chmod = échec visible.
     chmod +x "$DOTDIR"/$_pat || _chmod_ok=0

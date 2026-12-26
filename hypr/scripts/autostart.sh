@@ -39,8 +39,14 @@ systemctl --user restart sasquatch-cc 2>/dev/null || true
 # hiragana, mais placeable/retirable via le Studio. Le script est archivé
 # dans _archive/waybar/scripts/, plus rien ne le lance.
 
-# ── Bar ──────────────────────────────────────
-# cc/bar (Quickshell) est lancée par son service sasquatch-bar (systemd user).
+# ── Bar + hôte fond d'écran ─────────────────
+# cc/bar et cc/background (Quickshell) sont lancés par leurs services
+# sasquatch-bar / sasquatch-bg (systemd user, activés par install.sh).
+# Filet pour sasquatch-bg : sur une install antérieure au lien du service
+# (ou si l'enable a échoué hors session), ce start affiche quand même les
+# widgets du fond ; sans effet si le service tourne déjà. L'env Wayland
+# est importé plus haut, ce dont Quickshell a besoin.
+systemctl --user start sasquatch-bg 2>/dev/null &
 
 # ── Notifications ────────────────────────────
 # Gardes singleton (mako/polkit/hypridle/playerctld/wl-paste ci-dessous) :
