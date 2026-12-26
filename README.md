@@ -73,7 +73,7 @@ Sans ça : `iwctl station wlan0 connect <SSID>` associe le WiFi mais aucune IP n
 | [Quickshell](https://github.com/Quickshell/Quickshell) | Widget system — Control Center, Settings, Aiko, Playlist, wallpaper picker |
 | [Rofi](https://github.com/lbonn/rofi) | Launcher, powermenu, OSD, aide-mémoire |
 | [Mako](https://github.com/emersion/mako) | Notifications |
-| [Fcitx5 + Mozc](https://github.com/fcitx/fcitx5) | Japanese input method (IME, `Ctrl+Shift+1`) |
+| [Fcitx5 + Mozc](https://github.com/fcitx/fcitx5) | Japanese input method (IME, `Ctrl+Espace` / `Super+Espace`) |
 | [Kitty + Fish + Starship](https://github.com/kovidgoyal/kitty) | Terminal / Shell / Prompt |
 | [Hyprlock / Hypridle](https://github.com/hyprwm/hyprlock) | Lock screen (musique) / idle |
 | [MPD + cava + songrec](https://musicpd.org/) | Local music server + equalizer + Shazam |
@@ -87,7 +87,7 @@ Sans ça : `iwctl station wlan0 connect <SSID>` associe le WiFi mais aucune IP n
     <h2>• screenshots •</h2>
 </div>
 
-### 🎨 Thème adaptative (v2)
+### 🎨 Thème adaptatif (v2)
 
 **Le wallpaper pilote toute l'interface — horloge flottante... 
 ![image](screenshots/adaptative-v2-betta.png)
@@ -165,9 +165,9 @@ les anciens `hypr/keybinds.conf` et `hypr/conf.d/*.conf` sont archivés dans `_a
 | **Super + H** | Obsidian (toggle, float) |
 | **Super + Z / Shift+Z / Ctrl+Z** | Focus / déplacer / resize (Z,S,Q,D = haut,bas,gauche,droite) |
 | **Super + 1..5 / Shift+1..5** | Workspace / déplacer vers workspace |
-| **Super + ←/→ / molette** | Workspace précédent/suivant (boucle 1↔10) |
+| **Super + ←/→ / molette** | Workspace précédent/suivant (borné 1–10, sans boucle) ; **Super+Shift+←/→** déplace la fenêtre active de même |
 | **Super + Y** | Sélecteur de fonds d'écran (thème dynamique) |
-| **Ctrl+Shift+1** | Bascule IME japonais |
+| **Ctrl+Espace / Super+Espace** | Bascule IME japonais (TriggerKeys fcitx5) |
 | **XF86Audio\*** / **XF86MonBrightness\*** | Volume / luminosité + OSD |
 | **Print / Super+Print** | Screenshot plein écran / zone |
 
@@ -183,9 +183,10 @@ bordures Hyprland, hyprlock, mako, rofi, CC, settings, fastfetch.
   clair, accent = couleur vive du fond, accent2 = complémentaire.
 - `scripts/theme-apply.sh` orchestre (verrou `flock`, rechargements sans flash).
 - Zones retintées entre markers `SASQUATCH-PALETTE-BEGIN/END` dans 6 fichiers (kitty, hyprlock, mako, rofi, fastfetch, CC), plus `hypr/theme.lua` généré pour les bordures.
-- **Hook auto** : `~/.config/waypaper/config.ini` →
-  `post_command = ~/.config/scripts/theme-apply.sh $wallpaper`
-- Manuelle : `./set-wall.sh <image>` change le wallpaper ET applique le thème.
+- **Chaîne d'application** : le picker (`Super+Y`) et `./set-wall.sh <image>`
+  passent par `cc/apply-wallpaper.sh` (hyprpaper direct, plus de dépendance
+  waypaper) qui enchaîne `theme-apply.sh`. `~/.config/waypaper/config.ini`
+  ne sert plus que de mémoire (dossier du picker + fond courant).
 
 </details>
 
@@ -228,7 +229,7 @@ Sasquatch-Dotfile/
 ├── cc/            ← Control Center (Super+G) : dashboard perf, now-playing,
 │                   Shazam, screenshot ; service user permanent `sasquatch-cc`
 ├── fastfetch/     ← logo + palette dynamique (bloc SASQUATCH-PALETTE)
-├── fcitx5/        ← IME japonais (bascule Ctrl+Shift+1, optionnel)
+├── fcitx5/        ← IME japonais (bascule Ctrl+Espace, optionnel)
 ├── fish/          ← config.fish (alias, MPD_HOST socket user)
 ├── hypr/          ← hyprland.lua (source unique), hypridle/hyprlock/
 │                   hyprpaper.conf + scripts (autostart, lock-ja, media-ctl…)
@@ -243,6 +244,13 @@ Sasquatch-Dotfile/
 ├── starship.toml
 ├── subpage/       ← Subpage (Super+S) : special workspace + décoration Quickshell
 ├── themes/        ← GTK + Qt (voir settings.ini/kdeglobals pour les thèmes demandés)
+├── docs/          ← briefs/rapports historiques des sessions de dev (non maintenus)
+├── mimeapps.list  ← applications par défaut (types MIME)
+├── requirements   ← liste des dépendances (source de vérité avec install.sh)
+├── screenshots/   ← captures du README
+├── Sasquatch-Files/ ← vault de documentation historique (144 fichiers, non maintenu)
+├── set-wall.sh    ← changer le fond + appliquer le thème en une commande
+├── tests/         ← tests garde/token des serveurs locaux
 ├── _archive/      ← ancien code conservé en retour arrière (waybar, hypr-conf) — non utilisé
 └── wp/            ← Sélecteur de fonds d'écran (Super+Y) : grille + 🎲 aléatoire
 ```
