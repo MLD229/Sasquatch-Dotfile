@@ -20,10 +20,35 @@ Item {
     readonly property bool empty: host.instanceCount === 0
     signal openStudio()
 
-    WidgetHost {
-        id: host
+    Flickable {
+        id: flick
         anchors.fill: parent
-        host: "cc"
+        clip: true
+        // Molette seule : les glissés restent aux contrôles des widgets.
+        interactive: false
+        boundsBehavior: Flickable.StopAtBounds
+        contentWidth: width
+        contentHeight: homePage.empty ? height : host.contentHeight
+        onContentHeightChanged: returnToBounds()
+        onHeightChanged: returnToBounds()
+
+        WidgetHost {
+            id: host
+            width: flick.width
+            height: flick.contentHeight
+            host: "cc"
+        }
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        acceptedButtons: Qt.NoButton
+        onWheel: function (wheel) {
+            var max = Math.max(0, flick.contentHeight - flick.height);
+            var d = wheel.pixelDelta.y !== 0 ? wheel.pixelDelta.y
+                                             : wheel.angleDelta.y / 120 * 64;
+            flick.contentY = Math.max(0, Math.min(max, flick.contentY - d));
+        }
     }
 
     // État vide : widgets.json neuf ou absent → dire quoi faire.

@@ -509,9 +509,11 @@ FloatingWindow {
                 Loader {
                     id: pageLoader
                     Layout.fillWidth: true
-                    // Accueil : la page donne sa hauteur naturelle (widgets) ;
-                    // les autres pages remplissent le board.
-                    Layout.fillHeight: root.page !== "home"
+                    // Accueil : la hauteur naturelle (implicitHeight) dimensionne
+                    // le board ; quand il est plafonné, la page se réduit à la
+                    // place restante et défile.
+                    Layout.fillHeight: true
+                    Layout.minimumHeight: 0
                     // « widgets » = StudioPage (l'espace widget, v1c-2).
                     sourceComponent: root.page === "home" ? homePage
                                      : root.page === "widgets" ? studioPage

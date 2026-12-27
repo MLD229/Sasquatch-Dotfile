@@ -162,11 +162,21 @@ Item {
     readonly property var bgInstances: studio.byHost("background")
     readonly property var ccInstances: studio.byHost("cc")
 
+    readonly property bool isCc: studio.hostFilter === "cc"
+    // Largeur RÉELLE du board d'accueil : même calcul que main.qml (boardW,
+    // moins le rail de 64 px et trois espacements). À garder synchronisés.
+    readonly property real ccBoardW: Math.min(1340, Math.max(640, studio.screenW - 80))
+                                     - 64 - 3 * Theme.spacing
+    readonly property int previewTotal: studio.isCc ? studio.ccInstances.length
+                                                    : studio.bgInstances.length
+
     // État de rendu de l'APERÇU, exposé par le canvas lui-même : c'est la
     // preuve « instance posée = instance dessinée » (aucune lecture d'arbre
     // d'objets), et le pied de page l'affiche.
-    readonly property int previewReady: bgCanvas.readyCount
-    readonly property int previewPending: bgCanvas.pendingCount
+    readonly property int previewReady: !studio.isCc ? bgCanvas.readyCount
+                                        : (ccLoader.item ? ccLoader.item.readyCount : 0)
+    readonly property int previewPending: !studio.isCc ? bgCanvas.pendingCount
+                                          : (ccLoader.item ? ccLoader.item.pendingCount : 0)
 
     function byHost(h) {
         var out = [];
@@ -203,7 +213,12 @@ Item {
         studio.catalog = out;
     }
 
-    onHostFilterChanged: studio.refreshCatalog()
+    // Changer d'hôte vide la sélection : sinon Suppr ou les flèches agiraient
+    // sur un widget qui n'est plus à l'écran.
+    onHostFilterChanged: {
+        studio.select("");
+        studio.refreshCatalog();
+    }
 
     Connections {
         target: WidgetRegistry
@@ -479,18 +494,29 @@ Item {
     function committed(id, before) {
         studio.lastError = "";
         studio.postCount += 1;
-        if (before) {
-            var follows = studio.apAuto && studio.placement && studio.placement.host === "background";
+        var inst = studio.byId(id);
+        if (before && inst) {
+            var follows = studio.apAuto && studio.placement && studio.placement.host === inst.host;
             studio.undo = { label: "Annuler le déplacement"
                             + (follows ? " (le prochain fond replacera tout)" : ""),
-                            ops: studio.geoOps(id, before, "background") };
+                            ops: studio.geoOps(id, before, inst.host) };
         }
         studio.file.reload();
     }
 
     function nudge(dx, dy) {
         var g = studio.sel ? studio.sel.geo : null;
-        if (!g || studio.sel.host !== "background")
+        if (!g)
+            return;
+        // Board CC : une cellule par appui (Maj n'accélère pas, la grille est courte).
+        if (studio.sel.host === "cc") {
+            var col = Math.max(0, Math.min(12 - (g.w || 4), (g.col || 0) + Math.sign(dx)));
+            var row = Math.max(0, Math.min(64, (g.row || 0) + Math.sign(dy)));
+            if (col !== (g.col || 0) || row !== (g.row || 0))
+                studio.post({ op: "move", id: studio.sel.id, geo: { col: col, row: row } });
+            return;
+        }
+        if (studio.sel.host !== "background")
             return;
         studio.post({ op: "move", id: studio.sel.id,
                       geo: { x: studio.r4(Math.max(0, g.x + dx / studio.screenW)),
@@ -1449,7 +1475,7 @@ Item {
             Text {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                text: "APERÇU · FOND D'ÉCRAN"
+                text: studio.isCc ? "APERÇU · CC" : "APERÇU · FOND D'ÉCRAN"
                 font.pixelSize: 10
                 font.bold: true
                 color: Theme.textDim
@@ -1458,8 +1484,9 @@ Item {
             Text {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                text: studio.wpLabel + " · " + studio.screenW + "×" + studio.screenH
-                      + " · " + studio.bgInstances.length + " widget(s)"
+                text: (studio.isCc ? "grille 12 colonnes"
+                                   : studio.wpLabel + " · " + studio.screenW + "×" + studio.screenH)
+                      + " · " + studio.previewTotal + " widget(s)"
                 font.pixelSize: 10
                 color: Theme.textDim
                 elide: Text.ElideRight
@@ -1476,7 +1503,7 @@ Item {
             // « rendu N/M » = instances RÉELLEMENT dessinées par l'aperçu :
             // preuve à l'écran qu'un ajout est pris en compte sans redémarrage.
             text: "révision relue " + studio.revision + " · POST " + studio.postCount
-                  + " · rendu " + studio.previewReady + "/" + studio.bgInstances.length
+                  + " · rendu " + studio.previewReady + "/" + studio.previewTotal
                   + (studio.previewPending > 0 ? " (" + studio.previewPending + " en attente)" : "")
                   + (studio.ignored.length > 0 ? " · " + studio.ignored.length + " ignorée(s)" : "")
                   + (studio.lastError.length > 0 ? " · ⚠ " + studio.lastError : "")
@@ -1501,8 +1528,9 @@ Item {
                 readonly property real availW: Math.max(200, stage.width)
                 readonly property real availH: Math.max(140, stage.height)
                 readonly property real pw: Math.min(availW, availH * 16 / 9)
-                width: Math.round(pw)
-                height: Math.round(pw * 9 / 16)
+                // Fond : cadre 16:9. CC : toute la zone, le board défile.
+                width: Math.round(studio.isCc ? availW : pw)
+                height: Math.round(studio.isCc ? availH : pw * 9 / 16)
                 anchors.centerIn: parent
                 clip: true
 
@@ -1533,6 +1561,7 @@ Item {
                 // déterministe ; les widgets posés dessus restent au-dessus).
                 Rectangle {
                     id: wpFrame
+                    visible: !studio.isCc
                     anchors.fill: parent
                     radius: Theme.radiusCard
                     clip: true
@@ -1558,12 +1587,20 @@ Item {
                 // réduit par `scale` — fractions et px restent vrais.
                 Item {
                     id: stageClip
+                    visible: !studio.isCc
                     anchors.fill: parent
                     anchors.margins: 1
                     clip: true
 
                     WidgetCanvas {
                         id: bgCanvas
+                        // Clé propre au Studio : ne pas partager celle d'un autre canvas.
+                        surfaceKey: "studio:bg"
+                        // visible sur le canvas LUI-MÊME (pas seulement le
+                        // conteneur) : c'est son onVisibleChanged qui déclare
+                        // la surface cachée, sinon les widgets du fond
+                        // continuent de poller pendant l'aperçu CC.
+                        visible: !studio.isCc
                         width: studio.screenW
                         height: studio.screenH
                         scale: Math.min(stageClip.width / studio.screenW,
@@ -1586,11 +1623,79 @@ Item {
                     }
                 }
 
+                // Board CC, créé seulement en mode CC (aucun widget instancié sinon).
+                Loader {
+                    id: ccLoader
+                    anchors.fill: parent
+                    anchors.margins: Theme.spacing
+                    active: studio.isCc
+
+                    sourceComponent: Item {
+                        id: ccView
+                        readonly property int readyCount: ccCanvas.readyCount
+                        readonly property int pendingCount: ccCanvas.pendingCount
+
+                        Flickable {
+                            id: ccFlick
+                            anchors.fill: parent
+                            clip: true
+                            // Pas de flick à la souris : il volerait le geste à la
+                            // poignée de resize. Le défilement passe par la molette.
+                            interactive: false
+                            boundsBehavior: Flickable.StopAtBounds
+                            contentWidth: width
+                            contentHeight: ccCanvas.height * ccCanvas.scale
+                            onContentHeightChanged: returnToBounds()
+                            onHeightChanged: returnToBounds()
+
+                            WidgetCanvas {
+                                id: ccCanvas
+                                surfaceKey: "studio:cc"
+                                host: "cc"
+                                layout: "grid"
+                                editing: true
+                                instances: studio.ccInstances
+                                selectedId: studio.selId
+                                width: studio.ccBoardW
+                                // Deux lignes libres sous le contenu : sans elles, le
+                                // drag serait borné à la dernière ligne occupée.
+                                height: Math.max(ccFlick.height / ccCanvas.scale,
+                                                 ccCanvas.contentHeight
+                                                 + 2 * (ccCanvas.rowHeight + ccCanvas.gap))
+                                scale: Math.max(0.01, Math.min(1, ccFlick.width / studio.ccBoardW))
+                                transformOrigin: Item.TopLeft
+                                x: Math.round((ccFlick.width - ccCanvas.width * ccCanvas.scale) / 2)
+                                onInstanceClicked: function (id) {
+                                    studio.select(id);
+                                    previewBox.forceActiveFocus();
+                                }
+                                onGeometryCommitted: function (id, before) { studio.committed(id, before); }
+                                onOpFailed: function (message) { studio.lastError = message; }
+                                onInstanceRemoveRequested: function (id) { studio.removeWidget(id); }
+                            }
+                        }
+
+                        // Molette seule : aucun bouton accepté, les clics traversent.
+                        MouseArea {
+                            anchors.fill: parent
+                            acceptedButtons: Qt.NoButton
+                            onWheel: function (wheel) {
+                                var max = Math.max(0, ccFlick.contentHeight - ccFlick.height);
+                                var d = wheel.pixelDelta.y !== 0 ? wheel.pixelDelta.y
+                                                                 : wheel.angleDelta.y / 120 * 64;
+                                ccFlick.contentY = Math.max(0, Math.min(max, ccFlick.contentY - d));
+                            }
+                        }
+                    }
+                }
+
                 Text {
                     anchors.centerIn: parent
                     width: Math.max(1, parent.width - 40)
-                    visible: studio.bgInstances.length === 0
-                    text: "aucun widget sur le fond — ajoutez-en depuis le catalogue, à gauche"
+                    visible: studio.previewTotal === 0
+                    text: studio.isCc
+                          ? "aucun widget sur le board CC — ajoutez-en depuis le catalogue, à gauche"
+                          : "aucun widget sur le fond — ajoutez-en depuis le catalogue, à gauche"
                     font.pixelSize: 11
                     color: Theme.inkDim
                     horizontalAlignment: Text.AlignHCenter
