@@ -512,6 +512,35 @@ if ! grep -q '^folder' "$WP_CFG"; then
     success "folder par défaut Wall-E-Desk ajouté à waypaper"
 fi
 
+# Wallpaper par défaut au premier boot (mission CC, choix de Moha le
+# 2026-12-26) : sans clé wallpaper=, le premier login partait sur fond noir
+# (palette par défaut, pas de lumgrid pour l'encre adaptative des widgets).
+# On copie le fond livré (wp/default-wallpaper.jpg, dégradé sombre aux
+# couleurs de la palette par défaut) dans ~/Wall-E-Desk et on le désigne
+# comme fond courant — UNIQUEMENT si aucun fond n'est déjà choisi : un
+# wallpaper= existant (choix de l'utilisateur) n'est jamais écrasé, et la
+# copie elle-même n'écrase pas un fichier du même nom déjà présent.
+if ! grep -q '^wallpaper[[:space:]]*=[[:space:]]*[^[:space:]]' "$WP_CFG"; then
+    WP_DEFAULT="$HOME/Wall-E-Desk/sasquatch-default.jpg"
+    if [ ! -e "$WP_DEFAULT" ]; then
+        cp "$DOTDIR/wp/default-wallpaper.jpg" "$WP_DEFAULT" 2>/dev/null || true
+    fi
+    if [ -f "$WP_DEFAULT" ]; then
+        if grep -q '^wallpaper[[:space:]]*=' "$WP_CFG"; then
+            # Clé présente mais vide : la remplir, pas en ajouter une seconde
+            # (les lecteurs prennent la première occurrence).
+            sed -i "s|^wallpaper[[:space:]]*=.*|wallpaper = $WP_DEFAULT|" "$WP_CFG"
+        elif grep -q '^\[settings\]' "$WP_CFG"; then
+            sed -i "/^\[settings\]/a wallpaper = $WP_DEFAULT" "$WP_CFG"
+        else
+            printf '\n[settings]\nwallpaper = %s\n' "$WP_DEFAULT" >> "$WP_CFG"
+        fi
+        success "wallpaper par défaut installé (premier boot, remplaçable via Super+Y)"
+    else
+        warning "wallpaper par défaut non copié — premier boot sur fond noir"
+    fi
+fi
+
 # ─── Symlinks ──────────────────────────
 header "Création des symlinks"
 
