@@ -166,6 +166,8 @@ i = json.load(open(sys.argv[1]))['instance']
 assert (i['geo']['w'], i['geo']['h']) == (900, 400), i['geo']
 assert i['geo']['x'] + i['geo']['w'] / $SCR_W <= 1.0001, i['geo']
 "
+# Ligne libre d'abord : un resize CC qui chevauche est désormais refusé.
+post "{\"op\":\"move\",\"id\":\"$ID_CC\",\"geo\":{\"col\":0,\"row\":40}}" > "$TMP/last.json"
 post "{\"op\":\"resize\",\"id\":\"$ID_CC\",\"geo\":{\"w\":99,\"h\":99}}" > "$TMP/last.json"
 check "resize cc : w borné à 12 colonnes" "
 i = json.load(open(sys.argv[1]))['instance']

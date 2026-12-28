@@ -64,7 +64,8 @@ Item {
     // (doc.placement) est rejoué à chaque changement de papier peint via
     // l'op `reapply` qu'appelle apply-wallpaper.sh.
     property bool apAuto: true
-    property var placement: null
+    // Un bloc par hôte : { background: {...}, cc: {...} }.
+    property var placement: ({})
     property bool placementLoaded: false
     readonly property bool apOk: apPlaced > 0 && apUnplaced.length === 0
     readonly property var apStrategies: [
@@ -108,9 +109,10 @@ Item {
         for (var k = 0; k < list.length; ++k)
             backOps = backOps.concat(studio.geoOps(list[k].id, list[k].geo, host));
         // Sans couper le suivi, le prochain fond annulerait l'annulation.
-        if (studio.apAuto)
-            backOps.push({ op: "setplacement", auto: false });
-        var turnsOff = studio.apAuto;
+        // Le CC n'est jamais rejoué : rien à couper pour lui.
+        var turnsOff = host === "background" && studio.apAuto;
+        if (turnsOff)
+            backOps.push({ op: "setplacement", auto: false, host: "background" });
         var op = {
             op: "autoplace",
             host: studio.hostFilter,
@@ -141,6 +143,9 @@ Item {
             if (d.ok === true) {
                 studio.lastError = "";
                 studio.postCount += 1;
+                // CC : le serveur refuse les chevauchements, on gare d'abord.
+                if (host === "cc")
+                    backOps = studio.parkOps(list, d.placed || []).concat(backOps);
                 studio.undo = { label: "Annuler le placement"
                                 + (turnsOff ? " (coupe le suivi du fond)" : ""),
                                 ops: backOps, stopsFollow: turnsOff };
@@ -216,6 +221,7 @@ Item {
     // Changer d'hôte vide la sélection : sinon Suppr ou les flèches agiraient
     // sur un widget qui n'est plus à l'écran.
     onHostFilterChanged: {
+        studio.loadApPanel();
         studio.select("");
         studio.refreshCatalog();
     }
@@ -309,22 +315,15 @@ Item {
         studio.revision = rev;
         studio.instances = kept;
         // Placement mémorisé par le serveur : le panneau s'initialise dessus
-        // UNE fois (ensuite c'est l'utilisateur qui commande).
-        if (parsed.placement && typeof parsed.placement === "object") {
-            studio.placement = parsed.placement;
-            if (!studio.placementLoaded) {
-                studio.placementLoaded = true;
-                if (typeof parsed.placement.strategy === "string")
-                    studio.apStrategy = parsed.placement.strategy;
-                if (typeof parsed.placement.margin === "number")
-                    studio.apMargin = Math.round(parsed.placement.margin);
-                if (typeof parsed.placement.gap === "number")
-                    studio.apGap = Math.round(parsed.placement.gap);
-                if (typeof parsed.placement.corner === "string")
-                    studio.apCorner = parsed.placement.corner;
-                studio.apAuto = parsed.placement.auto !== false;
-            }
+        // à la première lecture, puis à chaque changement d'hôte affiché.
+        studio.placement = studio.placementsOf(parsed.placement);
+        if (!studio.placementLoaded) {
+            studio.placementLoaded = true;
+            studio.loadApPanel();
         }
+        // « Suivre le fond » reflète TOUJOURS le placement du fond.
+        if (studio.placement.background)
+            studio.apAuto = studio.placement.background.auto !== false;
         // Resynchroniser la sélection sur la version relue : sans ça, un
         // drag dans l'aperçu (POST du canvas, pas de cette page) laissait le
         // panneau de droite sur l'ancienne géométrie/style.
@@ -333,6 +332,32 @@ Item {
             if (studio.sel === null)
                 studio.selId = "";
         }
+    }
+
+    // `doc.placement` sous ses deux formes (ancien bloc plat ou par hôte).
+    function placementsOf(raw) {
+        if (!raw || typeof raw !== "object")
+            return {};
+        if (raw.strategy === undefined)
+            return raw;
+        var out = {};
+        out[raw.host === "cc" ? "cc" : "background"] = raw;
+        return out;
+    }
+
+    // Réglages du panneau = placement de l'hôte affiché, s'il en a un.
+    function loadApPanel() {
+        var p = studio.placement[studio.hostFilter];
+        if (!p)
+            return;
+        if (typeof p.strategy === "string")
+            studio.apStrategy = p.strategy;
+        if (typeof p.margin === "number")
+            studio.apMargin = Math.round(p.margin);
+        if (typeof p.gap === "number")
+            studio.apGap = Math.round(p.gap);
+        if (typeof p.corner === "string")
+            studio.apCorner = p.corner;
     }
 
     function byId(id) {
@@ -429,10 +454,12 @@ Item {
         // La variante définit la taille naturelle : on recale la géométrie
         // du fond dessus, sinon « compact » garderait la taille du « hero ».
         var nat = WidgetRegistry.variantSize(s.type, v);
-        studio.post({ op: "variant", id: id, variant: v }, function (inst) {
+        studio.post({ op: "variant", id: id, variant: v,
+                      screen: { w: studio.screenW, h: studio.screenH } }, function (inst) {
             if (!bg || !inst)
                 return;
-            studio.post({ op: "resize", id: id, geo: { w: nat.w, h: nat.h } });
+            studio.post({ op: "resize", id: id, geo: { w: nat.w, h: nat.h },
+                          screen: { w: studio.screenW, h: studio.screenH } });
         });
     }
 
@@ -467,7 +494,8 @@ Item {
             return;
         var geo = {};
         geo[key] = Math.round(value);
-        studio.post({ op: "resize", id: studio.sel.id, geo: geo });
+        studio.post({ op: "resize", id: studio.sel.id, geo: geo,
+                      screen: { w: studio.screenW, h: studio.screenH } });
     }
 
     // Dernière action réversible : { label, ops }.
@@ -483,12 +511,30 @@ Item {
         studio.postSeq(u.ops, 0);
     }
 
+    // Une seule op : taille et position sont validées ensemble.
     function geoOps(id, geo, host) {
-        var scr = { w: studio.screenW, h: studio.screenH };
-        var size = { w: geo.w, h: geo.h };
-        var pos = host === "cc" ? { col: geo.col, row: geo.row } : { x: geo.x, y: geo.y };
-        return [{ op: "resize", id: id, geo: size, screen: scr },
-                { op: "move", id: id, geo: pos, screen: scr }];
+        var full = host === "cc"
+                   ? { col: geo.col, row: geo.row, w: geo.w, h: geo.h }
+                   : { x: geo.x, y: geo.y, w: geo.w, h: geo.h };
+        return [{ op: "move", id: id, geo: full,
+                  screen: { w: studio.screenW, h: studio.screenH } }];
+    }
+
+    // Annulation d'un autoplace CC : chaque widget est d'abord garé sous les
+    // deux dispositions, sinon un retour tomberait sur un voisin pas encore
+    // replacé (échange de places) et serait refusé.
+    function parkOps(before, placed) {
+        var row = 0;
+        var all = before.map(function (it) { return it.geo; }).concat(placed);
+        for (var i = 0; i < all.length; ++i)
+            row = Math.max(row, (all[i].row || 0) + (all[i].h || 2));
+        var ops = [];
+        for (var k = 0; k < placed.length; ++k) {
+            ops.push({ op: "move", id: placed[k].id, geo: { col: 0, row: row },
+                       screen: { w: studio.screenW, h: studio.screenH } });
+            row += placed[k].h || 2;
+        }
+        return ops;
     }
 
     function committed(id, before) {
@@ -496,7 +542,8 @@ Item {
         studio.postCount += 1;
         var inst = studio.byId(id);
         if (before && inst) {
-            var follows = studio.apAuto && studio.placement && studio.placement.host === inst.host;
+            var bg = studio.placement.background;
+            var follows = inst.host === "background" && !!bg && bg.auto !== false;
             studio.undo = { label: "Annuler le déplacement"
                             + (follows ? " (le prochain fond replacera tout)" : ""),
                             ops: studio.geoOps(id, before, inst.host) };
@@ -552,14 +599,16 @@ Item {
         var ops = [];
         ops.push({ op: "style", id: s.id,
                    style: WidgetRegistry.defaultStyle(s.type, defVariant) });
-        ops.push({ op: "variant", id: s.id, variant: defVariant });
+        var scr = { w: studio.screenW, h: studio.screenH };
+        ops.push({ op: "variant", id: s.id, variant: defVariant, screen: scr });
         // Recaler la taille sur la variante par défaut, comme setVariant :
         // sans ça, réinitialiser un hero gardait sa géométrie en variante normal.
         var nat = WidgetRegistry.variantSize(s.type, defVariant);
         if (s.host === "background")
-            ops.push({ op: "resize", id: s.id, geo: { w: nat.w, h: nat.h } });
+            ops.push({ op: "resize", id: s.id, geo: { w: nat.w, h: nat.h }, screen: scr });
         else if (s.host === "cc")
-            ops.push({ op: "resize", id: s.id, geo: { w: nat.cell[0], h: nat.cell[1] } });
+            ops.push({ op: "resize", id: s.id, geo: { w: nat.cell[0], h: nat.cell[1] },
+                       screen: scr });
         var opts = WidgetRegistry.defaultOptions(s.type);
         var keys = Object.keys(opts);
         for (var i = 0; i < keys.length; ++i)
@@ -660,7 +709,8 @@ Item {
         var geo = (host === "background")
                 ? studio.freeGeo(nat.w, nat.h)
                 : studio.freeCell(nat.cell[0], nat.cell[1]);
-        studio.post({ op: "add", type: type, host: host, variant: variant, geo: geo },
+        studio.post({ op: "add", type: type, host: host, variant: variant, geo: geo,
+                      screen: { w: studio.screenW, h: studio.screenH } },
                     function (inst) {
                         if (inst && typeof inst.id === "string")
                             studio.select(inst.id);
@@ -1343,8 +1393,9 @@ Item {
                 active: studio.apAuto
                 onActivated: {
                     studio.apAuto = !studio.apAuto;
-                    if (studio.placement !== null)
-                        studio.post({ op: "setplacement", auto: studio.apAuto });
+                    if (studio.placement.background)
+                        studio.post({ op: "setplacement", auto: studio.apAuto,
+                                      host: "background" });
                 }
             }
 

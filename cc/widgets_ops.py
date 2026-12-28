@@ -52,6 +52,46 @@ class Ctx(object):
         return inst, entry_of(self.registry, inst.get("type"))
 
 
+# ── Placement mémorisé, un bloc PAR HÔTE ────────────────────────────────────
+PLACEMENT_HOSTS = ("background", "cc")
+
+
+def _valid_placement(block):
+    """Vrai si le bloc peut être rejoué sans erreur."""
+    if not isinstance(block, dict):
+        return False
+    strategy = block.get("strategy")
+    if not isinstance(strategy, str) or strategy not in autoplace.STRATEGIES:
+        return False
+    if not isinstance(block.get("corner", "tr"), str):
+        return False
+    try:
+        px(block.get("margin", 24), "margin")
+        px(block.get("gap", 12), "gap")
+    except (OpError, OverflowError):
+        return False
+    return True
+
+
+def placements_of(doc):
+    """`{hôte: bloc}` lu dans `doc["placement"]`, forme ancienne ou nouvelle.
+
+    Ancien bloc plat (`strategy` à la racine) : c'est le placement de son
+    `host` (absent ou inconnu → background). Un bloc abîmé est ignoré.
+    """
+    raw = doc.get("placement")
+    if not isinstance(raw, dict):
+        return {}
+    if "strategy" in raw:
+        host = raw.get("host")
+        raw = {host if host in PLACEMENT_HOSTS else "background": raw}
+    out = {}
+    for host in PLACEMENT_HOSTS:
+        if _valid_placement(raw.get(host)):
+            out[host] = dict(raw[host], host=host)
+    return out
+
+
 # ── add / rm ────────────────────────────────────────────────────────────────
 def _add(c):
     op, doc = c.op, c.doc
@@ -80,6 +120,9 @@ def _add(c):
     else:
         default_geo = {"slot": len(list(doc_ops.of_host(doc, host)))}
     geo = clean_geo(host, op.get("geo") or default_geo, ref=default_geo, screen=screen)
+    # Geo imposée par le client mais déjà occupée : première place libre.
+    if op.get("geo"):
+        _relocate(doc, host, geo, screen)
 
     wanted = op.get("id") if isinstance(op.get("id"), str) else None
     instance = {
@@ -93,6 +136,25 @@ def _add(c):
     }
     doc["instances"].append(instance)
     return instance, None
+
+
+def _relocate(doc, host, geo, screen):
+    """Déplace `geo` (en place, taille conservée) si elle recouvre un widget."""
+    if host == "cc":
+        if doc_ops.grid_free_at(doc, None, geo["col"], geo["row"], geo["w"], geo["h"]):
+            return
+        col, row = doc_ops.free_grid(doc, geo["w"], geo["h"])
+        if not doc_ops.grid_free_at(doc, None, col, row, geo["w"], geo["h"]):
+            raise OpError("plus de place libre sur le board CC")
+        geo.update({"col": col, "row": row})
+    elif host == "background":
+        x, y = geo["x"] * screen[0], geo["y"] * screen[1]
+        # Demi-pixel de tolérance : les fractions sont arrondies à 4 décimales.
+        if any(x + 0.5 < ox + ow and ox + 0.5 < x + geo["w"]
+               and y + 0.5 < oy + oh and oy + 0.5 < y + geo["h"]
+               for ox, oy, ow, oh in doc_ops.background_rects(doc, screen)):
+            # Fond saturé : `free_fraction` rend le coin bas droit (chevauche).
+            geo["x"], geo["y"] = doc_ops.free_fraction(doc, geo["w"], geo["h"], screen)
 
 
 def _rm(c):
@@ -109,9 +171,23 @@ def _move_resize(c):
     keys = GEO_KEYS[host] if c.kind == "move" else ("w", "h")
     if host in ("bar", "subpage") and c.kind == "resize":
         raise OpError("hôte %s : pas de resize (l'ordre fait la place)" % host)
-    instance["geo"] = clean_geo(host, c.op.get("geo") or {}, ref=instance.get("geo"),
-                                keys=keys, screen=screen_of(c.op))
+    geo = clean_geo(host, c.op.get("geo") or {}, ref=instance.get("geo"),
+                    keys=keys, screen=screen_of(c.op))
+    # Board CC : jamais de superposition (le fond, lui, reste libre).
+    if host == "cc":
+        _refuse_overlap(c.doc, instance["id"], geo)
+    instance["geo"] = geo
     return instance, None
+
+
+def _refuse_overlap(doc, instance_id, geo):
+    block = (geo["col"], geo["row"], geo["w"], geo["h"])
+    if doc_ops.grid_free_at(doc, instance_id, *block):
+        return
+    for other in doc_ops.of_host(doc, "cc", instance_id):
+        if not doc_ops.grid_free_at({"instances": [other]}, instance_id, *block):
+            raise OpError("chevauche %s" % other.get("id"))
+    raise OpError("position hors de la grille")
 
 
 def _style(c):
@@ -173,11 +249,17 @@ def _reorder(c):
 def _setplacement(c):
     # Interrupteur « Suivre le fond d'écran » du Studio : on n'écrit QUE le
     # drapeau, sans replacer les widgets (un toggle ne déplace rien).
-    remembered = c.doc.get("placement")
-    if not isinstance(remembered, dict) or not remembered.get("strategy"):
-        raise OpError("aucun placement mémorisé — lancez « Placer les widgets » une fois")
-    remembered["auto"] = bool(c.op.get("auto", True))
-    return None, {"placement": remembered}
+    host = c.op.get("host") or "background"
+    if host not in PLACEMENT_HOSTS:
+        raise OpError("setplacement : hôte non géré %r (background|cc)" % host)
+    placements = placements_of(c.doc)
+    if host not in placements:
+        raise OpError("aucun placement mémorisé pour %s — lancez « Placer les "
+                      "widgets » une fois" % ("le fond d'écran" if host == "background"
+                                              else "le CC"))
+    placements[host]["auto"] = bool(c.op.get("auto", True))
+    c.doc["placement"] = placements
+    return None, {"placement": placements}
 
 
 # ── autoplace ───────────────────────────────────────────────────────────────
@@ -221,8 +303,10 @@ def _autoplace(c):
     # Mémorisé : c'est ce bloc qui fait « suivre » le placement quand le papier
     # peint change (op `reapply`, appelée par apply-wallpaper.sh). `auto` =
     # l'interrupteur « Suivre le fond d'écran » du Studio.
-    previous = doc.get("placement")
-    doc["placement"] = {
+    # Chaque hôte a son bloc : on ne remplace que le sien.
+    placements = placements_of(doc)
+    previous = placements.get(host)
+    block = {
         "strategy": strategy,
         "margin": margin,
         "gap": gap,
@@ -232,13 +316,15 @@ def _autoplace(c):
     }
     # Résolution réelle : mémorisée pour que `reapply` (qui n'a pas de client
     # derrière lui) replace sur le bon écran. Sans `screen` valide dans cette
-    # requête, on garde celle déjà connue ; un document ancien n'en a pas et
-    # `reapply` retombe alors sur le repli nominal, comme avant.
+    # requête, on garde celle déjà connue pour cet hôte ; un document ancien
+    # n'en a pas et `reapply` retombe alors sur le repli nominal.
     known = explicit_screen(op) or explicit_screen(previous)
     if known:
-        doc["placement"]["screen"] = {"w": known[0], "h": known[1]}
+        block["screen"] = {"w": known[0], "h": known[1]}
+    placements[host] = block
+    doc["placement"] = placements
     return None, {"placed": placed, "unplaced": [], "strategy": strategy,
-                  "note": computed.get("note", ""), "placement": doc["placement"]}
+                  "note": computed.get("note", ""), "placement": placements}
 
 
 HANDLERS = {
@@ -250,7 +336,8 @@ HANDLERS = {
 
 # ── Point d'entrée ──────────────────────────────────────────────────────────
 def _reapply(io, request):
-    """`reapply` : rejoue le DERNIER placement mémorisé (le fond « suit »).
+    """`reapply` : rejoue le placement mémorisé du FOND (le fond « suit »).
+    Le placement CC n'est jamais rejoué.
 
     apply-wallpaper.sh l'appelle après chaque changement de papier peint.
     `auto: false` (Studio) = on ne touche à rien. Renvoie (réponse, None) si
@@ -259,9 +346,8 @@ def _reapply(io, request):
     requête `reapply` la remplace (changement de moniteur).
     """
     doc0 = io.read()
-    remembered = doc0.get("placement") or {}
-    if (not isinstance(remembered, dict) or not remembered.get("strategy")
-            or not remembered.get("auto", True)):
+    remembered = placements_of(doc0).get("background")
+    if not remembered or not remembered.get("auto", True):
         return {"ok": True, "revision": doc0.get("revision"), "skipped": True,
                 "reason": "placement auto désactivé"}, None
     op = dict(remembered)
@@ -294,6 +380,10 @@ def apply(op, io):
         return out.reply
     instance, extra = out
 
+    # Migration douce : un ancien bloc plat est réécrit par hôte.
+    placements = placements_of(doc)
+    if placements:
+        doc["placement"] = placements
     doc["version"] = 1
     doc["revision"] = int(doc.get("revision") or 0) + 1
     io.write(doc)
