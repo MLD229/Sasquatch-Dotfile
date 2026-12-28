@@ -22,6 +22,7 @@
   - **Thème adaptatif** — le fond d'écran pilote toutes les couleurs (barre Quickshell `cc/bar`, kitty, bordures, hyprlock, mako, rofi, panneaux)
   - **Interface localisée** — barre Quickshell et hyprlock en hiragana, workspaces `いち`〜`じゅう`, toggle FR
   - **Panneaux Quickshell faits main** — Control Center (perf + musique + égaliseur), Settings, Sidebar IA 愛子, Playlist MPD
+  - **Widgets sur le fond d'écran** — hôte `sasquatch-bg` installé et démarré par `install.sh`, wallpaper par défaut au premier boot, ajout/placement via le Control Center (Studio : aperçu par hôte, sélection, scroll, placement par hôte, chevauchement CC refusé)
   - **IA locale avec vision (optionnelle, en développement)** — llama.cpp + Qwen2.5-VL, capture de zone → description ; CUDA et les dépendances sont **skippables** à l'installation
   - **MPD local** — socket user isolé, now-playing partout, cava synchronisé, Shazam intégré
   - **Raccourcis éditables** depuis le panneau Settings (66 binds, sans toucher aux fichiers)
@@ -37,7 +38,10 @@ cd Sasquatch-Dotfile
 bash install.sh
 ```
 
-Redémarre ta session après l'installation.
+Redémarre ta session après l'installation. Au premier boot, un wallpaper
+par défaut est appliqué (palette générée) et l'hôte de widgets fond
+`sasquatch-bg` démarre : les widgets placés via le Control Center
+s'affichent sur le bureau dès l'installation.
 
 > **IA locale (aiko/, `Super+N`) : optionnelle.** `install.sh` demande
 > confirmation avant `llama.cpp-cuda` (build AUR long, CUDA) — réponds `N`
@@ -199,6 +203,12 @@ Dashboard temps réel : CPU/RAM/GPU/VRAM/températures/réseau, now-playing MPD
 réelle, **Music Finder** (8 s de capture PipeWire → Shazam via songrec),
 screenshot (zone/plein écran/fenêtre). Backend Python 100 % stdlib, service
 systemd user permanent (`sasquatch-cc`, logs : `journalctl --user -u sasquatch-cc`).
+**Studio widgets** : ajouter, placer et personnaliser les widgets du fond
+d'écran depuis le CC — aperçu par hôte (fond / CC), sélection et scroll,
+placement par hôte avec écran pris en compte partout, chevauchement avec le
+CC refusé proprement. L'hôte fond `sasquatch-bg` est installé et activé par
+`install.sh` (filet au login dans autostart), wallpaper par défaut au
+premier boot.
 
 **⚙️ Panneau Settings — `Super+I`**
 Sections : **VEILLE** (timeouts hypridle), **APPARENCE** (palette auto/manuelle),
@@ -227,7 +237,8 @@ Sasquatch-Dotfile/
 ├── aiko/          ← Sidebar 愛子 — chat IA locale + vision (Super+N)
 │                   backend Python stdlib (8791) + llama-server (8792, lazy)
 ├── cc/            ← Control Center (Super+G) : dashboard perf, now-playing,
-│                   Shazam, screenshot ; service user permanent `sasquatch-cc`
+│                   Shazam, screenshot, Studio widgets ; service `sasquatch-cc`,
+│                   hôte fond `sasquatch-bg` (widgets sur le bureau)
 ├── fastfetch/     ← logo + palette dynamique (bloc SASQUATCH-PALETTE)
 ├── fcitx5/        ← IME japonais (bascule Ctrl+Espace, optionnel)
 ├── fish/          ← config.fish (alias, MPD_HOST socket user)
