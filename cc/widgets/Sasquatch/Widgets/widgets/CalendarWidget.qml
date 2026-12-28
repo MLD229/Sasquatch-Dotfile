@@ -20,12 +20,23 @@ WidgetBase {
     // Refcount Env : ne poller que si ce widget est affiché (voir Env.want).
     readonly property var envTopics: ["tasks"]
     readonly property string envKey: root.instanceId + ":env"
+    // Clé effectivement enregistrée : instanceId est posé par le Binding du
+    // canvas APRÈS onCompleted, donc sans re-sync la clé ":env" (instance
+    // vide) restait enregistrée pour toujours et le poll ne s'arrêtait plus.
+    property string _envRegKey: ""
     function envSync(on) {
-        for (var i = 0; i < root.envTopics.length; ++i)
-            Env.want(root.envKey, root.envTopics[i], on);
+        var want = !!on && root.instanceId.length > 0;
+        if (root._envRegKey.length > 0 && root._envRegKey !== root.envKey)
+            for (var i = 0; i < root.envTopics.length; ++i)
+                Env.want(root._envRegKey, root.envTopics[i], false);
+        root._envRegKey = want ? root.envKey : "";
+        if (root.instanceId.length > 0)
+            for (var j = 0; j < root.envTopics.length; ++j)
+                Env.want(root.envKey, root.envTopics[j], want);
     }
     Component.onCompleted: root.envSync(root.visible)
     onVisibleChanged: root.envSync(root.visible)
+    onInstanceIdChanged: root.envSync(root.visible)
     Component.onDestruction: root.envSync(false)
     widgetType: "calendar"
 

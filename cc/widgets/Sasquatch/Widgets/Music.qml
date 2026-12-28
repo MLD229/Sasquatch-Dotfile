@@ -162,6 +162,8 @@ QtObject {
         var prop = topic + "Keys";
         var m = music[prop];
         var k = "" + key;
+        if (k.length === 0 || k.charAt(0) === ":" || k.charAt(0) === "/")
+            return; // clé sans instanceId : jamais de ref fantôme
         if (!!on === (m[k] === true))
             return;
         var copy = {};

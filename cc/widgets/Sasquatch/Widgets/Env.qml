@@ -251,6 +251,8 @@ QtObject {
             return;
         var set = env._wants[t];
         var k = "" + key;
+        if (k.length === 0 || k.charAt(0) === ":" || k.charAt(0) === "/")
+            return; // clé sans instanceId : jamais de ref fantôme
         var has = set[k] === true;
         if (!!on === has)
             return;

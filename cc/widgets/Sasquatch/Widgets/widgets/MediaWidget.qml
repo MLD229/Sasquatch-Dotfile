@@ -84,16 +84,25 @@ WidgetBase {
     // seulement si le menu de choix du lecteur est ouvert (wantViz reste
     // géré par le cava, sans doublon).
     readonly property string musicKey: root.instanceId + ":music"
-    function musicSync() {
-        Music.wantStatus(root.musicKey, root.visible);
-        Music.wantSources(root.musicKey, root.visible && sourcePopup.visible);
+    // Même piège que les widgets Env : instanceId posé après onCompleted,
+    // la clé ":music" fuiterait sans re-sync ni libération de l'ancienne clé.
+    property string _musicRegKey: ""
+    function musicSync(off) {
+        var live = !off && root.instanceId.length > 0;
+        if (root._musicRegKey.length > 0 && root._musicRegKey !== root.musicKey) {
+            Music.wantStatus(root._musicRegKey, false);
+            Music.wantSources(root._musicRegKey, false);
+        }
+        root._musicRegKey = (live && root.visible) ? root.musicKey : "";
+        if (root.instanceId.length > 0) {
+            Music.wantStatus(root.musicKey, live && root.visible);
+            Music.wantSources(root.musicKey, live && root.visible && sourcePopup.visible);
+        }
     }
     Component.onCompleted: root.musicSync()
     onVisibleChanged: root.musicSync()
-    Component.onDestruction: {
-        Music.wantStatus(root.musicKey, false);
-        Music.wantSources(root.musicKey, false);
-    }
+    onInstanceIdChanged: root.musicSync()
+    Component.onDestruction: root.musicSync(true)
 
     // ── Bouton de verre (cible ≥ 30 px, brief §3) ─────────────────────────
     component GlassButton: Rectangle {
