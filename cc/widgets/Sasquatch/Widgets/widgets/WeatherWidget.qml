@@ -45,7 +45,8 @@ WidgetBase {
     readonly property int code: (typeof root.w.code === "number") ? root.w.code : -1
     readonly property string city: (typeof root.w.city === "string" && root.w.city.length > 0)
                                    ? root.w.city : "—"
-    readonly property string label: (typeof root.w.label === "string") ? root.w.label : ""
+    readonly property bool showLabel: !(root.options && root.options.showLabel === false)
+    readonly property string label: (root.showLabel && typeof root.w.label === "string") ? root.w.label : ""
     readonly property string tempText: root.hasTemp ? (Math.round(root.w.temp) + "°") : "—"
 
     // Trois états distincts (spec copy) : chargement / valeur / indisponible.

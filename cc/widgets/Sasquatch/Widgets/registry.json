@@ -44,7 +44,7 @@
                 "accent": ["auto", "primary", "secondary", "text"]
             },
             "options": {
-                "bars": { "type": "int", "min": 8, "max": 48, "default": 28 },
+                "bars": { "scope": "instance", "type": "int", "min": 8, "max": 48, "default": 28 },
                 "showSource": { "type": "bool", "default": true }
             }
         },
@@ -67,8 +67,7 @@
                 "accent": ["auto", "primary", "secondary", "text"]
             },
             "options": {
-                "showLabel": { "type": "bool", "default": true },
-                "showForecast": { "type": "bool", "default": true }
+                "showLabel": { "type": "bool", "default": true }
             }
         },
         {
@@ -112,7 +111,7 @@
                 "accent": ["auto", "primary", "secondary", "text"]
             },
             "options": {
-                "maxItems": { "type": "int", "min": 2, "max": 8, "default": 4 },
+                "maxItems": { "scope": "instance", "type": "int", "min": 2, "max": 8, "default": 4 },
                 "showAdd": { "type": "bool", "default": true }
             }
         },
@@ -155,8 +154,7 @@
                 "accent": ["auto", "primary", "secondary", "text"]
             },
             "options": {
-                "showWatts": { "type": "bool", "default": true },
-                "showTime": { "type": "bool", "default": true }
+                "showWatts": { "type": "bool", "default": true }
             }
         },
         {
@@ -177,7 +175,7 @@
                 "accent": ["auto", "primary", "secondary", "text"]
             },
             "options": {
-                "maxTracks": { "type": "int", "min": 3, "max": 20, "default": 8 },
+                "maxTracks": { "scope": "instance", "type": "int", "min": 3, "max": 20, "default": 8 },
                 "showArtist": { "type": "bool", "default": true }
             }
         },
@@ -199,7 +197,7 @@
                 "accent": ["auto", "primary", "secondary", "text"]
             },
             "options": {
-                "showList": { "type": "bool", "default": true }
+                "showList": { "scope": "instance", "type": "bool", "default": true }
             }
         },
         {
@@ -258,7 +256,7 @@
                 "accent": ["auto", "primary", "secondary", "text"]
             },
             "options": {
-                "maxItems": { "type": "int", "min": 1, "max": 5, "default": 3 },
+                "maxItems": { "scope": "instance", "type": "int", "min": 1, "max": 5, "default": 3 },
                 "showBadge": { "type": "bool", "default": true }
             }
         },
@@ -302,8 +300,8 @@
                 "accent": ["auto", "primary", "secondary", "text"]
             },
             "options": {
-                "maxItems": { "type": "int", "min": 3, "max": 12, "default": 6 },
-                "showNames": { "type": "bool", "default": true }
+                "maxItems": { "scope": "instance", "type": "int", "min": 3, "max": 12, "default": 6 },
+                "showNames": { "scope": "instance", "type": "bool", "default": true }
             }
         },
         {
@@ -323,7 +321,7 @@
                 "accent": ["auto", "primary", "secondary", "text"]
             },
             "options": {
-                "maxNotes": { "type": "int", "min": 2, "max": 8, "default": 4 }
+                "maxNotes": { "scope": "instance", "type": "int", "min": 2, "max": 8, "default": 4 }
             }
         }
     ]

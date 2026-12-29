@@ -19,6 +19,7 @@ Item {
 
     readonly property bool empty: host.instanceCount === 0
     signal openStudio()
+    signal openWidget(string id)
 
     Flickable {
         id: flick
@@ -34,6 +35,7 @@ Item {
 
         WidgetHost {
             id: host
+            onInstanceActivated: function (id) { homePage.openWidget(id) }
             width: flick.width
             height: flick.contentHeight
             host: "cc"

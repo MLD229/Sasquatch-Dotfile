@@ -8,8 +8,6 @@
 // relit le fichier, on ne garde aucun handle), débat 150 ms, et une `revision`
 // identique est ignorée (brief §5).
 import QtQuick
-import Quickshell
-import Quickshell.Io
 import Sasquatch.Widgets 1.0
 
 Item {
@@ -22,27 +20,14 @@ Item {
     property var instances: []
     property int revision: -1
     property bool ready: false
-    property string lastError: ""
+    readonly property string lastError: WidgetStore.lastError
+    signal instanceActivated(string id)
 
-    // cc/widgets.json, résolu depuis le module (jamais depuis un JSON).
-    readonly property url widgetsPath: Qt.resolvedUrl("../../../widgets.json")
-
-    function applyText(txt) {
-        if (!txt || txt.trim().length === 0) {
-            hostRoot.lastError = "widgets.json vide — instances précédentes conservées";
+    // Le fichier est lu par WidgetStore ; l'hôte ne garde que SES instances.
+    function adopt() {
+        var parsed = WidgetStore.doc;
+        if (WidgetStore.revision < 0)
             return;
-        }
-        var parsed = null;
-        try {
-            parsed = JSON.parse(txt);
-        } catch (e) {
-            hostRoot.lastError = "widgets.json invalide (" + e.message + ")";
-            return;
-        }
-        if (!parsed || !Array.isArray(parsed.instances)) {
-            hostRoot.lastError = "widgets.json sans tableau `instances`";
-            return;
-        }
         var rev = (typeof parsed.revision === "number") ? parsed.revision : 0;
         if (rev === hostRoot.revision)
             return;
@@ -62,7 +47,6 @@ Item {
         hostRoot.revision = rev;
         hostRoot.instances = kept;
         hostRoot.ready = true;
-        hostRoot.lastError = "";
         // Trace de relecture : prouve dans le journal qu'une instance ajoutée
         // est prise en compte SANS redémarrer l'hôte (brief bugs §1.4).
         console.log("widgets:", hostRoot.host, "révision", rev, "instances", kept.length);
@@ -101,6 +85,7 @@ Item {
         layout: hostRoot.layout
         editing: hostRoot.editing
         instances: hostRoot.instances
+        onInstanceActivated: function (id) { hostRoot.instanceActivated(id) }
     }
 
     readonly property int instanceCount: hostRoot.instances.length
@@ -111,33 +96,9 @@ Item {
     // Hauteur naturelle du contenu (hôte grid) : le conteneur s'y ajuste.
     readonly property real contentHeight: (hostRoot.layout === "grid") ? canvas.contentHeight : 0
 
-    Timer {
-        id: debounce
-        interval: 150
-        repeat: false
-        onTriggered: hostRoot.file.reload()
+    Connections {
+        target: WidgetStore
+        function onRevisionChanged() { hostRoot.adopt() }
     }
-
-    // Filet de sécurité : `widgets.json` est réécrit par `os.replace`, donc
-    // l'inode surveillé disparaît. Si le Compositeur/FileView rate le signal,
-    // cette relecture périodique garantit qu'une instance ajoutée apparaît
-    // SANS redémarrer l'hôte (brief bugs §1.4). Un fichier de quelques ko :
-    // le coût est nul, et `applyText` ignore une révision identique.
-    Timer {
-        interval: 1500
-        repeat: true
-        running: true
-        triggeredOnStart: false
-        onTriggered: hostRoot.file.reload()
-    }
-
-    property FileView file: FileView {
-        path: hostRoot.widgetsPath
-        watchChanges: true
-        blockLoading: true
-        printErrors: true
-        onFileChanged: debounce.restart()
-        onTextChanged: hostRoot.applyText(hostRoot.file.text())
-        onLoaded: hostRoot.applyText(hostRoot.file.text())
-    }
+    Component.onCompleted: hostRoot.adopt()
 }

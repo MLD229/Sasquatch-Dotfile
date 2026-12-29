@@ -577,7 +577,7 @@ Item {
         var old = studio.byId(id);
         var back = old ? { label: "Annuler le retrait de " + id,
                            ops: [{ op: "add", id: id, type: old.type, host: old.host,
-                                   variant: old.variant, geo: old.geo, style: old.style,
+                                   variant: old.variant, geo: old.geo, style: old.style, own: old.own,
                                    options: old.options,
                                    screen: { w: studio.screenW, h: studio.screenH } }] } : null;
         if (studio.selId === id) {
@@ -597,8 +597,7 @@ Item {
             return;
         var defVariant = WidgetRegistry.variantOrDefault(s.type);
         var ops = [];
-        ops.push({ op: "style", id: s.id,
-                   style: WidgetRegistry.defaultStyle(s.type, defVariant) });
+        ops.push({ op: "inherit", id: s.id });     // revient au socle commun
         var scr = { w: studio.screenW, h: studio.screenH };
         ops.push({ op: "variant", id: s.id, variant: defVariant, screen: scr });
         // Recaler la taille sur la variante par défaut, comme setVariant :
@@ -611,8 +610,12 @@ Item {
                        screen: scr });
         var opts = WidgetRegistry.defaultOptions(s.type);
         var keys = Object.keys(opts);
+        // Seules les options de CETTE place : celles du type valent pour tous
+        // les exemplaires, un « réinitialiser » local ne doit pas les effacer.
+        var specs = WidgetRegistry.entry(s.type).options || ({});
         for (var i = 0; i < keys.length; ++i)
-            ops.push({ op: "option", id: s.id, key: keys[i], value: opts[keys[i]] });
+            if (specs[keys[i]].scope === "instance")
+                ops.push({ op: "option", id: s.id, key: keys[i], value: opts[keys[i]] });
         studio.postSeq(ops, 0);
     }
 
@@ -1934,22 +1937,6 @@ Item {
                     onCommitted: function (v) { studio.setStyle("alpha", v); }
                 }
 
-                // `style.blur` est CONSERVÉ dans le schéma (compatibilité du
-                // fichier) mais n'est plus appliqué : aucun flou dans
-                // l'interface. La ligne reste affichée, grisée, sans effet.
-                SliderRow {
-                    width: styleCol.width
-                    visible: studio.sel !== null
-                    label: "Blur"
-                    from: studio.styleBounds.blur[0]
-                    to: studio.styleBounds.blur[1]
-                    decimals: 0
-                    locked: true
-                    note: "sans effet"
-                    modelValue: studio.sStyleNum("blur", 9)
-                    onCommitted: function (v) { studio.setStyle("blur", Math.round(v)); }
-                }
-
                 SliderRow {
                     width: styleCol.width
                     visible: studio.sel !== null
@@ -1961,36 +1948,15 @@ Item {
                     onCommitted: function (v) { studio.setStyle("radius", Math.round(v)); }
                 }
 
-                // — accent —
+                // — options typées du registre —
                 Text {
                     width: styleCol.width
-                    visible: studio.sel !== null
-                    text: "ACCENT"
+                    visible: studio.sel !== null && studio.optSpecs.length > 0
+                    wrapMode: Text.WordWrap
+                    text: "Hors quantités, elles valent pour tous les widgets de ce type."
                     font.pixelSize: 9
                     color: Theme.textDim
                 }
-
-                Flow {
-                    width: styleCol.width
-                    visible: studio.sel !== null
-                    spacing: 6
-
-                    Repeater {
-                        model: studio.styleBounds.accent
-
-                        delegate: Chip {
-                            required property var modelData
-                            fontSize: 9
-                            padX: 18
-                            height: 22
-                            label: modelData
-                            active: studio.sAccent() === modelData
-                            onActivated: studio.setAccent(modelData)
-                        }
-                    }
-                }
-
-                // — options typées du registre —
                 Repeater {
                     model: studio.optSpecs
 

@@ -29,7 +29,9 @@ GEO_KEYS = {
     "bar": ("slot",),
     "subpage": ("slot",),
 }
-STYLE_KEYS = ("alpha", "accent", "blur", "radius")
+STYLE_KEYS = ("alpha", "accent", "blur", "radius", "density", "ink")
+# Optionnelles : présentes seulement si posées (pas de défaut recopié).
+STYLE_CHOICES = {"density": ("aere", "normal", "serre"), "ink": ("auto", "accent")}
 HOSTS = ("background", "cc", "bar", "subpage")
 
 
@@ -224,7 +226,7 @@ def clean_style(entry, style, ref=None):
     accent = base.get("accent", "auto")
     if accent not in accents:
         raise OpError("accent inconnu : %r (autorisés : %s)" % (accent, ", ".join(accents)))
-    return {
+    out = {
         "alpha": round(clamp(num(base.get("alpha", 0.08), "style.alpha"),
                              float(alpha_b[0]), float(alpha_b[1])), 3),
         "accent": accent,
@@ -232,6 +234,12 @@ def clean_style(entry, style, ref=None):
         "radius": to_int(base.get("radius", 16), "style.radius",
                          int(radius_b[0]), int(radius_b[1])),
     }
+    for key, allowed in STYLE_CHOICES.items():
+        if key in base:
+            if base[key] not in allowed:
+                raise OpError("style.%s : %r hors de %s" % (key, base[key], allowed))
+            out[key] = base[key]
+    return out
 
 
 def clean_options(entry, options, ref=None):

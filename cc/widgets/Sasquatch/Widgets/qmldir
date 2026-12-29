@@ -18,3 +18,4 @@ WidgetCanvas 1.0 WidgetCanvas.qml
 BackgroundMask 1.0 BackgroundMask.qml
 WeatherWidget 1.0 widgets/WeatherWidget.qml
 singleton Lang 1.0 Lang.qml
+singleton WidgetStore 1.0 WidgetStore.qml

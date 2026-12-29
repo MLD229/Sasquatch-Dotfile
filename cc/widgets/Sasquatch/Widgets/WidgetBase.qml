@@ -52,7 +52,8 @@ MouseArea {
     // volontairement plus `readonly` : elles portent un Behavior de 220 ms, ce
     // qui évite le « saut » d'encre quand le papier peint change. En édition
     // (Studio) l'animation est coupée — il doit rester sec.
-    property color ink: Theme.inkOn(base.bgLum)
+    property color ink: (base.style && base.style.ink === "accent") ? Theme.accentOn(base.bgLum)
+                                                                      : Theme.inkOn(base.bgLum)
     property color inkDim: Theme.inkDimOn(base.bgLum)
     // Accent lisible sur la même zone (suffixes じ / ふん, jauges, barres).
     property color accentInk: Theme.accentOn(base.bgLum)
@@ -60,7 +61,8 @@ MouseArea {
     Behavior on inkDim { enabled: !base.editing; ColorAnimation { duration: 220 } }
     Behavior on accentInk { enabled: !base.editing; ColorAnimation { duration: 220 } }
     // Padding intérieur ≥ 10 px (brief §3), proportionnel à la carte.
-    readonly property int pad: Math.max(10, Math.round(Math.min(base.width, base.height) * 0.09))
+    readonly property int pad: Math.max(6, Math.round(Math.max(10, Math.min(base.width, base.height) * 0.09)
+                                                    * Theme.densityFactor(base.style)))
 
     // Cible du drag = le wrapper de l'hôte (WidgetCanvas). Sans wrapper, pas
     // de drag : la base ne se déplace jamais elle-même (l'hôte positionne).
@@ -149,7 +151,8 @@ MouseArea {
         // déjà consommé le clic) ouvre le CC — le widget reste utilisable
         // depuis le bureau.
         if (base.backgroundHost)
-            Quickshell.execDetached([Qt.resolvedUrl("../../../cc.sh").toString().replace("file://", "")]);
+            Quickshell.execDetached([Qt.resolvedUrl("../../../cc.sh").toString().replace("file://", ""),
+                                     "open", base.instanceId]);
     }
 
     // Double-clic en édition = retrait (Studio, brief §7 v1c-2).

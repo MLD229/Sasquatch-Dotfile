@@ -81,7 +81,8 @@ FloatingWindow {
                                     wash: Theme.bgSolid })
     readonly property var compo: Yohaku.place(root.lumGrid, root.frame)
     // L'atelier prend toute la largeur : c'est une surface de travail.
-    readonly property bool wide: root.page === "widgets"
+    readonly property bool wide: root.page === "widgets" && root.widgetId === ""
+    readonly property bool compactHead: root.wide || root.widgetId !== ""
     readonly property real colX: root.wide ? root.margin : root.compo.x
     readonly property real colW: root.wide ? root.width - 2 * root.margin : root.inkColW
     readonly property string side: root.wide ? "full" : root.compo.side
@@ -146,6 +147,11 @@ FloatingWindow {
             return { id: id, label: Lang.t(kana, fr), keys: [kana, fr].concat(more) };
         }
         var out = root.spaces.map(function (s) { return c(s.id, s.kana, s.fr, s.more); });
+        var clocks = WidgetStore.ofType("clock");
+        if (clocks.length > 0) {
+            var pick = clocks.filter(function (i) { return i.host === "cc"; })[0] || clocks[0];
+            out.push(c("widget:" + pick.id, "とけいの せってい", "Réglages de l’horloge", ["とけい", "tokei", "horloge", "clock"]));
+        }
         return out.concat([
             c("full", "すくしょ ぜんぶ", "Capturer l’écran", ["sukusho", "screenshot", "capture"]),
             c("area", "すくしょ はんい", "Capturer une zone", ["sukusho", "hani", "zone", "capture"]),
@@ -155,11 +161,33 @@ FloatingWindow {
             c("close", "とじる", "Fermer", ["tojiru", "quitter", "close"])
         ]);
     }
+    // Page d'un widget : un niveau SOUS l'espace courant (le sceau ne bouge pas).
+    property string widgetId: ""
+    function go(space) {
+        root.widgetId = "";
+        root.page = space;
+    }
+    function openWidget(id) {
+        var inst = WidgetStore.byId(id);
+        if (!inst || WidgetStore.pageTypes.indexOf(inst.type) < 0)
+            return;
+        fude.clear();
+        root.widgetId = id;
+    }
+    IpcHandler {
+        target: "cc"
+        function open(id: string) { root.openWidget(id) }
+    }
+
     function run(id) {
+        if (id.indexOf("widget:") === 0) {
+            root.openWidget(id.slice(7));
+            return;
+        }
         if (id === "full" || id === "area" || id === "window") {
             root.takeScreenshot(id);
         } else if (id === "translate" || id === "song") {
-            root.page = "tools";
+            root.go("tools");
             Qt.callLater(function () {
                 var p = pageLoader.item;
                 if (p && id === "translate") p.translateScreen();
@@ -168,7 +196,7 @@ FloatingWindow {
         } else if (id === "close") {
             root.quit();
         } else {
-            root.page = id;
+            root.go(id);
         }
     }
 
@@ -181,13 +209,18 @@ FloatingWindow {
     Component.onDestruction: Env.want("cc:shell-stats", "stats", false)
     Component.onCompleted: {
         Env.want("cc:shell-stats", "stats", visible);
-        Qt.callLater(function () { fude.focusInput(); });
+        Qt.callLater(function () {
+            fude.focusInput();
+            var wanted = Quickshell.env("SASQUATCH_CC_OPEN");
+            if (wanted)
+                root.openWidget(wanted);
+        });
     }
 
-    Shortcut { sequence: "Ctrl+1"; onActivated: root.page = "home" }
-    Shortcut { sequence: "Ctrl+2"; onActivated: root.page = "widgets" }
-    Shortcut { sequence: "Ctrl+3"; onActivated: root.page = "sys" }
-    Shortcut { sequence: "Ctrl+4"; onActivated: root.page = "tools" }
+    Shortcut { sequence: "Ctrl+1"; onActivated: root.go("home") }
+    Shortcut { sequence: "Ctrl+2"; onActivated: root.go("widgets") }
+    Shortcut { sequence: "Ctrl+3"; onActivated: root.go("sys") }
+    Shortcut { sequence: "Ctrl+4"; onActivated: root.go("tools") }
     Shortcut { sequence: "Ctrl+Up"; onActivated: inkNav.step(-1) }
     Shortcut { sequence: "Ctrl+Down"; onActivated: inkNav.step(1) }
     Shortcut { sequence: "Ctrl+K"; onActivated: fude.focusInput() }
@@ -195,7 +228,8 @@ FloatingWindow {
         sequence: "Escape"
         // Don't steal Escape while typing in the image-search / translate field.
         enabled: !(pageLoader.item && pageLoader.item.searchFocused === true)
-        onActivated: fude.text.length > 0 ? fude.clear() : root.quit()
+        onActivated: fude.text.length > 0 ? fude.clear()
+                     : root.widgetId !== "" ? root.widgetId = "" : root.quit()
     }
 
     // Un seul Timer (inchangé) : réveil à la minute, fenêtre visible seulement.
@@ -303,7 +337,7 @@ FloatingWindow {
                             spacing: 16
 
                             ColumnLayout {
-                                visible: !root.wide       // l'atelier a besoin de la hauteur
+                                visible: !root.compactHead   // atelier et page widget : hauteur utile
                                 spacing: 0
                                 Text {
                                     text: Qt.formatDateTime(root.clock, "hh:mm")
@@ -338,7 +372,7 @@ FloatingWindow {
                         }
 
                         DayStroke {
-                            visible: !root.wide
+                            visible: !root.compactHead
                             Layout.fillWidth: true
                             progress: (root.clock.getHours() * 60 + root.clock.getMinutes()) / 1440
                             ink: Theme.ink
@@ -346,7 +380,7 @@ FloatingWindow {
                         }
 
                         Flow {
-                            visible: !root.wide || !root.serverOk
+                            visible: !root.compactHead || !root.serverOk
                             Layout.fillWidth: true
                             spacing: 14
                             Text {
@@ -363,7 +397,7 @@ FloatingWindow {
                                 MouseArea {
                                     anchors.fill: parent
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: root.page = "sys"
+                                    onClicked: root.go("sys")
                                 }
                             }
                         }
@@ -388,7 +422,8 @@ FloatingWindow {
                             Layout.fillWidth: true
                             Layout.fillHeight: true
                             Layout.minimumHeight: 0
-                            sourceComponent: root.page === "home" ? homePage
+                            sourceComponent: root.widgetId !== "" ? widgetPage
+                                             : root.page === "home" ? homePage
                                              : root.page === "widgets" ? studioPage
                                              : root.page === "tools" ? toolsPage
                                              : sysPage
@@ -416,7 +451,7 @@ FloatingWindow {
                         items: root.spaces
                         current: root.page
                         online: root.serverOk
-                        onPicked: function (id) { root.page = id; }
+                        onPicked: function (id) { root.go(id); }
                     }
                 }
             }
@@ -424,9 +459,18 @@ FloatingWindow {
     }
 
     Component {
+        id: widgetPage
+        WidgetPage {
+            widgetId: root.widgetId
+            onBack: root.widgetId = ""
+            onSwitchTo: function (id) { root.widgetId = id }
+        }
+    }
+    Component {
         id: homePage
         HomePage {
-            onOpenStudio: root.page = "widgets"
+            onOpenStudio: root.go("widgets")
+            onOpenWidget: function (id) { root.openWidget(id) }
         }
     }
 

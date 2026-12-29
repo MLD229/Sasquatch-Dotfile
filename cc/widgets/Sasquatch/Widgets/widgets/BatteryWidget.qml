@@ -40,7 +40,6 @@ WidgetBase {
     widgetType: "battery"
 
     readonly property bool showWatts: !(root.options && root.options.showWatts === false)
-    readonly property bool showTime: !(root.options && root.options.showTime === false)
 
     readonly property int pct: Env.batteryPct
     readonly property bool known: Env.batteryKnown

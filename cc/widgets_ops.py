@@ -16,6 +16,7 @@ Forme d'un handler : `fn(ctx) -> (instance, extra)`
 relue (c'est elle qui fait foi).
 """
 
+import widgets_shared as shared_mod
 import collections
 
 import autoplace
@@ -134,6 +135,16 @@ def _add(c):
         "style": clean_style(entry, op.get("style")),
         "options": clean_options(entry, op.get("options")),
     }
+    # Sans options explicites, un nouvel exemplaire reprend celles de ses pairs
+    # (le fond d'abord) : deux horloges ne naissent jamais différentes.
+    if not op.get("options"):
+        peers = sorted((i for i in doc["instances"] if i.get("type") == widget_type),
+                       key=lambda i: i.get("host") != "background")
+        if peers:
+            instance["options"].update(
+                shared_mod.type_scoped(entry, peers[0].get("options")))
+    if isinstance(op.get("own"), list):   # « Annuler » du Studio
+        instance["own"] = [k for k in shared_mod.COMMON_KEYS if k in op["own"]]
     doc["instances"].append(instance)
     return instance, None
 
@@ -192,7 +203,45 @@ def _refuse_overlap(doc, instance_id, geo):
 
 def _style(c):
     instance, entry = c.instance()
-    instance["style"] = clean_style(entry, c.op.get("style"), ref=instance.get("style"))
+    old = dict(instance.get("style") or {})
+    instance["style"] = clean_style(entry, c.op.get("style"), ref=old)
+    # Une clé du socle changée sur UN exemplaire devient son exception.
+    patch = c.op.get("style") or {}
+    own = set(instance.get("own") or [])
+    own.update(k for k in shared_mod.COMMON_KEYS
+               if k in patch and instance["style"].get(k) != old.get(k))
+    if own:
+        instance["own"] = sorted(own)
+    return instance, None
+
+
+def _common(c):
+    key = c.op.get("key")
+    if key not in shared_mod.COMMON_KEYS:
+        raise OpError("réglage commun inconnu : %r" % key)
+    if "value" not in c.op:
+        raise OpError("champ `value` manquant")
+    value = clean_style({}, {key: c.op["value"]})[key]
+    common = c.doc.get("common")
+    if not isinstance(common, dict):
+        common = c.doc["common"] = {}
+    common[key] = value
+    return None, {"common": common}
+
+
+def _inherit(c):
+    """Revenir au socle : supprime les exceptions de cet exemplaire."""
+    instance, entry = c.instance()
+    instance.pop("own", None)
+    common = c.doc.get("common") or {}
+    style = instance.setdefault("style", {})
+    defaults = clean_style(entry, None)
+    for key in shared_mod.COMMON_KEYS:
+        if key not in common:
+            if key in defaults:
+                style[key] = defaults[key]
+            else:
+                style.pop(key, None)
     return instance, None
 
 
@@ -205,6 +254,12 @@ def _option(c):
         raise OpError("champ `value` manquant")
     instance["options"] = clean_options(entry, {key: c.op["value"]},
                                         ref=instance.get("options"))
+    # Option de TYPE : ce qu'on voit sur cet exemplaire devient celui du type.
+    if (entry["options"][key] or {}).get("scope") != "instance":
+        types = c.doc.get("types")
+        if not isinstance(types, dict):
+            types = c.doc["types"] = {}
+        types[instance["type"]] = shared_mod.type_scoped(entry, instance["options"])
     return instance, None
 
 
@@ -330,6 +385,7 @@ def _autoplace(c):
 HANDLERS = {
     "add": _add, "rm": _rm, "move": _move_resize, "resize": _move_resize,
     "style": _style, "variant": _variant, "option": _option,
+    "common": _common, "inherit": _inherit,
     "reorder": _reorder, "setplacement": _setplacement, "autoplace": _autoplace,
 }
 
@@ -384,6 +440,7 @@ def apply(op, io):
     placements = placements_of(doc)
     if placements:
         doc["placement"] = placements
+    shared_mod.project(doc)
     doc["version"] = 1
     doc["revision"] = int(doc.get("revision") or 0) + 1
     io.write(doc)

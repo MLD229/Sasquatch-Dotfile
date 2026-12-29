@@ -167,7 +167,14 @@ QtObject {
 
     function radiusFor(style) {
         var s = (style && typeof style === "object") ? style : ({});
-        return Math.round(theme.clamp(s.radius, theme.radiusCard, 24));
+        // le rayon choisi est respecté (il était relevé à 16)
+        return (typeof s.radius === "number") ? Math.round(theme.clamp(s.radius, 0, 24))
+                                              : theme.radiusCard;
+    }
+
+    function densityFactor(style) {
+        var d = style ? style.density : "";
+        return d === "aere" ? 1.4 : (d === "serre" ? 0.65 : 1);
     }
 
     // `style.blur` n'a plus de lecture : il n'y a aucun flou dans l'interface.

@@ -48,7 +48,7 @@ WidgetBase {
         "にじゅうごにち", "にじゅうろくにち", "にじゅうしちにち", "にじゅうはちにち",
         "にじゅうくにち", "さんじゅうにち", "さんじゅういちにち"
     ]
-    readonly property var kanaWeekdays: ["日", "月", "火", "水", "木", "金", "土"]
+    readonly property var kanaWeekdays: ["にちようび", "げつようび", "かようび", "すいようび", "もくようび", "きんようび", "どようび"]
 
     // Minutes : 0 → rien (on dit juste ろくじ), dizaine exacte → じゅっぷん.
     function kanaMinuteOf(m) {

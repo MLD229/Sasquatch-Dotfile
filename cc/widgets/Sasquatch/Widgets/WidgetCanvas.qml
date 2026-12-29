@@ -122,6 +122,8 @@ Item {
     Connections {
         target: WidgetRegistry
         function onAvailabilityChanged() { canvas.refreshRenderable() }
+        // le registre peut arriver APRÈS les instances : on rejoue alors
+        function onRevisionChanged() { canvas.refreshRenderable() }
     }
 
     // Studio (v1c-2) : id de l'instance sélectionnée (posé par la page) et
@@ -129,6 +131,7 @@ Item {
     // d'une instance, il signale (la page poste).
     property string selectedId: ""
     signal instanceClicked(string id)
+    signal instanceActivated(string id)    // clic d'usage → page widget
     signal instanceRemoveRequested(string id)
 
     // Grille CC (brief §5)
@@ -507,6 +510,11 @@ Item {
                 // Statut publié au canvas (compteur « prêt / en attente »).
                 onStatusChanged: canvas.setLoadState(wrapper.inst ? wrapper.inst.id : "", loader.status)
                 Component.onCompleted: canvas.setLoadState(wrapper.inst ? wrapper.inst.id : "", loader.status)
+            }
+            Connections {
+                target: loader.item
+                ignoreUnknownSignals: true
+                function onActivated() { canvas.instanceActivated(wrapper.wid) }
             }
 
             // Vignette d'attente EXPLICITE (brief transparence §3) : un widget

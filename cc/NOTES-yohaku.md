@@ -6,14 +6,33 @@ Règles
 3. Un seul objet plein coloré : le sceau よ (page active, état du serveur).
 4. Un pinceau : on écrit pour agir (kana, romaji, français).
 
-Tranches
-1. (faite) composition, shell, sceau, pinceau, état vide.
-2. Accueil : la musique en une ligne, trait à tirer pour avancer ; widgets agrandis sur place.
-3. Atelier : widgets du fond posés à l'échelle 1 sur l'image ; « ranger dans le vide »
-   (même calcul) avec annulation ; réglages fantômes.
-4. Système : un trait de pinceau par mesure, épaisseur = historique.
-5. Outils : des verbes, résultat écrit sous la ligne.
-6. Encre noire sur ciel clair (sumi), pour alléger le voile des fonds lumineux.
+## Réglages : trois étages, une source (`widgets.json`, écrit par le serveur seul)
+| Étage | Contenu | Portée |
+|---|---|---|
+| Socle `common` | arrondi, voile de carte, densité, encre (ce que WidgetBase dessine) | tous ; exception par exemplaire (`own`) |
+| Type `types` | comportement : mode, secondes, format des heures… | tous les exemplaires du type |
+| Place (instance) | variante, géométrie, quantités (`scope: "instance"`) | un exemplaire |
 
-Contrat modifié : la grille lumgrid (fichier et /api/wallpaper/lumgrid) gagne une clé
-optionnelle `detail` (576 nombres). Routes, token et garde inchangés.
+Un nouveau réglage est commun seulement si WidgetBase le rend. Position et taille ne se partagent jamais.
+
+## Contrats
+- `widgets.json` : clés optionnelles `common`, `types`, `own` ; `style.density`, `style.ink`.
+- `POST /api/widgets` : ops `common {key,value}`, `inherit {id}` ; `option` vaut pour le type
+  (sauf `scope: "instance"`) ; `style` note l'exception. GET, routes, token inchangés.
+- `cc.sh open <id>` + IPC Quickshell `cc open <id>`.
+
+## Les 15 widgets, puis les nouveaux (un type = une page)
+| Tranche | Widgets | Page (détails → réglages du type) |
+|---|---|---|
+| 3 Son | **ふでなみ** (nouveau type `wave`) | aperçu → forme (barres, trait, miroir, cercle), lissage, retombée, couleur ; place : nombre 8–48 |
+| 3 Son | media, volume, playlist | pochette et trait d'avance, sources, sorties ; icônes à l'encre adaptative |
+| 4 Temps | calendar, weather | mois et jour choisi ; météo de la route (prévisions = changement de contrat) |
+| 4 Temps | nouveaux : compte à rebours, saisons (24 termes, en kana) | calcul local, aucune requête |
+| 5 Machine | resources, battery, connectivity | un trait par mesure, historique existant |
+| 6 Quotidien | tasks, notes, notifications | liste complète, actions, état vide avec geste |
+| 7 Lancement | apps, workspaces, toggles | ordre et contenu |
+| 8 | Atelier à l'échelle 1, « ranger dans le vide » | puis encre noire sur ciel clair |
+
+ふでなみ : un seul flux `Music.vizVals` (20 bandes, minuteur 60 ms existant, `wantViz`) pour
+tous les exemplaires ; lissage, retombée et forme sont du dessin côté client, cava.conf inchangé.
+Abonnements : la page s'inscrit sous `page:<id>`, jamais sous l'id de la carte.

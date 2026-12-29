@@ -32,6 +32,18 @@ except Exception:
 EOF
 }
 
+# `cc.sh open <id>` : ouvrir la page d'un widget (clic sur le fond).
+OPEN_ID=""
+if [ "${1:-}" = "open" ]; then
+    OPEN_ID="${2:-}"
+fi
+
+# CC déjà ouvert + widget demandé : on lui parle par l'IPC de Quickshell.
+if [ -n "$OPEN_ID" ] && window_open; then
+    quickshell ipc -p "$SCRIPT_DIR/main.qml" call cc open "$OPEN_ID"
+    exit $?
+fi
+
 # Toggle OFF : si la fenêtre CC est déjà ouverte, la fermer.
 if window_open; then
     # Hyprland >= 0.57 : `hyprctl dispatch closewindow` (syntaxe hyprlang) a
@@ -64,4 +76,4 @@ if [ "$server_up" -ne 1 ]; then
     exit 1
 fi
 
-quickshell -p "$SCRIPT_DIR/main.qml"
+SASQUATCH_CC_OPEN="$OPEN_ID" quickshell -p "$SCRIPT_DIR/main.qml"
