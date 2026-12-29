@@ -51,43 +51,48 @@ Item {
         }
     }
 
-    // État vide : widgets.json neuf ou absent → dire quoi faire.
+    // État vide : le blanc est le sujet ; une phrase et un geste.
     Column {
-        anchors.centerIn: parent
-        spacing: Theme.spacing
+        anchors.left: parent.left
+        anchors.top: parent.top
+        anchors.topMargin: 28
+        width: parent.width
+        spacing: 10
         visible: homePage.empty
 
         Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: "Aucun widget sur l'Accueil"
+            text: Lang.t("まだ なにも ないよ", "Le vide est à vous")
             color: Theme.ink
-            font.pixelSize: 16
-            font.bold: true
+            font.family: Theme.serif
+            font.pixelSize: 28
         }
         Text {
-            anchors.horizontalCenter: parent.horizontalCenter
-            text: host.lastError.length > 0 ? host.lastError : "Ajoutez-en depuis la page Widgets."
+            width: parent.width
+            wrapMode: Text.WordWrap
+            text: host.lastError.length > 0 ? host.lastError
+                  : Lang.t("うぃじぇっとを おくと、ここに でるよ。", "Posez un widget : il s’écrira ici.")
             color: Theme.inkDim
-            font.pixelSize: 11
+            font.pixelSize: 13
         }
-        Rectangle {
-            anchors.horizontalCenter: parent.horizontalCenter
-            width: openLabel.implicitWidth + 28
-            height: 34
-            radius: Theme.radiusBtn
-            color: Theme.a(Theme.accent, openArea.containsMouse ? 0.45 : 0.28)
-            Behavior on color { ColorAnimation { duration: 120 } }
-
-            Text {
-                id: openLabel
-                anchors.centerIn: parent
-                text: "Ouvrir les widgets"
-                color: Theme.ink
-                font.pixelSize: 12
+        Text {
+            id: openLabel
+            text: Lang.t("＋ うぃじぇっとを おく", "＋ Poser un widget")
+            color: Theme.ink
+            font.family: Theme.serif
+            font.pixelSize: 18
+            activeFocusOnTab: homePage.empty
+            Keys.onReturnPressed: homePage.openStudio()
+            Rectangle {
+                anchors.top: parent.bottom
+                anchors.topMargin: 3
+                width: parent.width
+                height: openArea.containsMouse || openLabel.activeFocus ? 3 : 1
+                color: Theme.accent
             }
             MouseArea {
                 id: openArea
                 anchors.fill: parent
+                anchors.margins: -8
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: homePage.openStudio()

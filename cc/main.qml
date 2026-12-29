@@ -1,15 +1,9 @@
-// Sasquatch Control Center — shell (refonte v1c-1, brief §7 « v1c »).
+// Sasquatch Control Center — よはく (yohaku, « le blanc laissé »).
 //
-// Ce fichier ne contient plus de contenu de page : il garde la fenêtre
-// (FloatingWindow, toggle cc.sh, close(), suppressQuit, capture/OCR), la
-// palette dynamique (/api/palette) et le helper api(), puis dessine le cadre :
-// board centré (max 1340 × h-80, rayon 18), rail gauche 64 px
-// (Accueil / Widgets / Système / Outils + point d'état serveur) et header
-// (salutation, heure, météo compacte).
-//
-// Les pages vivent dans cc/pages/ : HomePage (hôte de widgets `cc`),
-// StudioPage (l'espace widget : catalogue + aperçu du fond + panneau de
-// style), SystemPage (perf) et ToolsPage (outils).
+// Le CC n'est plus un panneau : c'est une inscription écrite sur le fond
+// d'écran, dans sa partie calme. L'image (lumgrid) décide du côté et de la
+// densité du voile ; le sceau marque la page ; on agit en écrivant.
+// Contrats backend inchangés (capture : POST /api/screenshot?mode=…).
 import QtQuick
 import QtQuick.Window
 import QtQuick.Layouts
@@ -19,6 +13,7 @@ import Quickshell.Io
 import "qml"
 import "pages"
 import Sasquatch.Widgets 1.0
+import "widgets/Sasquatch/Widgets/Yohaku.js" as Yohaku
 
 FloatingWindow {
     id: root
@@ -28,34 +23,6 @@ FloatingWindow {
     implicitHeight: Screen.height
     visible: true
     color: "transparent"
-
-    // ---------- Palette : alias vers le singleton Theme ----------
-    // Theme est événementiel (changement de fond d'écran + filet lent 30 s) :
-    // le CC ne poll plus /api/palette lui-même. Aucune valeur en dur.
-    // cGood : pas de propriété « good » connue côté Theme → accent2.
-    readonly property color cBgSolid: Theme.bgSolid
-    readonly property color cOverlay: Theme.overlay
-    readonly property color cText: Theme.ink
-    readonly property color cTextDim: Theme.inkDim
-    readonly property color cAccent: Theme.accent
-    readonly property color cAccent2: Theme.accent2
-    readonly property color cGood: Theme.good
-    readonly property color cWarn: Theme.warn
-    readonly property color cHot: Theme.hot
-
-    // Encre sur fond accentué (bouton de rail actif) : noir ou blanc selon la
-    // luminance de l'accent — lisible même avec un accent sombre.
-    function lum(c) { return 0.299 * c.r + 0.587 * c.g + 0.114 * c.b; }
-    readonly property color cInk: {
-        var la = lum(cAccent);
-        return Math.abs(la - lum(cText)) > Math.abs(la - lum(cBgSolid)) ? cText : cBgSolid;
-    }
-
-    // Jetons d'animation partagés (rail, page, pastille) : durées courtes,
-    // un seul easing, uniquement opacity / scale / color / position.
-    readonly property int dFast: 120
-    readonly property int dMed: 200
-    readonly property int ease: Easing.OutCubic
 
     // ---------- state ----------
     // Vrai tant qu'aucune requête n'a abouti ni échoué (pas de point rouge au démarrage).
@@ -97,442 +64,360 @@ FloatingWindow {
             visible = true;
             // Retour visible : un échec (sélection annulée, outil manquant)
             // ne doit pas laisser le bouton muet.
-            shotStatus = (res && res.ok) ? "capturé ✓"
+            shotStatus = (res && res.ok) ? Lang.t("とれたよ ✓", "capturé ✓")
                                          : ("⚠ " + ((res && res.error) || "capture impossible"));
         }, 120000);
     }
 
-    // ---------- header : heure + salutation ----------
-    property string clockText: Qt.formatDateTime(new Date(), "hh:mm")
-    property int clockHour: new Date().getHours()
-    readonly property string greeting: root.clockHour < 6 ? "Bonne nuit"
-                                      : root.clockHour < 12 ? "Bonjour"
-                                      : root.clockHour < 18 ? "Bon après-midi"
-                                      : "Bonsoir"
+    // ---------- composition : l'image décide ----------
+    readonly property int margin: 64       // passe aussi sous la barre (40 px)
+    readonly property real inkColW: Math.min(root.width - 2 * root.margin,
+                                             Math.max(640, Math.min(940, Math.round(root.width * 0.46))))
+    readonly property var lumGrid: ({ w: Theme.lumGridW, h: Theme.lumGridH,
+                                      values: Theme.lumValues, detail: Theme.detailValues })
+    readonly property var frame: ({ screenW: root.width, screenH: root.height, margin: root.margin,
+                                    colW: root.inkColW, imgW: painting.implicitWidth,
+                                    imgH: painting.implicitHeight, ink: Theme.ink,
+                                    wash: Theme.bgSolid })
+    readonly property var compo: Yohaku.place(root.lumGrid, root.frame)
+    // L'atelier prend toute la largeur : c'est une surface de travail.
+    readonly property bool wide: root.page === "widgets"
+    readonly property real colX: root.wide ? root.margin : root.compo.x
+    readonly property real colW: root.wide ? root.width - 2 * root.margin : root.inkColW
+    readonly property string side: root.wide ? "full" : root.compo.side
+    readonly property bool painted: painting.status === Image.Ready
+    // Sans image (chemin inconnu), les fenêtres restent derrière : voile dense.
+    readonly property real washAlpha: Math.max(root.compo.alpha, root.wide ? 0.6 : 0,
+                                               root.painted ? 0 : 0.82)
+    Binding { target: Theme; property: "backdrop"; value: root.compo.backdrop }
+
+    // Maintenir le clic sur la peinture : l'encre s'efface pour la regarder.
+    property bool peek: false
+
+    // ---------- heure, phrase, état ----------
+    property date clock: new Date()
+    readonly property string greeting: {
+        var h = root.clock.getHours();
+        if (h < 5) return Lang.t("おやすみ", "Bonne nuit");
+        if (h < 11) return Lang.t("おはよう", "Bonjour");
+        if (h < 18) return Lang.t("こんにちは", "Bon après-midi");
+        return Lang.t("こんばんは", "Bonsoir");
+    }
+    readonly property var kanaDays: ["ついたち", "ふつか", "みっか", "よっか", "いつか", "むいか",
+        "なのか", "ようか", "ここのか", "とおか", "じゅういちにち", "じゅうににち", "じゅうさんにち",
+        "じゅうよっか", "じゅうごにち", "じゅうろくにち", "じゅうしちにち", "じゅうはちにち",
+        "じゅうくにち", "はつか", "にじゅういちにち", "にじゅうににち", "にじゅうさんにち",
+        "にじゅうよっか", "にじゅうごにち", "にじゅうろくにち", "にじゅうしちにち",
+        "にじゅうはちにち", "にじゅうくにち", "さんじゅうにち", "さんじゅういちにち"]
+    readonly property string dateText: {
+        var d = root.clock, m = d.getMonth(), w = d.getDay();
+        if (Lang.ja)
+            return ["いち", "に", "さん", "し", "ご", "ろく", "しち", "はち", "く", "じゅう",
+                    "じゅういち", "じゅうに"][m] + "がつ " + root.kanaDays[d.getDate() - 1] + "  "
+                   + ["にち", "げつ", "か", "すい", "もく", "きん", "ど"][w] + "ようび";
+        return Env.dayShort[w] + " " + d.getDate() + " " + Env.monthLong[m];
+    }
+    // La machine parle en un mot ; le chiffre n'apparaît que s'il explique.
+    readonly property var mood: {
+        var s = root.stats;
+        if (!root.serverOk)
+            return { text: Lang.t("さーばーに つながらない", "Serveur injoignable"), color: Theme.hot };
+        if (!s || !s.hostname)
+            return { text: "", color: Theme.inkDim };
+        var t = Math.max(s.cpu_temp || 0, s.gpu_temp || 0);
+        var ram = s.ram ? s.ram.pct : 0;
+        if (t >= 80)
+            return { text: Lang.t("ぱそこんが あつい", "La machine chauffe") + "  " + Math.round(t) + "°", color: Theme.hot };
+        if ((s.cpu || 0) >= 80 || ram >= 85)
+            return { text: Lang.t("ぱそこんは いそがしい", "La machine est chargée") + "  cpu "
+                           + Math.round(s.cpu || 0) + " %, ram " + Math.round(ram) + " %", color: Theme.warn };
+        return { text: Lang.t("ぱそこんは しずか", "La machine est calme"), color: Theme.inkDim };
+    }
+
+    // ---------- les quatre espaces et les actions ----------
+    readonly property var spaces: [
+        { id: "home", kana: "ほーむ", fr: "Accueil", more: ["home", "hoomu"] },
+        { id: "widgets", kana: "うぃじぇっと", fr: "Widgets", more: ["atelier", "studio", "wijetto"] },
+        { id: "sys", kana: "しすてむ", fr: "Système", more: ["system", "shisutemu", "cpu", "ram"] },
+        { id: "tools", kana: "どうぐ", fr: "Outils", more: ["tools", "dougu"] }
+    ]
+    readonly property var commands: {
+        function c(id, kana, fr, more) {
+            return { id: id, label: Lang.t(kana, fr), keys: [kana, fr].concat(more) };
+        }
+        var out = root.spaces.map(function (s) { return c(s.id, s.kana, s.fr, s.more); });
+        return out.concat([
+            c("full", "すくしょ ぜんぶ", "Capturer l’écran", ["sukusho", "screenshot", "capture"]),
+            c("area", "すくしょ はんい", "Capturer une zone", ["sukusho", "hani", "zone", "capture"]),
+            c("window", "すくしょ まど", "Capturer une fenêtre", ["sukusho", "mado", "capture"]),
+            c("translate", "ほんやく", "Traduire une zone", ["honyaku", "translate", "ocr"]),
+            c("song", "この きょく", "Reconnaître la musique", ["きょく", "kyoku", "musique", "shazam"]),
+            c("close", "とじる", "Fermer", ["tojiru", "quitter", "close"])
+        ]);
+    }
+    function run(id) {
+        if (id === "full" || id === "area" || id === "window") {
+            root.takeScreenshot(id);
+        } else if (id === "translate" || id === "song") {
+            root.page = "tools";
+            Qt.callLater(function () {
+                var p = pageLoader.item;
+                if (p && id === "translate") p.translateScreen();
+                else if (p) p.recognize();
+            });
+        } else if (id === "close") {
+            root.quit();
+        } else {
+            root.page = id;
+        }
+    }
 
     onVisibleChanged: {
         Env.want("cc:shell-stats", "stats", visible);
         if (visible) everShown = true;
-        // Quit only after the window was actually shown once (avoids the
-        // initial invisible->visible transition killing the server at startup).
+        // Quit only after the window was actually shown once.
         if (everShown && !visible && !suppressQuit) quit();
     }
-
     Component.onDestruction: Env.want("cc:shell-stats", "stats", false)
-    Component.onCompleted: Env.want("cc:shell-stats", "stats", visible)
+    Component.onCompleted: {
+        Env.want("cc:shell-stats", "stats", visible);
+        Qt.callLater(function () { fude.focusInput(); });
+    }
 
-    // Navigation clavier : Ctrl+1..4 (même ordre que le rail).
     Shortcut { sequence: "Ctrl+1"; onActivated: root.page = "home" }
     Shortcut { sequence: "Ctrl+2"; onActivated: root.page = "widgets" }
     Shortcut { sequence: "Ctrl+3"; onActivated: root.page = "sys" }
     Shortcut { sequence: "Ctrl+4"; onActivated: root.page = "tools" }
-
+    Shortcut { sequence: "Ctrl+Up"; onActivated: inkNav.step(-1) }
+    Shortcut { sequence: "Ctrl+Down"; onActivated: inkNav.step(1) }
+    Shortcut { sequence: "Ctrl+K"; onActivated: fude.focusInput() }
     Shortcut {
         sequence: "Escape"
         // Don't steal Escape while typing in the image-search / translate field.
         enabled: !(pageLoader.item && pageLoader.item.searchFocused === true)
-        onActivated: root.quit()
+        onActivated: fude.text.length > 0 ? fude.clear() : root.quit()
     }
 
-    // ---------- horloge ----------
-    // Un seul Timer, borné : réveil à la minute pile, uniquement fenêtre
-    // visible (au lieu de 3 timers à 1 s / 2 s / 1 s).
+    // Un seul Timer (inchangé) : réveil à la minute, fenêtre visible seulement.
     Timer {
-        id: clockTimer
         running: root.visible
         repeat: true
         triggeredOnStart: true
         interval: 60000
         onTriggered: {
             var d = new Date();
-            root.clockText = Qt.formatDateTime(d, "hh:mm");
-            root.clockHour = d.getHours();
+            root.clock = d;
             interval = 60000 - (d.getSeconds() * 1000 + d.getMilliseconds()) + 50;
         }
     }
 
-    // ---------- veil (léger : le verre doit laisser voir le desktop flouté) ----------
-    Rectangle {
+    Item {
+        id: stage
         anchors.fill: parent
-        color: root.cOverlay
-        opacity: 0.3
+        // Taper n'importe où écrit sur le pinceau.
+        Keys.onPressed: function (ev) {
+            if (ev.text.length === 1 && ev.text.charCodeAt(0) > 32 && ev.text.charCodeAt(0) !== 127
+                    && !(ev.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))) {
+                fude.type(ev.text);
+                ev.accepted = true;
+            }
+        }
+
+        // ---------- la peinture : le fond d'écran revient au premier plan ----------
+        Image {
+            id: painting
+            anchors.fill: parent
+            source: Theme.wallpaperPath.length > 0
+                    ? "file://" + Theme.wallpaperPath.split("/").map(encodeURIComponent).join("/") : ""
+            fillMode: Image.PreserveAspectCrop
+            sourceSize: Qt.size(root.width, root.height)
+            asynchronous: true
+            opacity: root.painted ? 1 : 0
+            Behavior on opacity { NumberAnimation { duration: 220 } }
+        }
         MouseArea {
             anchors.fill: parent
             onClicked: root.quit()
+            onPressAndHold: root.peek = true
+            onReleased: root.peek = false
+            onCanceled: root.peek = false
         }
-    }
 
-    // ---------- board ----------
-    readonly property real boardW: Math.min(1340, Math.max(640, root.width - 80))
-    // Pleine hauteur pour les pages à listes ; sur l'Accueil, le board prend la
-    // hauteur de ses widgets (grille 12 colonnes) et ne laisse plus de vide.
-    // Plancher : le rail (et ses marges) doit toujours tenir dans le board,
-    // même quand l'Accueil n'a aucun widget.
-    readonly property real boardMinH: rail.implicitHeight + Theme.spacing * 2
-    readonly property real boardH: {
-        if (root.page !== "home")
-            return Math.max(420, root.height - 80);
-        var content = boardColumn.implicitHeight;
-        if (!(content > 0))
-            return Math.max(420, root.height - 80);
-        return Math.min(root.height - 80, Math.max(root.boardMinH, content + Theme.spacing * 2));
-    }
-
-    // Icônes du rail, dessinées : aucun émoji (la police couleur casse la
-    // teinte, et les glyphes symboliques manquent selon la police).
-    // 0 accueil · 1 widgets · 2 système · 3 outils
-    component RailIcon: Canvas {
-        id: ri
-        property int kind: 0
-        property color tint: root.cText
-        Behavior on tint { ColorAnimation { duration: root.dFast; easing.type: root.ease } }
-
-        function repaint() { requestPaint(); }
-        onKindChanged: repaint()
-        onTintChanged: repaint()
-        onWidthChanged: repaint()
-        onHeightChanged: repaint()
-
-        onPaint: {
-            var ctx = getContext("2d");
-            ctx.reset();
-            var S = Math.min(width, height);
-            if (S < 6)
-                return;
-            ctx.strokeStyle = ri.tint;
-            ctx.fillStyle = ri.tint;
-            ctx.lineWidth = Math.max(1.2, S * 0.09);
-            ctx.lineCap = "round";
-            ctx.lineJoin = "round";
-            function P(v) { return v / 24 * S; }
-
-            if (ri.kind === 0) {
-                ctx.beginPath();
-                ctx.moveTo(P(12), P(3));
-                ctx.lineTo(P(21), P(10));
-                ctx.lineTo(P(18), P(10));
-                ctx.lineTo(P(18), P(21));
-                ctx.lineTo(P(14), P(21));
-                ctx.lineTo(P(14), P(15));
-                ctx.lineTo(P(10), P(15));
-                ctx.lineTo(P(10), P(21));
-                ctx.lineTo(P(6), P(21));
-                ctx.lineTo(P(6), P(10));
-                ctx.lineTo(P(3), P(10));
-                ctx.closePath();
-                ctx.stroke();
-            } else if (ri.kind === 1) {
-                ctx.strokeRect(P(3), P(3), P(8), P(8));
-                ctx.strokeRect(P(13), P(3), P(8), P(8));
-                ctx.strokeRect(P(3), P(13), P(8), P(8));
-                ctx.strokeRect(P(13), P(13), P(8), P(8));
-            } else if (ri.kind === 2) {
-                ctx.beginPath();
-                ctx.arc(P(12), P(12), P(8), Math.PI * 0.75, Math.PI * 2.25);
-                ctx.stroke();
-                ctx.beginPath();
-                ctx.moveTo(P(12), P(12));
-                ctx.lineTo(P(16), P(8));
-                ctx.stroke();
-            } else {
-                ctx.beginPath();
-                ctx.moveTo(P(4), P(20));
-                ctx.lineTo(P(13), P(11));
-                ctx.stroke();
-                ctx.beginPath();
-                ctx.arc(P(16), P(8), P(4.5), 0, Math.PI * 2);
-                ctx.stroke();
-            }
-        }
-    }
-
-    Rectangle {
-        id: board
-        anchors.centerIn: parent
-        width: root.boardW
-        height: root.boardH
-        radius: Theme.radiusPanel
-        // Opacité du panneau calculée sur la luminance du papier peint DERRIÈRE
-        // lui (0.36 → 0.80 selon la zone) : à 0.36 sur un fond clair le panneau
-        // se laisse traverser et le texte perd son support. Les widgets du
-        // board, eux, gardent leur verre à 0.05–0.10 — c'est le panneau qui
-        // s'adapte, pas les cartes.
-        color: Theme.panelFill(Theme.panelAlphaOn(Theme.lumAt(
-                   (Math.max(0, root.width - root.boardW) / 2) / root.width,
-                   (Math.max(0, root.height - root.boardH) / 2) / root.height,
-                   (Math.max(0, root.width - root.boardW) / 2 + root.boardW) / root.width,
-                   (Math.max(0, root.height - root.boardH) / 2 + root.boardH) / root.height)))
-        border.width: 1
-        border.color: Qt.rgba(root.cAccent.r, root.cAccent.g, root.cAccent.b, 0.4)
-
-        // Brief encre §B.1 : le remplissage du panneau glisse vers sa nouvelle
-        // opacité quand le papier peint change (220 ms), au lieu de sauter.
-        Behavior on color { ColorAnimation { duration: 220 } }
-
-        opacity: 0
-        scale: 0.98
-        Component.onCompleted: { opacity = 1; scale = 1; }
-        Behavior on opacity { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: 160; easing.type: Easing.OutCubic } }
-
-        // swallow clicks landing on empty board space so they don't reach the veil
-        MouseArea {
+        Item {
             anchors.fill: parent
-            onClicked: {}
-        }
+            opacity: root.peek ? 0 : 1
+            Behavior on opacity { NumberAnimation { duration: 180 } }
 
-        RowLayout {
-            anchors.fill: parent
-            anchors.margins: Theme.spacing
-            spacing: Theme.spacing
-
-            // ---------- rail (64 px) : deux îlots flottants ----------
-            // Îlot de navigation + îlot d'état serveur, séparés par du vide.
-            // L'indicateur actif est UN rectangle qui glisse (Behavior sur y).
-            ColumnLayout {
-                id: rail
-                Layout.preferredWidth: 64
-                Layout.fillHeight: true
-                spacing: 8
-
-                readonly property var keys: ["home", "widgets", "sys", "tools"]
-                readonly property int current: Math.max(0, rail.keys.indexOf(root.page))
-                readonly property int cell: 52
-                readonly property int gap: 6
-                readonly property int pad: 6
-
-                Rectangle {
-                    id: navIsland
-                    Layout.preferredWidth: 64
-                    Layout.preferredHeight: rail.pad * 2 + rail.cell * 4 + rail.gap * 3
-                    radius: Theme.radiusCard
-                    color: Theme.a(root.cText, 0.04)
-                    border.width: 1
-                    border.color: Theme.a(root.cText, 0.06)
-
-                    // Indicateur de page : glisse d'un bouton à l'autre.
-                    Rectangle {
-                        x: rail.pad
-                        y: rail.pad + rail.current * (rail.cell + rail.gap)
-                        width: rail.cell
-                        height: rail.cell
-                        radius: Theme.radiusBtn
-                        color: Qt.rgba(root.cAccent.r, root.cAccent.g, root.cAccent.b, 0.85)
-                        Behavior on y { NumberAnimation { duration: root.dMed; easing.type: root.ease } }
-                        Behavior on color { ColorAnimation { duration: 220 } }
+            // ---------- うすずみ : le voile, juste assez dense, sous l'encre seule ----------
+            Rectangle {
+                id: wash
+                readonly property real feather: 220
+                readonly property bool openLeft: root.side === "left" || root.side === "full"
+                readonly property bool openRight: root.side === "right" || root.side === "full"
+                x: openLeft ? 0 : Math.max(0, root.colX - feather)
+                width: (openRight ? root.width : Math.min(root.width, root.colX + root.colW + feather)) - x
+                height: root.height
+                property real density: root.washAlpha   // suit l'image en douceur
+                Behavior on density { NumberAnimation { duration: 220 } }
+                readonly property color full: Theme.a(Theme.bgSolid, wash.density)
+                readonly property color none: Theme.a(Theme.bgSolid, 0)
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+                    GradientStop { position: 0; color: wash.openLeft ? wash.full : wash.none }
+                    GradientStop {
+                        position: wash.openLeft ? 0.001 : Math.max(0, Math.min(0.49, (root.colX - wash.x) / wash.width))
+                        color: wash.full
                     }
-
-                    Column {
-                        x: rail.pad
-                        y: rail.pad
-                        spacing: rail.gap
-
-                        Repeater {
-                            model: [
-                                { k: "home",    t: "Accueil" },
-                                { k: "widgets", t: "Widgets" },
-                                { k: "sys",     t: "Système" },
-                                { k: "tools",   t: "Outils" }
-                            ]
-                            delegate: Item {
-                                id: btn
-                                required property var modelData
-                                required property int index
-                                readonly property bool active: root.page === btn.modelData.k
-
-                                width: rail.cell
-                                height: rail.cell
-                                // Focus seulement au Tab : un clic souris ne prend pas le focus.
-                                activeFocusOnTab: true
-                                function go() { root.page = btn.modelData.k; }
-                                Keys.onPressed: function(ev) {
-                                    if (ev.key === Qt.Key_Return || ev.key === Qt.Key_Enter
-                                            || ev.key === Qt.Key_Space) {
-                                        btn.go();
-                                        ev.accepted = true;
-                                    }
-                                }
-
-                                // Survol (masqué sur le bouton actif : l'indicateur le couvre).
-                                Rectangle {
-                                    anchors.fill: parent
-                                    radius: Theme.radiusBtn
-                                    color: Theme.a(root.cText, 0.10)
-                                    opacity: (area.containsMouse && !btn.active) ? 1 : 0
-                                    Behavior on opacity { NumberAnimation { duration: root.dFast; easing.type: root.ease } }
-                                }
-
-                                // Anneau de focus clavier.
-                                Rectangle {
-                                    anchors.fill: parent
-                                    radius: Theme.radiusBtn
-                                    color: "transparent"
-                                    border.width: 2
-                                    border.color: Theme.a(root.cText, 0.55)
-                                    opacity: btn.activeFocus ? 1 : 0
-                                    Behavior on opacity { NumberAnimation { duration: root.dFast; easing.type: root.ease } }
-                                }
-
-                                Column {
-                                    anchors.centerIn: parent
-                                    spacing: 3
-                                    scale: area.pressed ? 0.92 : (area.containsMouse ? 1.06 : 1.0)
-                                    Behavior on scale { NumberAnimation { duration: root.dFast; easing.type: root.ease } }
-
-                                    RailIcon {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        width: 18
-                                        height: 18
-                                        kind: btn.index
-                                        tint: btn.active ? root.cInk : root.cText
-                                    }
-                                    Text {
-                                        anchors.horizontalCenter: parent.horizontalCenter
-                                        text: btn.modelData.t
-                                        font.pixelSize: 8
-                                        color: btn.active ? root.cInk : root.cTextDim
-                                        Behavior on color { ColorAnimation { duration: root.dFast; easing.type: root.ease } }
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: area
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-                                    onClicked: btn.go()
-                                }
-                            }
-                        }
+                    GradientStop {
+                        position: wash.openRight ? 0.999
+                                  : Math.max(0.5, Math.min(1, (root.colX + root.colW - wash.x) / wash.width))
+                        color: wash.full
                     }
-                }
-
-                Item { Layout.fillHeight: true }
-
-                // Îlot d'état serveur (sasquatch-cc sur 8765).
-                Rectangle {
-                    Layout.preferredWidth: 64
-                    Layout.preferredHeight: 30
-                    radius: Theme.radiusCard
-                    color: Theme.a(root.cText, 0.04)
-                    border.width: 1
-                    border.color: Theme.a(root.cText, 0.06)
-
-                    Rectangle {
-                        id: statusDot
-                        anchors.centerIn: parent
-                        width: 8
-                        height: 8
-                        radius: 4
-                        color: root.serverOk ? root.cGood : root.cHot
-                        Behavior on color { ColorAnimation { duration: 160 } }
-                    }
-
-                    // Un seul « pop » quand l'état change (pas de boucle).
-                    Connections {
-                        target: root
-                        function onServerOkChanged() { statusPop.restart(); }
-                    }
-                    SequentialAnimation {
-                        id: statusPop
-                        NumberAnimation { target: statusDot; property: "scale"; to: 1.6; duration: 100; easing.type: root.ease }
-                        NumberAnimation { target: statusDot; property: "scale"; to: 1.0; duration: 140; easing.type: root.ease }
-                    }
+                    GradientStop { position: 1; color: wash.openRight ? wash.full : wash.none }
                 }
             }
 
-            // ---------- colonne : header + page ----------
-            ColumnLayout {
-                id: boardColumn
-                Layout.fillWidth: true
-                Layout.fillHeight: true
-                spacing: Theme.spacing
+            // ---------- l'inscription ----------
+            Item {
+                id: column
+                x: root.colX
+                y: root.margin
+                width: root.colW
+                height: root.height - 2 * root.margin
+
+                MouseArea { anchors.fill: parent }   // un clic dans le texte ne ferme pas
 
                 RowLayout {
-                    Layout.fillWidth: true
-                    spacing: 12
+                    anchors.fill: parent
+                    spacing: 28
+                    // l'index reste entre l'encre et le sujet de l'image
+                    layoutDirection: (root.side === "right" || root.side === "full") ? Qt.RightToLeft : Qt.LeftToRight
 
                     ColumnLayout {
-                        spacing: 2
+                        Layout.fillWidth: true
+                        Layout.fillHeight: true
+                        spacing: 14
 
-                        Text {
-                            text: root.greeting
-                            font.pixelSize: 20
-                            font.bold: true
-                            color: root.cText
-                        }
-                        Text {
-                            text: {
-                                var s = root.stats;
-                                if (!root.serverOk) return "serveur injoignable…";
-                                if (!s || !s.hostname) return "…";
-                                var ram = s.ram ? s.ram.pct : 0;
-                                var rf = s.refresh || 0;
-                                return s.hostname + " · " + rf + " Hz · " + Math.round(ram) + "% RAM";
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 16
+
+                            ColumnLayout {
+                                visible: !root.wide       // l'atelier a besoin de la hauteur
+                                spacing: 0
+                                Text {
+                                    text: Qt.formatDateTime(root.clock, "hh:mm")
+                                    color: Theme.ink
+                                    font.family: Theme.serif
+                                    font.weight: Font.Light
+                                    font.pixelSize: Math.round(Math.max(72, Math.min(112, root.inkColW * 0.12)))
+                                }
+                                Text {
+                                    text: root.dateText
+                                    color: Theme.inkDim
+                                    font.family: Theme.serif
+                                    font.pixelSize: 15
+                                }
                             }
-                            font.pixelSize: 11
-                            color: root.serverOk ? root.cTextDim : root.cHot
-                            elide: Text.ElideRight
-                            wrapMode: Text.NoWrap
+                            Item { Layout.fillWidth: true }
+                            WeatherWidget {
+                                variant: "compact"
+                                Layout.alignment: Qt.AlignTop
+                                Layout.preferredWidth: 172
+                                Layout.preferredHeight: 54
+                            }
+                            IconButton {
+                                Layout.alignment: Qt.AlignTop
+                                Layout.preferredWidth: 30
+                                Layout.preferredHeight: 30
+                                glyph: "✕"
+                                fontSize: 14
+                                glyphColor: Theme.ink
+                                onClicked: root.quit()
+                            }
+                        }
+
+                        DayStroke {
+                            visible: !root.wide
+                            Layout.fillWidth: true
+                            progress: (root.clock.getHours() * 60 + root.clock.getMinutes()) / 1440
+                            ink: Theme.ink
+                            accent: Theme.accent
+                        }
+
+                        Flow {
+                            visible: !root.wide || !root.serverOk
+                            Layout.fillWidth: true
+                            spacing: 14
+                            Text {
+                                text: root.greeting + Lang.t("。", ".")
+                                color: Theme.ink
+                                font.family: Theme.serif
+                                font.pixelSize: 20
+                            }
+                            Text {
+                                text: root.mood.text
+                                color: root.mood.color
+                                font.family: Theme.serif
+                                font.pixelSize: 20
+                                MouseArea {
+                                    anchors.fill: parent
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.page = "sys"
+                                }
+                            }
+                        }
+                        Text {
+                            visible: text.length > 0
+                            text: !root.serverOk ? "journalctl --user -u sasquatch-cc"
+                                  : root.page !== "tools" ? root.shotStatus : ""
+                            color: root.serverOk ? Theme.inkDim : Theme.hot
+                            font.pixelSize: 12
+                        }
+
+                        Fude {
+                            id: fude
+                            z: 10
+                            Layout.fillWidth: true
+                            commands: root.commands
+                            onRun: function (id) { root.run(id); }
+                        }
+
+                        Loader {
+                            id: pageLoader
+                            Layout.fillWidth: true
+                            Layout.fillHeight: true
+                            Layout.minimumHeight: 0
+                            sourceComponent: root.page === "home" ? homePage
+                                             : root.page === "widgets" ? studioPage
+                                             : root.page === "tools" ? toolsPage
+                                             : sysPage
+                            property bool ready: false
+                            Component.onCompleted: ready = true
+                            onSourceComponentChanged: if (ready) pageIn.restart()
+                        }
+                        NumberAnimation {
+                            id: pageIn
+                            target: pageLoader
+                            property: "opacity"
+                            from: 0
+                            to: 1
+                            duration: 160
+                            easing.type: Easing.OutCubic
                         }
                     }
 
-                    Item { Layout.fillWidth: true }
-
-                    Text {
-                        id: clockLabel
-                        text: root.clockText
-                        font.pixelSize: 22
-                        font.bold: true
-                        color: root.cText
+                    InkNav {
+                        id: inkNav
+                        Layout.alignment: Qt.AlignTop
+                        Layout.topMargin: 12
+                        Layout.preferredWidth: implicitWidth
+                        Layout.preferredHeight: implicitHeight
+                        items: root.spaces
+                        current: root.page
+                        online: root.serverOk
+                        onPicked: function (id) { root.page = id; }
                     }
-
-                    // Météo compacte : c'est le widget `weather` du registre
-                    // (variante compact), pas un texte recopié.
-                    WeatherWidget {
-                        variant: "compact"
-                        Layout.preferredWidth: 172
-                        Layout.preferredHeight: 54
-                    }
-
-                    IconButton {
-                        Layout.preferredWidth: 30
-                        Layout.preferredHeight: 30
-                        glyph: "✕"
-                        fontSize: 14
-                        glyphColor: root.cText
-                        onClicked: root.quit()
-                    }
-                }
-
-                // ---------- contenu ----------
-                Loader {
-                    id: pageLoader
-                    Layout.fillWidth: true
-                    // Accueil : la hauteur naturelle (implicitHeight) dimensionne
-                    // le board ; quand il est plafonné, la page se réduit à la
-                    // place restante et défile.
-                    Layout.fillHeight: true
-                    Layout.minimumHeight: 0
-                    // « widgets » = StudioPage (l'espace widget, v1c-2).
-                    sourceComponent: root.page === "home" ? homePage
-                                     : root.page === "widgets" ? studioPage
-                                     : root.page === "tools" ? toolsPage
-                                     : sysPage
-
-                    // Transition de page : fondu + glissement de 8 px, sur le
-                    // Loader lui-même (le chargement et le focus ne sont pas
-                    // touchés : ni visible, ni enabled, ni forceActiveFocus).
-                    property bool ready: false
-                    transform: Translate { id: pageShift; y: 0 }
-                    Component.onCompleted: ready = true
-                    onSourceComponentChanged: if (ready) pageIn.restart()
-                }
-
-                ParallelAnimation {
-                    id: pageIn
-                    NumberAnimation { target: pageLoader; property: "opacity"; from: 0; to: 1; duration: 160; easing.type: root.ease }
-                    NumberAnimation { target: pageShift; property: "y"; from: 8; to: 0; duration: root.dMed; easing.type: root.ease }
                 }
             }
         }

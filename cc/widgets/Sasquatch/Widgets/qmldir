@@ -17,3 +17,4 @@ WidgetHost 1.0 WidgetHost.qml
 WidgetCanvas 1.0 WidgetCanvas.qml
 BackgroundMask 1.0 BackgroundMask.qml
 WeatherWidget 1.0 widgets/WeatherWidget.qml
+singleton Lang 1.0 Lang.qml

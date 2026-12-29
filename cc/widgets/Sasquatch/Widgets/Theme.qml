@@ -10,6 +10,7 @@
 // repos. `style.blur` reste dans le schéma mais n'est PLUS appliqué.
 pragma Singleton
 import QtQuick
+import "Yohaku.js" as Yohaku
 // Quickshell.Io = FileView (lumgrid surveillé, plus aucun timer de luminance).
 import Quickshell
 import Quickshell.Io
@@ -32,13 +33,43 @@ QtObject {
     readonly property color card: theme.pick("card", theme.sysPal.window)
     readonly property color cardSolid: theme.pick("cardSolid", theme.sysPal.window)
     readonly property color text: theme.pick("text", theme.sysPal.windowText)
-    readonly property color textDim: theme.pick("textDim", theme.sysPal.windowText)
-    readonly property color accent: theme.pick("accent", theme.sysPal.highlight)
-    readonly property color accent2: theme.pick("accent2", theme.sysPal.highlight)
+    readonly property color textDimRaw: theme.pick("textDim", theme.sysPal.windowText)
+    readonly property color textDim: theme.adapt(theme.textDimRaw)
+    readonly property color accentRaw: theme.pick("accent", theme.sysPal.highlight)
+    readonly property color accent: theme.adapt(theme.accentRaw)
+    readonly property color accent2Raw: theme.pick("accent2", theme.sysPal.highlight)
+    readonly property color accent2: theme.adapt(theme.accent2Raw)
     readonly property color overlay: theme.pick("overlay", theme.sysPal.shadow)
-    readonly property color good: theme.pick("good", theme.sysPal.highlight)
-    readonly property color warn: theme.pick("warn", theme.sysPal.highlight)
-    readonly property color hot: theme.pick("hot", theme.sysPal.highlight)
+    readonly property color goodRaw: theme.pick("good", theme.sysPal.highlight)
+    readonly property color good: theme.adapt(theme.goodRaw)
+    readonly property color warnRaw: theme.pick("warn", theme.sysPal.highlight)
+    readonly property color warn: theme.adapt(theme.warnRaw)
+    readonly property color hotRaw: theme.pick("hot", theme.sysPal.highlight)
+    readonly property color hot: theme.adapt(theme.hotRaw)
+
+    // ── よはく ─────────────────────────────────────────────────────────────
+    // `backdrop` = luminance relative de ce qu'il y a DERRIÈRE l'encre (image
+    // + voile), posée par le shell du CC. -1 (fond d'écran, barre) = palette
+    // inchangée. Sinon textDim/accent/good/warn/hot gardent leur teinte mais
+    // restent lisibles (≥ 3,2:1).
+    property real backdrop: -1
+    function adapt(c) {
+        if (theme.backdrop < 0)
+            return c;
+        var r = Yohaku.readable(c, theme.backdrop, 3.2);
+        return Qt.rgba(r.r, r.g, r.b, c.a);
+    }
+    // Police d'« inscription » (mincho) ; installée via noto-fonts-cjk.
+    readonly property string serif: {
+        var have = Qt.fontFamilies();
+        var want = ["Noto Serif CJK JP", "Noto Serif JP", "Source Han Serif JP"];
+        for (var i = 0; i < want.length; ++i)
+            if (have.indexOf(want[i]) >= 0)
+                return want[i];
+        return "serif";
+    }
+    property string wallpaperPath: ""
+    property var detailValues: []
 
     // ── Tokens verre (brief §3, nombres imposés) ──────────────────────────
     readonly property color glassBase: Qt.lighter(theme.bgSolid, 1.18)
@@ -373,6 +404,8 @@ QtObject {
             theme.lightWallpaper = false;
             return;
         }
+        theme.wallpaperPath = (typeof d.wallpaper === "string") ? d.wallpaper : "";
+        theme.detailValues = d.detail || [];
         theme.lumValues = d.values;
         theme.lightWallpaper = (sum / d.values.length) > 0.55;
     }

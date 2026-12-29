@@ -164,6 +164,19 @@ def extract(path):
 
 # ────────────────────── grille de luminance (encre adaptative) ──────────────────────
 
+def detail_grid(img):
+    """Texture par case (0..1) : sans elle, un feuillage ou une ville réduits à
+    32x18 paraissent calmes. Identique dans theme-apply.py et wallpaper.py."""
+    from PIL import Image, ImageChops
+    w, h = LUMGRID_W * 6, LUMGRID_H * 6
+    g = img.convert("L").resize((w + 1, h + 1))
+    base = g.crop((0, 0, w, h))
+    edges = ImageChops.add(ImageChops.difference(base, g.crop((1, 0, w + 1, h))),
+                           ImageChops.difference(base, g.crop((0, 1, w, h + 1))))
+    small = edges.resize((LUMGRID_W, LUMGRID_H), Image.BOX)
+    return [round(v / 255.0, 3) for v in small.tobytes()]
+
+
 def lumgrid(path):
     """Grille 32x18 de luminance du papier peint (0..1).
 
@@ -177,15 +190,16 @@ def lumgrid(path):
             src.draft("RGB", (LUMGRID_W * 2, LUMGRID_H * 2))
         except Exception:
             pass
-        img = ImageOps.exif_transpose(src).convert("RGB").resize(
-            (LUMGRID_W, LUMGRID_H))
+        full = ImageOps.exif_transpose(src).convert("RGB")
+        img = full.resize((LUMGRID_W, LUMGRID_H))
+        detail = detail_grid(full)
     raw = img.tobytes()
     values = []
     for i in range(0, len(raw), 3):
         r, g, b = raw[i], raw[i + 1], raw[i + 2]
         values.append(round((0.2126 * r + 0.7152 * g + 0.0722 * b) / 255.0, 3))
     return {"wallpaper": os.path.abspath(path), "w": LUMGRID_W, "h": LUMGRID_H,
-            "values": values}
+            "values": values, "detail": detail}
 
 
 def write_lumgrid(path):
@@ -515,7 +529,7 @@ def b_cc(p):
         '    readonly property color text: "%s"' % p["FG"],
         '    readonly property color textDim: "%s"' % p["FG_DIM"],
         '    readonly property color accent: "%s"' % p["ACCENT"],
-        '    readonly property color accent2: "#44%s"' % p["ACCENT"][1:],
+        '    readonly property color accent2: "%s"' % p["ACCENT2"],
         '    readonly property color overlay: "#99021933"',
         '    readonly property color good: "%s"' % p["GREEN"],
         '    readonly property color warn: "%s"' % p["YELLOW"],
