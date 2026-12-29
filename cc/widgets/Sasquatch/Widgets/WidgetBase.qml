@@ -69,6 +69,8 @@ MouseArea {
     property Item dragTarget: null
     readonly property bool dragEnabled: base.editing && base.dragTarget !== null
 
+    function tone(c) { return Theme.toneOn(c, base.bgLum); }
+
     signal dragFinished()
     signal resizeFinished()
     signal activated()

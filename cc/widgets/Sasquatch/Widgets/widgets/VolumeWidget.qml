@@ -35,7 +35,7 @@ WidgetBase {
     }
     Component.onCompleted: root.envSync(root.visible)
     onVisibleChanged: root.envSync(root.visible)
-    onInstanceIdChanged: root.envSync(root.visible)
+    onEnvKeyChanged: root.envSync(root.visible)    // après recalcul de la clé
     Component.onDestruction: root.envSync(false)
     widgetType: "volume"
 
@@ -78,7 +78,7 @@ WidgetBase {
         id: sl
 
         property real value: 0
-        property color fillColor: Theme.vizA
+        property color fillColor: root.tone(Theme.vizA)
         property bool active: true
         // Valeur locale tant que le serveur n'a pas confirmé (pas de saut).
         property real localV: -1
@@ -132,7 +132,7 @@ WidgetBase {
             radius: 6
             anchors.verticalCenter: parent.verticalCenter
             x: Math.max(0, Math.min(sl.width - width, sl.width * sl.k - width / 2))
-            color: sl.active ? Theme.ink : Theme.a(root.ink, 0.5)
+            color: sl.active ? root.ink : Theme.a(root.ink, 0.5)
             border.width: 1
             border.color: Theme.a(root.ink, 0.25)
         }
@@ -173,7 +173,7 @@ WidgetBase {
         id: spk
 
         property bool muted: false
-        property color tint: Theme.ink
+        property color tint: root.ink
 
         function repaint() { requestPaint(); }
 
@@ -225,7 +225,7 @@ WidgetBase {
     component SunIcon: Canvas {
         id: sun
 
-        property color tint: Theme.ink
+        property color tint: root.ink
 
         function repaint() { requestPaint(); }
 
@@ -268,7 +268,7 @@ WidgetBase {
             height: root.glyphW
             anchors.verticalCenter: parent.verticalCenter
             muted: Env.muted
-            tint: Env.muted ? Theme.hot : root.ink
+            tint: Env.muted ? root.tone(Theme.hot) : root.ink
         }
 
         Sldr {
@@ -277,7 +277,7 @@ WidgetBase {
             anchors.verticalCenter: parent.verticalCenter
             value: root.vol
             active: root.interactive && root.known
-            fillColor: Env.muted ? Theme.a(root.ink, 0.4) : Theme.vizA
+            fillColor: Env.muted ? Theme.a(root.ink, 0.4) : root.tone(Theme.vizA)
             onCommit: function (v) {
                 Env.setVolume(v);
             }
@@ -337,7 +337,7 @@ WidgetBase {
                 width: root.glyphW
                 height: root.glyphW
                 muted: Env.muted
-                tint: Env.muted ? Theme.hot : root.ink
+                tint: Env.muted ? root.tone(Theme.hot) : root.ink
             }
 
             Sldr {
@@ -348,7 +348,7 @@ WidgetBase {
                 anchors.verticalCenter: parent.verticalCenter
                 value: root.vol
                 active: root.interactive && root.known
-                fillColor: Env.muted ? Theme.a(root.ink, 0.4) : Theme.vizA
+                fillColor: Env.muted ? Theme.a(root.ink, 0.4) : root.tone(Theme.vizA)
                 onCommit: function (v) {
                     Env.setVolume(v);
                 }
@@ -402,7 +402,7 @@ WidgetBase {
                 anchors.verticalCenter: parent.verticalCenter
                 width: root.glyphW
                 height: root.glyphW
-                tint: Theme.warn
+                tint: root.tone(Theme.warn)
             }
 
             Sldr {
@@ -413,7 +413,7 @@ WidgetBase {
                 anchors.verticalCenter: parent.verticalCenter
                 value: root.lum
                 active: root.interactive && Env.brightness >= 0
-                fillColor: Theme.mix(Theme.vizA, Theme.ink, 0.45)
+                fillColor: Theme.mix(root.tone(Theme.vizA), root.ink, 0.45)
                 onCommit: function (v) {
                     Env.setBrightness(v);
                 }
@@ -446,7 +446,7 @@ WidgetBase {
             width: Math.min(parent.width, mutePill.implicitWidth + 24)
             height: root.pillH
             radius: Theme.radiusBtn
-            color: Theme.a(Theme.glassBtn, Theme.alphaBtn)
+            color: Theme.a(root.ink, 0.12)
             border.width: 1
             border.color: pillHover2.containsMouse ? Theme.halo : Theme.border
 
@@ -455,7 +455,7 @@ WidgetBase {
                 anchors.centerIn: parent
                 text: !root.soundKnown ? "Réglage du son indisponible"
                       : (Env.muted ? "⊘ Son coupé" : "● Son actif")
-                color: !root.soundKnown ? Theme.warn : root.inkDim
+                color: !root.soundKnown ? root.tone(Theme.warn) : root.inkDim
                 font.pixelSize: Math.max(9, Math.round(parent.height * 0.48))
                 elide: Text.ElideRight
                 wrapMode: Text.NoWrap

@@ -1204,6 +1204,10 @@ Item {
                 ctx.moveTo(cx, cy);
                 ctx.lineTo(cx + S * 0.15, cy + S * 0.09);
                 ctx.stroke();
+            } else if (th.kind === "ring") {
+                ctx.beginPath();
+                ctx.arc(cx, cy, S * 0.3, -Math.PI / 2, Math.PI * 1.15);
+                ctx.stroke();
             } else if (th.kind === "resources") {
                 for (var r = 0; r < 3; ++r) {
                     ctx.beginPath();

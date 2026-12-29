@@ -67,38 +67,143 @@ Flickable {
     contentHeight: body.implicitHeight + 24
     clip: true
 
+    readonly property string type: page.inst ? page.inst.type : ""
+    readonly property var typeKeys: Object.keys(page.specs).filter(function (k) { return page.specs[k].scope !== "instance"; })
+    readonly property var placeKeys: Object.keys(page.specs).filter(function (k) { return page.specs[k].scope === "instance"; })
+
     function optionLabel(key) {
         var t = { mode: Lang.t("かたち", "Forme"),
                   showSeconds: Lang.t("びょう（おおきい かたち）", "Secondes (grand format)"),
-                  hour24: Lang.t("じかんの かぞえかた", "Format des heures") };
+                  hour24: Lang.t("じかんの かぞえかた", "Format des heures"),
+                  showWatts: Lang.t("でんりょく", "Puissance (watts)"),
+                  showLabel: Lang.t("なまえ", "Libellé"),
+                  showSource: Lang.t("おとの もと", "Source"),
+                  bars: Lang.t("ぼうの かず", "Nombre de barres"),
+                  showBrightness: Lang.t("あかるさ", "Luminosité"),
+                  maxTracks: Lang.t("きょくの かず", "Morceaux affichés"),
+                  showArtist: Lang.t("うたう ひと", "Artiste"),
+                  metric: Lang.t("はかる もの", "Mesure"),
+                  stroke: Lang.t("ふでの ふとさ", "Trait") };
         return t[key] || key;
     }
     function optionChoices(key, spec) {
+        if (!spec) return [];
         if (spec.type === "bool") {
             if (key === "hour24")
                 return [{ value: true, label: "24" }, { value: false, label: "12" }];
             return [{ value: true, label: Lang.t("だす", "Oui") }, { value: false, label: Lang.t("かくす", "Non") }];
         }
         var names = { digital: Lang.t("でじたる", "Chiffres"), analog: Lang.t("はり", "Aiguilles"),
-                      kana: Lang.t("かな", "Kana") };
+                      kana: Lang.t("かな", "Kana"), cpu: Lang.t("しーぴーゆー", "CPU"),
+                      gpu: Lang.t("じーぴーゆー", "GPU"), ram: Lang.t("めもり", "RAM"),
+                      fin: Lang.t("ほそい", "Fin"), normal: Lang.t("ふつう", "Normal"),
+                      epais: Lang.t("ふとい", "Épais") };
         return (spec.values || []).map(function (v) { return { value: v, label: names[v] || v }; });
     }
 
-    // Horloge : le tic d'une seconde d'Env existe déjà, aucun Timer ajouté.
-    readonly property var details: {
-        var d = Env.now;
-        var day = Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
-                              - Date.UTC(d.getFullYear(), 0, 1)) / 86400000) + 1;
-        var t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
-        t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7));         // semaine ISO
-        var week = Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
-        var left = 1440 - d.getHours() * 60 - d.getMinutes();
-        var off = -d.getTimezoneOffset() / 60;
-        var h = Math.floor(left / 60), m = left % 60;
-        return [Lang.t("ことし " + day + "にちめ", day + "e jour de l’année"),
-                Lang.t(week + "しゅうめ", "semaine " + week),
-                Lang.t("きょうは あと " + h + "じかん " + m + "ふん", "encore " + h + " h " + m + " min"),
-                "UTC" + (off >= 0 ? "+" : "") + off].join("   ·   ");
+    // ── détails : lus dans les singletons que l'aperçu tient déjà abonnés ──
+    readonly property var stats: (Env.stats && typeof Env.stats === "object") ? Env.stats : ({})
+    function pct(v) { return typeof v === "number" ? Math.round(v) + "%" : "—"; }
+    function gib(mib) { return (mib / 1024).toFixed(1); }
+    function hm(min) {
+        var h = Math.floor(min / 60), m = min % 60;
+        return Lang.t(h + "じかん " + m + "ふん", h + " h " + m + " min");
+    }
+    function metric() { return page.inst && page.inst.options ? (page.inst.options.metric || "cpu") : "cpu"; }
+
+    readonly property string headline: {
+        var t = page.type;
+        if (t === "clock")
+            return Qt.formatDateTime(Env.now, page.inst.options && page.inst.options.hour24 === false
+                                              ? "h:mm:ss AP" : "HH:mm:ss");
+        if (t === "battery") return Env.batteryKnown ? Env.batteryPct + "%" : "—";
+        if (t === "weather") return Env.weather && Env.weather.ok ? Math.round(Env.weather.temp) + "°" : "—";
+        if (t === "media") return Music.hasTrack ? Music.title : Lang.t("しずか", "Aucun morceau");
+        if (t === "volume") return Env.volume >= 0 ? Env.volume + "%" : "—";
+        if (t === "playlist")
+            return Playlist.playing ? Lang.t("さいせいちゅう", "En lecture") : Lang.t("とまっています", "À l’arrêt");
+        if (t === "ring") {
+            var m = page.metric(), s = page.stats;
+            return page.pct(m === "gpu" ? (s.gpu ? s.gpu.util : undefined)
+                            : m === "ram" ? (s.ram ? s.ram.pct : undefined) : s.cpu);
+        }
+        return "";
+    }
+
+    readonly property string details: {
+        var t = page.type, out = [];
+        if (t === "clock") {
+            var d = Env.now;
+            var day = Math.round((Date.UTC(d.getFullYear(), d.getMonth(), d.getDate())
+                                  - Date.UTC(d.getFullYear(), 0, 1)) / 86400000) + 1;
+            var th = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+            th.setUTCDate(th.getUTCDate() + 4 - (th.getUTCDay() || 7));      // semaine ISO
+            var week = Math.ceil(((th - Date.UTC(th.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
+            var off = -d.getTimezoneOffset() / 60;
+            out = [Lang.t("ことし " + day + "にちめ", day + "e jour de l’année"),
+                   Lang.t(week + "しゅうめ", "semaine " + week),
+                   Lang.t("きょうは あと ", "encore ") + page.hm(1440 - d.getHours() * 60 - d.getMinutes()),
+                   "UTC" + (off >= 0 ? "+" : "") + off];
+        } else if (t === "battery") {
+            var st = Env.batteryState;
+            if (st === "Charging") out.push(Lang.t("じゅうでんちゅう", "En charge"));
+            else if (st === "Full") out.push(Lang.t("まんたん", "Pleine"));
+            else if (st === "Discharging") out.push(Lang.t("でんちで うごいています", "Sur batterie"));
+            if (Env.batteryWatts > 0) out.push(Env.batteryWatts.toFixed(1) + " W");
+            if (st === "Discharging" && Env.batteryMinutes >= 0)
+                out.push(Lang.t("のこり ", "reste ") + page.hm(Env.batteryMinutes));
+            if (!Env.batteryKnown) out.push(Lang.t("でんちが みえない", "Aucune batterie détectée"));
+        } else if (t === "weather") {
+            var w = Env.weather || ({});
+            if (w.city) out.push(w.city);
+            if (w.label) out.push(w.label);
+            if (typeof w.age_s === "number")
+                out.push(Lang.t(Math.round(w.age_s / 60) + "ふんまえ", "il y a " + Math.round(w.age_s / 60) + " min"));
+        } else if (t === "media") {
+            if (Music.artist) out.push(Music.artist);
+            if (Music.player) out.push(Music.player);
+            if (Music.paused) out.push(Lang.t("いちじ ていし", "en pause"));
+        } else if (t === "volume") {
+            if (Env.muted) out.push(Lang.t("おとを けしています", "Son coupé"));
+            if (Env.brightness >= 0) out.push(Lang.t("あかるさ ", "Luminosité ") + Env.brightness + "%");
+        } else if (t === "playlist") {
+            out.push(Playlist.mpdOk ? Lang.t(Playlist.declaredCount + "きょく", Playlist.declaredCount + " morceaux")
+                                    : Lang.t("MPD に つながらない", "MPD injoignable"));
+        } else if (t === "ring") {
+            var m = page.metric(), s = page.stats;
+            if (m === "cpu" && typeof s.cpu_temp === "number") out.push(Math.round(s.cpu_temp) + "°");
+            if (m === "gpu" && s.gpu) out.push(Math.round(s.gpu.temp) + "°", "VRAM " + page.gib(s.gpu.vram_used) + " / " + page.gib(s.gpu.vram_total) + " Go");
+            if (m === "gpu" && !s.gpu) out.push(Lang.t("じーぴーゆーが みえない", "Carte graphique non mesurée"));
+            if (m === "ram" && s.ram) out.push(page.gib(s.ram.used) + " / " + page.gib(s.ram.total) + " Go");
+        }
+        return out.join("   ·   ");
+    }
+
+    // réglage écrit en mots (choix) ou tiré (nombre), selon le registre
+    component Setting: Loader {
+        id: setting
+        property string key: ""
+        readonly property var spec: page.specs[setting.key]
+        sourceComponent: setting.spec && setting.spec.type === "int" ? stroke : choice
+        Component {
+            id: choice
+            InkChoice {
+                label: page.optionLabel(setting.key)
+                choices: page.optionChoices(setting.key, setting.spec)
+                value: page.inst ? page.eff(page.inst, setting.key) : undefined
+                onPicked: function (v) { WidgetStore.setOption(page.widgetId, setting.key, v); }
+            }
+        }
+        Component {
+            id: stroke
+            InkStroke {
+                label: page.optionLabel(setting.key)
+                from: setting.spec ? setting.spec.min : 0
+                to: setting.spec ? setting.spec.max : 1
+                value: page.inst ? page.eff(page.inst, setting.key) : from
+                onCommitted: function (v) { WidgetStore.setOption(page.widgetId, setting.key, Math.round(v)); }
+            }
+        }
     }
 
     ColumnLayout {
@@ -120,7 +225,7 @@ Flickable {
             }
             Text {
                 Layout.fillWidth: true
-                text: Lang.t("とけい", "Horloge")
+                text: WidgetStore.title(page.type)
                 color: Theme.ink
                 font.family: Theme.serif
                 font.pixelSize: 24
@@ -130,8 +235,10 @@ Flickable {
                 delegate: Text {
                     id: peer
                     required property var modelData
-                    text: peer.modelData.host === "background" ? Lang.t("かべがみ", "Fond d’écran")
-                                                                : Lang.t("ほーむ", "Accueil")
+                    text: (peer.modelData.host === "background" ? Lang.t("かべがみ", "Fond d’écran")
+                                                                 : Lang.t("ほーむ", "Accueil"))
+                          + (peer.modelData.options && peer.modelData.options.metric
+                             ? " " + peer.modelData.options.metric.toUpperCase() : "")
                     color: peer.modelData.id === page.widgetId ? Theme.ink : Theme.textDim
                     font.underline: peer.modelData.id === page.widgetId
                     font.pixelSize: 13
@@ -158,25 +265,29 @@ Flickable {
         Loader {
             id: preview
             active: !!page.inst
-            Layout.preferredWidth: Math.min(560, body.width)
-            Layout.preferredHeight: 190
+            readonly property string variant: page.entry && page.entry.variants && page.entry.variants.hero ? "hero" : "normal"
+            readonly property var natural: page.inst ? WidgetRegistry.variantSize(page.type, preview.variant) : ({ w: 560, h: 190 })
+            Layout.preferredHeight: page.type === "ring" ? 220 : Math.min(240, Math.max(150, natural.h))
+            Layout.preferredWidth: page.type === "ring" ? 220 : Math.min(560, body.width)
             source: page.inst ? WidgetRegistry.component(page.inst.type) : ""
             onLoaded: {
                 item.instanceId = Qt.binding(function () { return "page:" + page.widgetId; });
                 item.widgetType = page.inst.type;
                 item.host = "cc";
-                item.variant = "hero";
+                item.variant = preview.variant;
                 item.style = Qt.binding(function () { return page.inst ? page.inst.style : ({}); });
                 item.options = Qt.binding(function () { return page.inst ? page.inst.options : ({}); });
             }
         }
         Text {
-            text: Qt.formatDateTime(Env.now, page.inst && page.inst.options && page.inst.options.hour24 === false
-                                             ? "h:mm:ss AP" : "HH:mm:ss")
+            Layout.fillWidth: true
+            visible: page.type !== "ring"      // l'anneau porte déjà le chiffre
+            elide: Text.ElideRight
+            text: page.inst ? page.headline : ""
             color: Theme.ink
             font.family: Theme.serif
             font.weight: Font.Light
-            font.pixelSize: 54
+            font.pixelSize: page.type === "media" || page.type === "playlist" ? 30 : 54
         }
         Text {
             Layout.fillWidth: true
@@ -185,33 +296,54 @@ Flickable {
             color: Theme.textDim
             font.pixelSize: 12
         }
+        Sparkline {
+            // historique déjà servi par /api/stats : aucune requête de plus
+            visible: page.type === "ring"
+            Layout.preferredWidth: Math.min(360, body.width)
+            Layout.preferredHeight: 36
+            lineColor: Theme.ink
+            hist: page.type === "ring" && page.stats.history ? (page.stats.history[page.metric()] || []) : []
+        }
 
-        // ── réglages du TYPE, générés depuis le registre ──
+        // ── réglages du TYPE, puis de CETTE place, générés depuis le registre ──
         Text {
+            visible: page.typeKeys.length > 0
             Layout.topMargin: 10
-            text: Lang.t("とけいの せってい — ぜんぶの とけいで おなじ",
-                         "Réglages de l’horloge — pareils sur toutes")
+            text: Lang.t(WidgetStore.title(page.type) + "の せってい — ぜんぶ おなじ",
+                         "Réglages : " + WidgetStore.title(page.type) + " — pareils partout")
             color: Theme.ink
             font.family: Theme.serif
             font.pixelSize: 17
         }
         Text {
             visible: page.diverges
-            text: Lang.t("ほかの とけいと ちがうよ — そろえる", "Diffère d’une autre horloge — aligner")
+            text: Lang.t("ほかと ちがうよ — そろえる", "Diffère d’un autre exemplaire — aligner")
             color: Theme.warn
             font.pixelSize: 13
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: page.align() }
         }
         Repeater {
-            model: page.inst ? Object.keys(page.specs) : []
-            delegate: InkChoice {
-                id: opt
+            model: page.typeKeys
+            delegate: Setting {
                 required property string modelData
+                key: modelData
                 Layout.fillWidth: true
-                label: page.optionLabel(opt.modelData)
-                choices: page.optionChoices(opt.modelData, page.specs[opt.modelData])
-                value: page.inst ? page.eff(page.inst, opt.modelData) : undefined
-                onPicked: function (v) { WidgetStore.setOption(page.widgetId, opt.modelData, v); }
+            }
+        }
+        Text {
+            visible: page.placeKeys.length > 0
+            Layout.topMargin: 10
+            text: Lang.t("この ばしょ だけ", "Cet exemplaire seulement")
+            color: Theme.ink
+            font.family: Theme.serif
+            font.pixelSize: 17
+        }
+        Repeater {
+            model: page.placeKeys
+            delegate: Setting {
+                required property string modelData
+                key: modelData
+                Layout.fillWidth: true
             }
         }
 
@@ -264,8 +396,8 @@ Flickable {
         }
         Text {
             visible: page.hasOwn
-            text: Lang.t("この とけいだけの せってい あり — みんなと おなじに もどす",
-                         "Cette horloge a des exceptions — revenir au commun")
+            text: Lang.t("ここだけの せってい あり — みんなと おなじに もどす",
+                         "Ce widget a des exceptions — revenir au commun")
             color: Theme.accent
             font.pixelSize: 13
             MouseArea { anchors.fill: parent; cursorShape: Qt.PointingHandCursor; onClicked: WidgetStore.inherit(page.widgetId) }

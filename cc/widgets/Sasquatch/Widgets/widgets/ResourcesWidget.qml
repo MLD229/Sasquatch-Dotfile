@@ -36,7 +36,7 @@ WidgetBase {
     }
     Component.onCompleted: root.envSync(root.visible)
     onVisibleChanged: root.envSync(root.visible)
-    onInstanceIdChanged: root.envSync(root.visible)
+    onEnvKeyChanged: root.envSync(root.visible)    // après recalcul de la clé
     Component.onDestruction: root.envSync(false)
     widgetType: "resources"
 
@@ -89,7 +89,7 @@ WidgetBase {
 
         property real value: 0
         property bool measured: true
-        property color strokeColor: Theme.vizA
+        property color strokeColor: root.tone(Theme.vizA)
         property string caption: ""
         property bool withCaption: true
 
@@ -120,7 +120,7 @@ WidgetBase {
 
                 // Piste (fond) puis valeur.
                 ctx.beginPath();
-                ctx.strokeStyle = Theme.a(Theme.ink, 0.12);
+                ctx.strokeStyle = Theme.a(root.ink, 0.12);
                 ctx.arc(cx, cy, r, 0, Math.PI * 2);
                 ctx.stroke();
 
@@ -135,6 +135,8 @@ WidgetBase {
                 ctx.stroke();
             }
 
+            property color paintInk: root.ink
+            onPaintInkChanged: requestPaint()
             onWidthChanged: requestPaint()
             onHeightChanged: requestPaint()
 
@@ -200,7 +202,7 @@ WidgetBase {
 
             // Courbe seule (constat brief §2 : « sparkline sans fioritures ») :
             // l'aire dégradée sous la courbe est supprimée.
-            ctx.strokeStyle = Theme.a(Theme.vizA, 0.9);
+            ctx.strokeStyle = Theme.a(root.tone(Theme.vizA), 0.9);
             ctx.lineWidth = Math.max(1, Math.round(height * 0.035));
             ctx.lineJoin = "round";
             ctx.beginPath();
@@ -213,6 +215,8 @@ WidgetBase {
             ctx.stroke();
         }
 
+        property color paintInk: root.ink
+        onPaintInkChanged: requestPaint()
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
 
@@ -236,7 +240,7 @@ WidgetBase {
             height: parent.height
             value: root.cpu
             measured: root.cpuMeasured
-            strokeColor: Theme.vizA
+            strokeColor: root.tone(Theme.vizA)
             withCaption: false
         }
         Ring {
@@ -244,7 +248,7 @@ WidgetBase {
             height: parent.height
             value: root.ramPct
             measured: root.ramMeasured
-            strokeColor: Theme.mix(Theme.vizA, Theme.ink, 0.35)
+            strokeColor: Theme.mix(root.tone(Theme.vizA), root.ink, 0.35)
             withCaption: false
         }
         Ring {
@@ -252,7 +256,7 @@ WidgetBase {
             height: parent.height
             value: root.gpu
             measured: root.gpuMeasured
-            strokeColor: Theme.mix(Theme.vizA, Theme.ink, 0.62)
+            strokeColor: Theme.mix(root.tone(Theme.vizA), root.ink, 0.62)
             withCaption: false
         }
     }
@@ -328,7 +332,7 @@ WidgetBase {
                 height: parent.height
                 value: root.cpu
                 measured: root.cpuMeasured
-                strokeColor: Theme.vizA
+                strokeColor: root.tone(Theme.vizA)
                 caption: "Processeur"
                 withCaption: root.ringCaption
             }
@@ -337,7 +341,7 @@ WidgetBase {
                 height: parent.height
                 value: root.ramPct
                 measured: root.ramMeasured
-                strokeColor: Theme.mix(Theme.vizA, Theme.ink, 0.35)
+                strokeColor: Theme.mix(root.tone(Theme.vizA), root.ink, 0.35)
                 caption: "Mémoire"
                 withCaption: root.ringCaption
             }
@@ -346,7 +350,7 @@ WidgetBase {
                 height: parent.height
                 value: root.gpu
                 measured: root.gpuMeasured
-                strokeColor: Theme.mix(Theme.vizA, Theme.ink, 0.62)
+                strokeColor: Theme.mix(root.tone(Theme.vizA), root.ink, 0.62)
                 caption: "Carte graphique"
                 withCaption: root.ringCaption
             }
@@ -357,7 +361,7 @@ WidgetBase {
             width: parent.width
             visible: root.loading || root.unavailable
             text: root.loading ? "Mesure…" : "Mesure indisponible"
-            color: root.loading ? root.inkDim : Theme.warn
+            color: root.loading ? root.inkDim : root.tone(Theme.warn)
             font.pixelSize: root.headSize
             elide: Text.ElideRight
             wrapMode: Text.NoWrap

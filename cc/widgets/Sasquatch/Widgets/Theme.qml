@@ -59,6 +59,15 @@ QtObject {
         var r = Yohaku.readable(c, theme.backdrop, 3.2);
         return Qt.rgba(r.r, r.g, r.b, c.a);
     }
+    // Couleur d'icône ou de jauge lisible sur le fond d'écran (bgLum = luma de
+    // la grille). Sur le CC (-1), la couleur est déjà adaptée par `adapt`.
+    function atLeast(c, bgLum, ratio) {
+        var r = Yohaku.readable(c, Yohaku.lin(bgLum), ratio);
+        return Qt.rgba(r.r, r.g, r.b, c.a);
+    }
+    function toneOn(c, bgLum) {
+        return (bgLum >= 0) ? theme.atLeast(c, bgLum, 3.2) : c;
+    }
     // Police d'« inscription » (mincho) ; installée via noto-fonts-cjk.
     readonly property string serif: {
         var have = Qt.fontFamilies();
@@ -360,14 +369,14 @@ QtObject {
     function inkOn(bgLum) {
         if (!(bgLum >= 0))
             return theme.text;
-        return theme.coloured(theme.accent, bgLum, 0.50, 0.22, 0.42);
+        return theme.atLeast(theme.coloured(theme.accent, bgLum, 0.50, 0.22, 0.42), bgLum, 4.5);
     }
 
     // Texte secondaire (date en kana) : même recette, plus discret.
     function inkDimOn(bgLum) {
         if (!(bgLum >= 0))
             return theme.textDim;
-        return theme.coloured(theme.accent, bgLum, 0.34, 0.18, 0.34);
+        return theme.atLeast(theme.coloured(theme.accent, bgLum, 0.34, 0.18, 0.34), bgLum, 3.5);
     }
 
     // Accent (suffixes じ / ふん, jauges) : teinte la plus franche — c'est lui
@@ -375,7 +384,7 @@ QtObject {
     function accentOn(bgLum) {
         if (!(bgLum >= 0))
             return theme.accent;
-        return theme.coloured(theme.accent, bgLum, 0.42, 0.35, 0.75);
+        return theme.atLeast(theme.coloured(theme.accent, bgLum, 0.42, 0.35, 0.75), bgLum, 3.2);
     }
 
     // Opacité du PANNEAU (CC) selon la luminance derrière lui : à 0.36 sur un

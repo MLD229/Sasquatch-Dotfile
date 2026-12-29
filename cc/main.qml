@@ -147,11 +147,18 @@ FloatingWindow {
             return { id: id, label: Lang.t(kana, fr), keys: [kana, fr].concat(more) };
         }
         var out = root.spaces.map(function (s) { return c(s.id, s.kana, s.fr, s.more); });
-        var clocks = WidgetStore.ofType("clock");
-        if (clocks.length > 0) {
-            var pick = clocks.filter(function (i) { return i.host === "cc"; })[0] || clocks[0];
-            out.push(c("widget:" + pick.id, "とけいの せってい", "Réglages de l’horloge", ["とけい", "tokei", "horloge", "clock"]));
-        }
+        // une entrée par type posé qui a une page (l'exemplaire du CC d'abord)
+        WidgetStore.pageTypes.forEach(function (type) {
+            var list = WidgetStore.ofType(type);
+            if (list.length === 0)
+                return;
+            var pick = list.filter(function (i) { return i.host === "cc"; })[0] || list[0];
+            var name = WidgetStore.title(type);
+            out.push(c("widget:" + pick.id, name + " の せってい", "Réglages : " + name, [name, type]));
+        });
+        if (root.missingRings.length > 0)
+            out.push(c("rings", "えんそうを おく", "Poser les anneaux CPU, GPU, RAM",
+                       ["えんそう", "anneau", "ring", "gpu"]));
         return out.concat([
             c("full", "すくしょ ぜんぶ", "Capturer l’écran", ["sukusho", "screenshot", "capture"]),
             c("area", "すくしょ はんい", "Capturer une zone", ["sukusho", "hani", "zone", "capture"]),
@@ -179,7 +186,20 @@ FloatingWindow {
         function open(id: string) { root.openWidget(id) }
     }
 
+    readonly property var missingRings: ["cpu", "gpu", "ram"].filter(function (m) {
+        return !WidgetStore.ofType("ring").some(function (i) {
+            return i.host === "cc" && i.options && i.options.metric === m;
+        });
+    })
+
     function run(id) {
+        if (id === "rings") {
+            root.missingRings.forEach(function (m) {
+                WidgetStore.write({ op: "add", type: "ring", host: "cc", variant: "normal", options: { metric: m } });
+            });
+            root.go("home");
+            return;
+        }
         if (id.indexOf("widget:") === 0) {
             root.openWidget(id.slice(7));
             return;
@@ -355,6 +375,7 @@ FloatingWindow {
                             }
                             Item { Layout.fillWidth: true }
                             WeatherWidget {
+                                instanceId: "cc-header"   // sans identifiant : aucun abonnement
                                 variant: "compact"
                                 Layout.alignment: Qt.AlignTop
                                 Layout.preferredWidth: 172

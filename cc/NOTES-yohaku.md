@@ -36,3 +36,8 @@ Un nouveau réglage est commun seulement si WidgetBase le rend. Position et tail
 ふでなみ : un seul flux `Music.vizVals` (20 bandes, minuteur 60 ms existant, `wantViz`) pour
 tous les exemplaires ; lissage, retombée et forme sont du dessin côté client, cava.conf inchangé.
 Abonnements : la page s'inscrit sous `page:<id>`, jamais sous l'id de la carte.
+
+## Livré après la tranche 2
+Pages batterie, météo, musique, son, liste de lecture et anneau ; type `ring` (えんそう) ;
+encres adaptatives de ces familles ; réabonnement corrigé (`onEnvKeyChanged`).
+Reporté : ふでなみ, première tâche de la tranche suivante.

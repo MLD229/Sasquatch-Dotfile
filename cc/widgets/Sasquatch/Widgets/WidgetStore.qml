@@ -17,7 +17,13 @@ QtObject {
     property string writeError: ""      // dernier refus du serveur
     readonly property var instances: store.doc.instances
     // Types qui ont une page au clic (une ligne à ajouter par type livré).
-    readonly property var pageTypes: ["clock"]
+    readonly property var pageTypes: ["clock", "battery", "weather", "media", "volume", "playlist", "ring"]
+    function title(type) {
+        var n = { clock: ["とけい", "Horloge"], battery: ["でんち", "Batterie"], weather: ["てんき", "Météo"],
+                  media: ["おんがく", "Musique"], volume: ["おと", "Son"], playlist: ["ぷれいりすと", "Liste de lecture"],
+                  ring: ["えんそう", "Anneau"] }[type];
+        return n ? Lang.t(n[0], n[1]) : type;
+    }
 
     function byId(id) {
         var list = store.instances;

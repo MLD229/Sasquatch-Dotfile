@@ -35,7 +35,7 @@ WidgetBase {
     }
     Component.onCompleted: root.envSync(root.visible)
     onVisibleChanged: root.envSync(root.visible)
-    onInstanceIdChanged: root.envSync(root.visible)
+    onEnvKeyChanged: root.envSync(root.visible)    // après recalcul de la clé
     Component.onDestruction: root.envSync(false)
     widgetType: "weather"
 
@@ -82,7 +82,7 @@ WidgetBase {
         id: wx
 
         property int kind: 0
-        property color tint: Theme.vizA
+        property color tint: root.tone(Theme.vizA)
 
         onKindChanged: requestPaint()
         onTintChanged: requestPaint()
@@ -213,7 +213,7 @@ WidgetBase {
 
     readonly property int kind: root.kindFor(root.code)
 
-    readonly property color tint: root.ok ? Theme.vizA : Theme.inkDim
+    readonly property color tint: root.ok ? root.tone(Theme.vizA) : root.inkDim
 
     // Prévision : tolérant sur les noms de champs, vide = pas de ligne.
     readonly property var days: {
@@ -415,7 +415,7 @@ WidgetBase {
             anchors.topMargin: nTitle.height
             visible: root.loading || root.unavailable
             text: root.loading ? "Récupération…" : "Météo indisponible"
-            color: root.loading ? root.inkDim : Theme.warn
+            color: root.loading ? root.inkDim : root.tone(Theme.warn)
             font.pixelSize: root.citySize
             elide: Text.ElideRight
             wrapMode: Text.NoWrap
@@ -508,7 +508,7 @@ WidgetBase {
                     width: parent.width
                     visible: root.loading || root.unavailable
                     text: root.loading ? "Récupération…" : "Météo indisponible"
-                    color: root.loading ? root.inkDim : Theme.warn
+                    color: root.loading ? root.inkDim : root.tone(Theme.warn)
                     font.pixelSize: root.labelSize + 1
                     elide: Text.ElideRight
                     wrapMode: Text.NoWrap

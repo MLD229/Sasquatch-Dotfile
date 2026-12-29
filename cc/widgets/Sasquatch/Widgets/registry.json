@@ -323,6 +323,30 @@
             "options": {
                 "maxNotes": { "scope": "instance", "type": "int", "min": 2, "max": 8, "default": 4 }
             }
+        },
+        {
+            "id": "ring",
+            "name": "Anneau",
+            "component": "RingWidget.qml",
+            "hosts": ["background", "cc"],
+            "variants": {
+                "compact": { "w": 160, "h": 160, "cell": [2, 2] },
+                "normal": { "w": 220, "h": 220, "cell": [3, 2] },
+                "hero": { "w": 320, "h": 320, "cell": [4, 3] }
+            },
+            "defaultVariant": "normal",
+            "live": true,
+            "style": {
+                "alpha": [0.03, 0.35],
+                "blur": [0, 20],
+                "radius": [0, 24],
+                "accent": ["auto", "primary", "secondary", "text"]
+            },
+            "options": {
+                "metric": { "scope": "instance", "type": "enum", "values": ["cpu", "gpu", "ram"], "default": "cpu" },
+                "stroke": { "type": "enum", "values": ["fin", "normal", "epais"], "default": "normal" },
+                "showLabel": { "type": "bool", "default": true }
+            }
         }
     ]
 }

@@ -35,7 +35,7 @@ WidgetBase {
     }
     Component.onCompleted: root.envSync(root.visible)
     onVisibleChanged: root.envSync(root.visible)
-    onInstanceIdChanged: root.envSync(root.visible)
+    onEnvKeyChanged: root.envSync(root.visible)    // après recalcul de la clé
     Component.onDestruction: root.envSync(false)
     widgetType: "battery"
 
@@ -107,7 +107,7 @@ WidgetBase {
         property real level: 0        // 0..1 (0 si inconnu)
         property bool plugged: false
         property bool unknown: false
-        property color tint: Theme.inkDim
+        property color tint: root.inkDim
 
         onLevelChanged: requestPaint()
         onPluggedChanged: requestPaint()
@@ -156,7 +156,7 @@ WidgetBase {
             if (bi.plugged) {
                 // Éclair au centre, à la couleur du texte : lisible sur le
                 // niveau comme sur le fond.
-                ctx.strokeStyle = Theme.ink;
+                ctx.strokeStyle = root.ink;
                 ctx.lineWidth = Math.max(1, h * 0.09);
                 var bx = x0 + bw * 0.52;
                 var by = y0 + bh * 0.18;
@@ -170,9 +170,9 @@ WidgetBase {
         }
     }
 
-    readonly property color tint: !root.known ? Theme.inkDim
-                                  : root.low ? Theme.hot
-                                  : root.charging ? Theme.vizA : Theme.ink
+    readonly property color tint: !root.known ? root.inkDim
+                                  : root.low ? root.tone(Theme.hot)
+                                  : root.charging ? root.tone(Theme.vizA) : root.ink
 
     // ── compact : glyphe + pourcentage + état ─────────────────────────────
     Row {

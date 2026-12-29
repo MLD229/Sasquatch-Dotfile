@@ -101,7 +101,7 @@ WidgetBase {
     }
     Component.onCompleted: root.musicSync()
     onVisibleChanged: root.musicSync()
-    onInstanceIdChanged: root.musicSync()
+    onMusicKeyChanged: root.musicSync()    // après recalcul de la clé
     Component.onDestruction: root.musicSync(true)
 
     // ── Bouton de verre (cible ≥ 30 px, brief §3) ─────────────────────────
@@ -117,7 +117,7 @@ WidgetBase {
         implicitWidth: btn.size
         implicitHeight: btn.size
         radius: Theme.radiusBtn
-        color: Theme.a(Theme.glassBtn, Theme.alphaBtn)
+        color: Theme.a(root.ink, 0.12)
         border.width: 1
         border.color: (btnHover.containsMouse || btn.active) ? Theme.halo : Theme.border
         opacity: btn.locked ? 0.55 : 1.0
@@ -132,7 +132,7 @@ WidgetBase {
         Text {
             anchors.centerIn: parent
             text: btn.glyph
-            color: Theme.ink
+            color: root.ink
             font.pixelSize: Math.round(btn.height * 0.42)
         }
 
@@ -230,17 +230,17 @@ WidgetBase {
             // 2 px qui ressemblait à un bug d'affichage, mais UNE ligne de
             // base de 1 px à alpha 0.15.
             if (maxV < 0.02) {
-                ctx.fillStyle = Theme.a(Theme.vizA, 0.15);
+                ctx.fillStyle = Theme.a(root.tone(Theme.vizA), 0.15);
                 ctx.fillRect(x0, h - 1, total, 1);
                 return;
             }
 
-            var rest = Theme.a(Theme.vizA, 0.25);   // alpha 0.25 au repos
+            var rest = Theme.a(root.tone(Theme.vizA), 0.25);   // alpha 0.25 au repos
             var grad = null;
             if (cava.live) {
                 grad = ctx.createLinearGradient(0, h, 0, 0);
-                grad.addColorStop(0, Theme.a(Theme.vizA, Theme.vizAlpha));
-                grad.addColorStop(1, Theme.a(Theme.vizB, Theme.vizAlpha));
+                grad.addColorStop(0, Theme.a(root.tone(Theme.vizA), Theme.vizAlpha));
+                grad.addColorStop(1, Theme.a(root.tone(Theme.vizB), Theme.vizAlpha));
             }
             ctx.fillStyle = cava.live ? grad : rest;
 
@@ -330,7 +330,7 @@ WidgetBase {
                         width: parent.width * Music.progress
                         height: parent.height
                         radius: 1
-                        color: Theme.vizA
+                        color: root.tone(Theme.vizA)
                         Behavior on width {
                             NumberAnimation {
                                 duration: 160
@@ -373,11 +373,11 @@ WidgetBase {
                     gradient: Gradient {
                         GradientStop {
                             position: 0.0
-                            color: Theme.glassCard
+                            color: Theme.a(root.ink, 0.10)
                         }
                         GradientStop {
                             position: 1.0
-                            color: Theme.a(Theme.vizA, 0.34)
+                            color: Theme.a(root.tone(Theme.vizA), 0.34)
                         }
                     }
 
@@ -421,7 +421,7 @@ WidgetBase {
                     Rectangle {
                         anchors.fill: parent
                         radius: Theme.radiusBtn
-                        color: Theme.ink
+                        color: root.ink
                     }
                 }
 
@@ -521,7 +521,7 @@ WidgetBase {
                         width: parent.width * Music.progress
                         height: parent.height
                         radius: 1
-                        color: Theme.vizA
+                        color: root.tone(Theme.vizA)
                         Behavior on width {
                             NumberAnimation {
                                 duration: 160
@@ -597,7 +597,7 @@ WidgetBase {
                         width: visible ? Math.min(avail, root.pillTextW + 2 * Math.round(root.pillH * 0.5)) : 0
                         height: visible ? root.pillH : 0
                         radius: Theme.radiusBtn
-                        color: Theme.a(Theme.glassBtn, Theme.alphaBtn)
+                        color: Theme.a(root.ink, 0.12)
                         border.width: 1
                         border.color: pillHover.containsMouse ? Theme.halo : Theme.border
 
@@ -606,7 +606,7 @@ WidgetBase {
                             anchors.centerIn: parent
                             width: Math.max(0, pill.width - 8)
                             text: root.pillLabel
-                            color: Music.playing ? Theme.vizA : root.inkDim
+                            color: Music.playing ? root.tone(Theme.vizA) : root.inkDim
                             font.pixelSize: Math.max(9, Math.round(root.pillH * 0.52))
                             horizontalAlignment: Text.AlignHCenter
                             elide: Text.ElideRight
@@ -658,7 +658,7 @@ WidgetBase {
                         width: popColumn.width
                         height: Math.max(22, Math.round(root.pillH * 1.15))
                         radius: Theme.radiusBtn
-                        color: rowHover.containsMouse ? Theme.a(Theme.glassBtn, Theme.alphaBtn)
+                        color: rowHover.containsMouse ? Theme.a(root.ink, 0.12)
                                                       : "transparent"
 
                         Text {
@@ -669,7 +669,7 @@ WidgetBase {
                             anchors.verticalCenter: parent.verticalCenter
                             text: (modelData.label || modelData.name)
                                   + (modelData.detail ? " · " + modelData.detail : "")
-                            color: (Music.pinned === modelData.name) ? Theme.vizA : root.ink
+                            color: (Music.pinned === modelData.name) ? root.tone(Theme.vizA) : root.ink
                             font.pixelSize: Math.max(9, root.artistSize - 1)
                             elide: Text.ElideRight
                             wrapMode: Text.NoWrap

@@ -36,7 +36,7 @@ WidgetBase {
     }
     Component.onCompleted: root.envSync(root.visible)
     onVisibleChanged: root.envSync(root.visible)
-    onInstanceIdChanged: root.envSync(root.visible)
+    onEnvKeyChanged: root.envSync(root.visible)    // après recalcul de la clé
     Component.onDestruction: root.envSync(false)
     widgetType: "calendar"
 

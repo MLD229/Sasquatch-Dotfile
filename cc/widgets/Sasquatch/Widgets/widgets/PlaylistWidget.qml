@@ -96,7 +96,7 @@ WidgetBase {
             width: root.btnW
             height: root.btnH
             radius: Theme.radiusBtn
-            color: Playlist.shuffleOn ? Theme.a(Theme.vizA, 0.30) : Theme.a(Theme.glassBtn, 0.45)
+            color: Playlist.shuffleOn ? Theme.a(root.tone(Theme.vizA), 0.30) : Theme.a(root.ink, 0.12)
             border.width: 1
             border.color: Playlist.shuffleOn ? Theme.halo : Theme.border
 
@@ -123,7 +123,7 @@ WidgetBase {
             width: root.btnW
             height: root.btnH
             radius: Theme.radiusBtn
-            color: Playlist.playing ? Theme.a(Theme.vizA, 0.30) : Theme.a(Theme.glassBtn, 0.45)
+            color: Playlist.playing ? Theme.a(root.tone(Theme.vizA), 0.30) : Theme.a(root.ink, 0.12)
             border.width: 1
             border.color: Playlist.playing ? Theme.halo : Theme.border
 
@@ -150,7 +150,7 @@ WidgetBase {
             anchors.rightMargin: 8
             anchors.verticalCenter: parent.verticalCenter
             text: root.counter
-            color: Playlist.mpdOk ? root.inkDim : Theme.hot
+            color: Playlist.mpdOk ? root.inkDim : root.tone(Theme.hot)
             font.pixelSize: root.subSize
             horizontalAlignment: Text.AlignRight
             elide: Text.ElideRight
@@ -177,7 +177,7 @@ WidgetBase {
             text: !Playlist.mpdOk
                   ? (Playlist.polls === 0 ? "Chargement…" : "Liste indisponible")
                   : (Playlist.declaredCount === 0 ? "Liste vide" : "—")
-            color: Playlist.mpdOk ? root.inkDim : Theme.warn
+            color: Playlist.mpdOk ? root.inkDim : root.tone(Theme.warn)
             font.pixelSize: root.rowSize
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
@@ -208,7 +208,7 @@ WidgetBase {
                         anchors.fill: parent
                         radius: Theme.radiusBtn * 0.55
                         color: rowHover.containsMouse ? Theme.a(root.ink, 0.06)
-                             : (row.current ? Theme.a(Theme.vizA, 0.10) : "transparent")
+                             : (row.current ? Theme.a(root.tone(Theme.vizA), 0.10) : "transparent")
                     }
 
                     // Repère de la piste en cours : trait plein à gauche.
@@ -221,7 +221,7 @@ WidgetBase {
                         anchors.bottomMargin: 3
                         width: 2
                         radius: 1
-                        color: Theme.vizA
+                        color: root.tone(Theme.vizA)
                     }
 
                     Text {
@@ -249,7 +249,7 @@ WidgetBase {
                         Text {
                             width: parent.width
                             text: (row.track && row.track.title) ? row.track.title : "—"
-                            color: row.current ? Theme.vizA : root.ink
+                            color: row.current ? root.tone(Theme.vizA) : root.ink
                             font.pixelSize: root.rowSize
                             font.weight: row.current ? Font.DemiBold : Font.Normal
                             elide: Text.ElideRight
@@ -291,13 +291,13 @@ WidgetBase {
                         width: Math.max(22, Math.round(root.rowH * 0.78))
                         height: width
                         radius: Theme.radiusBtn * 0.5
-                        color: removeArea.containsMouse ? Theme.a(Theme.hot, 0.22) : "transparent"
+                        color: removeArea.containsMouse ? Theme.a(root.tone(Theme.hot), 0.22) : "transparent"
                         visible: rowHover.containsMouse || removeArea.containsMouse
 
                         Text {
                             anchors.centerIn: parent
                             text: "✕"
-                            color: removeArea.containsMouse ? Theme.hot : root.inkDim
+                            color: removeArea.containsMouse ? root.tone(Theme.hot) : root.inkDim
                             font.pixelSize: Math.round(removeBtn.height * 0.52)
                         }
 
@@ -352,7 +352,7 @@ WidgetBase {
                     parts.push("en lecture · " + Playlist.fmt(Playlist.status.elapsed));
                 return parts.join(" · ");
             }
-            color: Playlist.mpdOk ? root.inkDim : Theme.hot
+            color: Playlist.mpdOk ? root.inkDim : root.tone(Theme.hot)
             font.pixelSize: root.subSize
             elide: Text.ElideRight
             wrapMode: Text.NoWrap
