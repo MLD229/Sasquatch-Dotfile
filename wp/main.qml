@@ -9,9 +9,9 @@
 // retombe dessus au lancement ; sur un fresh install où le dossier n'existe
 // pas, l'UI affiche un bandeau et invite à choisir une image.
 //
-// Un seul bouton de choix : « Choisir une image… » (zenity fichier). Le dossier
-// mémorisé suit automatiquement le fichier choisi (apply_wallpaper écrit
-// folder=dirname), donc plus de bouton « Dossier… » concurrent.
+// Deux boutons de choix : « Dossier source… » (zenity dossier, mémorise
+// folder= et recharge la liste sans appliquer) et « Choisir une image… »
+// (zenity fichier, applique ; le dossier mémorisé suit le fichier).
 //
 // Recherche : champ en haut à droite, filtre la liste (filmstrip + navigation +
 // compteur) sur le NOM des images. Insensible à la casse et aux accents,
@@ -244,8 +244,27 @@ FloatingWindow {
     }
 
     // ---------- actions ----------
-    // Un seul bouton de choix : une image. Le dossier mémorisé suit (le backend
-    // écrit folder=dirname du fichier), donc la liste se recharge autour d'elle.
+    // Dossier source : zenity dossier, puis mémorisation folder= côté
+    // backend et rechargement de la liste, sans appliquer de fond.
+    function pickFolder() {
+        if (root.picking) return;
+        root.picking = true;
+        root.api("POST", "/api/wallpaper/pick", {kind: "folder"}, function(res) {
+            if (!res || !res.ok) {
+                root.picking = false;
+                searchField.forceActiveFocus();
+                return;
+            }
+            root.api("POST", "/api/wallpaper/folder", {folder: res.path}, function(r2) {
+                root.picking = false;
+                searchField.forceActiveFocus();
+                if (r2 && r2.ok) root.loadWallpapers();
+            }, 30000);
+        }, 200000);
+    }
+
+    // Image : le dossier mémorisé suit (le backend écrit folder=dirname
+    // du fichier), donc la liste se recharge autour d'elle.
     function pickFile() {
         if (root.picking) return;
         root.picking = true;
@@ -469,7 +488,12 @@ FloatingWindow {
                         }
                     }
 
-                    // UN SEUL bouton de choix (le dossier suit le fichier)
+                    WpButton {
+                        label: root.picking ? "…" : "📁 Dossier source…"
+                        fg: root.cText; bg: root.cCardSolid
+                        disabled: root.picking
+                        onClicked: root.pickFolder()
+                    }
                     WpButton {
                         label: root.picking ? "…" : "🖼 Choisir une image…"
                         fg: root.cText; bg: root.cCardSolid
