@@ -74,7 +74,7 @@ bluez-utils
 blueman
 
 # Navigateurs
-brave-bin        # AUR (le paquet "brave" n'existe pas)
+brave-bin        # AUR OPTIONNEL, consentement explicite (Firefox = défaut)
 firefox
 
 # Control Center (Super+G, cc/) — UI Quickshell + backend python
@@ -86,8 +86,8 @@ songrec                 # reconnaissance Shazam (Music Finder)
 tesseract               # OCR écran (cc/ocr.sh)
 tesseract-data-fra      # langue française pour tesseract
 curl                    # healthcheck serveur (cc/cc.sh)
-nvidia-utils            # nvidia-smi (metrics.py) — machine NVIDIA
-libva-nvidia-driver     # décodage VA-API NVIDIA (env.conf LIBVA_DRIVER_NAME=nvidia)
+nvidia-utils            # si GPU NVIDIA détecté seulement (lecture seule /sys)
+libva-nvidia-driver     # idem
 ffmpeg                  # fallback finder (si pw-record absent)
 zenity                  # sélecteurs « Parcourir » (wp Super+Y, pl Super+P, cc)
 hyprsunset              # mode « lumière bleue » (sidebar Super+U)
@@ -95,7 +95,7 @@ power-profiles-daemon   # mode « gaming » : powerprofilesctl = performance (si
 
 # Tablette graphique XP-Pen (Star G640 / 28bd:0907) — OpenTabletDriver daemon
 # Service user : systemctl --user enable --now opentabletdriver
-opentabletdriver         # AUR — daemon tablette (remplace hid_uclogic absent du kernel)
+opentabletdriver         # AUR OPTIONNEL, consentement explicite — daemon tablette
 
 # Sidebar 愛子 Aiko (Super+N, aiko/) — chat IA locale + vision
 # Modèle : Qwen2.5-VL-3B-Instruct (GGUF Q4_K_M) — vision incluse

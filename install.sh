@@ -97,7 +97,9 @@ confirm_no() { # confirm_no "message"
 }
 
 # Si --clean : backup complet puis dossier vide (réinstall propre).
-if [ "$CLEAN" = 1 ]; then
+if [ "$CLEAN" = 1 ] && [ "$DRY_RUN" = 1 ]; then
+    info "[dry-run] --clean : sauvegarderait ~/.config puis réinstallation propre (confirmation explicite requise)"
+elif [ "$CLEAN" = 1 ]; then
     header "Nettoyage de l'ancienne configuration"
     TS="$(date +%Y%m%d-%H%M%S)"
     BACKUP="$CONFIG.backup-$TS"
@@ -121,35 +123,16 @@ if [ "$CLEAN" = 1 ]; then
     fi
 fi
 
-# ─── yay ───────────────────────────────
-header "Vérification de yay"
-if [ "$NO_PACKAGES" = 1 ] && ! command -v yay &>/dev/null; then
-    # --no-packages = test du câblage : ne pas builder yay pour rien.
-    # install_group vérifie la présence via pacman -Qi (toujours là sur Arch).
-    warning "yay absent — ignoré (--no-packages, aucun paquet ne sera installé)"
-elif ! command -v yay &>/dev/null; then
-    info "yay non trouvé — installation..."
-    sudo pacman -S --needed git base-devel || {
-        error "git/base-devel indisponibles (pacman en échec) — corrige puis relance."
-        exit 1
-    }
-    # Dossier temporaire imprévisible : un /tmp/yay pré-planté par un autre
-    # utilisateur ferait exécuter son PKGBUILD par makepkg ci-dessous.
-    YAY_TMP="$(mktemp -d)"
-    if ! git clone https://aur.archlinux.org/yay.git "$YAY_TMP/yay"; then
-        error "Échec du clone de yay — vérifie ta connexion puis relance."
-        rm -rf "$YAY_TMP"
-        exit 1
-    fi
-    if ! (cd "$YAY_TMP/yay" && makepkg -si --noconfirm); then
-        error "Échec du build/install de yay (makepkg) — corrige puis relance."
-        rm -rf "$YAY_TMP"
-        exit 1
-    fi
-    rm -rf "$YAY_TMP"
-    success "yay installé"
-else
+# ─── yay (AUR seulement) ───────────────
+# Plus de bootstrap automatique (audit supply-chain 2026-12-30) : installer
+# yay = exécuter un PKGBUILD AUR, un choix manuel. Les paquets officiels
+# passent par pacman directement ; sans yay, seuls les groupes AUR
+# (consentement explicite) sont sautés.
+header "Vérification de yay (groupes AUR seulement)"
+if command -v yay &>/dev/null; then
     success "yay présent"
+else
+    warning "yay absent — groupes AUR sautés. Pour les activer : installer yay manuellement (https://aur.archlinux.org/packages/yay) puis relancer."
 fi
 
 # ─── Dépendances ───────────────────────
@@ -208,9 +191,8 @@ PKGS_ESSENTIAL=(
     # Éditeur par défaut (config.fish EDITOR)
     neovim
 
-    # Navigateurs (bind SUPER+W = brave ; windowrules firefox)
-    # NOTE : le paquet AUR s'appelle brave-bin (pas "brave" — introuvable)
-    brave-bin
+    # Navigateur par défaut (décision Moha 2026-12-30) : Firefox, officiel.
+    # Brave (brave-bin, AUR) est en option AUR plus bas, consentement distinct.
     firefox
 
     rofi
@@ -249,9 +231,14 @@ PKGS_ESSENTIAL=(
     fcitx5-qt
     noto-fonts-cjk
 
-    # GPU NVIDIA
-    nvidia-utils            # nvidia-smi (metrics.py) — machine NVIDIA
-    libva-nvidia-driver     # décodage VA-API NVIDIA (env.conf LIBVA_DRIVER_NAME=nvidia)
+)
+
+# Matériel NVIDIA : installé seulement si un GPU NVIDIA est détecté
+# (détection lecture seule /sys, voir install-lib.sh). Sur VM ou autre GPU,
+# ces paquets sont sautés sans échec.
+PKGS_HARDWARE_NVIDIA=(
+    nvidia-utils            # nvidia-smi (metrics.py)
+    libva-nvidia-driver     # décodage VA-API NVIDIA
 )
 
 PKGS_FEATURES=(
@@ -279,8 +266,15 @@ PKGS_FEATURES=(
 
 PKGS_OPTIONAL=(
     code                    # VS Code — lecteur code/txt (mimeapps, bind $mod+O)
-    opentabletdriver        # AUR — daemon tablette XP-Pen (service user activé plus bas)
     obsidian                # extra — vault Obsidian (Sasquatch-Files, bind Super+H)
+)
+
+# AUR : jamais installé par --yes ni en silence (audit supply-chain
+# 2026-12-30). Consentement explicite distinct, yay requis (pas de
+# bootstrap automatique de yay : l'installer est un choix manuel).
+PKGS_AUR_OPTIONAL=(
+    brave-bin               # AUR — navigateur secondaire (Super+W) ; Firefox reste défaut
+    opentabletdriver        # AUR — daemon tablette XP-Pen (service user activé plus bas)
 )
 
 # IA locale (aiko/, sidebar 愛子 Super+N).
@@ -293,6 +287,8 @@ PKGS_OPTIONAL=(
 # Vulkan déjà présent. aiko/installer.sh vérifie et explique les deux.
 PKGS_AI=(
     llama-cpp               # extra — llama-server, CPU SEUL (12,8 tok/s) : filet de sécurité
+)
+PKGS_AI_AUR=(
     llama.cpp-cuda          # AUR — llama-server CUDA (~80 tok/s) — build LONG
 )
 
@@ -300,19 +296,23 @@ PKGS_FAILED=()
 PKGS_SKIPPED=()    # absents mais volontairement non installés (--no-packages)
 PKGS_DECLINED=()   # absents, groupe optionnel refusé au prompt
 LINKS_SKIPPED=()   # liens refusés/écrasés-non : à rappeler dans le récapitulatif
+SYSTEM_FAILED=()   # effets système tentés et échoués (logind, services système)
 
-# Installe un groupe SANS bloquer : échec → warning + collecte + CONTINUE.
-# Présence vérifiée via pacman -Qi (base locale, pas besoin de yay).
+# Installe un groupe OFFICIEL sans bloquer : pacman directement (pas yay,
+# officiel/AUR séparés). Échec du lot → retry paquet par paquet pour isoler
+# un nom inconnu/déplacé sans perdre tout le groupe.
 install_group() {
     local label="$1"; shift
     local missing=() pkg
     for pkg in "$@"; do
-        if ! pacman -Qi "$pkg" &>/dev/null; then
-            missing+=("$pkg")
-        fi
+        pacman -Qi "$pkg" &>/dev/null || missing+=("$pkg")
     done
     if [ ${#missing[@]} -eq 0 ]; then
         success "$label : déjà présents"
+        return 0
+    fi
+    if [ "$DRY_RUN" = 1 ]; then
+        info "[dry-run] $label (officiel) installerait : ${missing[*]}"
         return 0
     fi
     if [ "$NO_PACKAGES" = 1 ]; then
@@ -321,26 +321,82 @@ install_group() {
         return 1
     fi
     warning "$label manquants : ${missing[*]}"
-    if yay -S --needed --noconfirm "${missing[@]}"; then
+    if sudo pacman -S --needed --noconfirm "${missing[@]}"; then
         success "$label installés"
         return 0
     fi
-    # Échec (partiel ou total) : on identifie ce qui manque encore.
     local still=()
     for pkg in "${missing[@]}"; do
-        pacman -Qi "$pkg" &>/dev/null || still+=("$pkg")
+        pacman -Qi "$pkg" &>/dev/null && continue
+        sudo pacman -S --needed --noconfirm "$pkg" >/dev/null 2>&1 || still+=("$pkg")
     done
     if [ ${#still[@]} -gt 0 ]; then
         error "$label : échec sur ${still[*]} — je continue, à réinstaller ensuite"
         PKGS_FAILED+=("${still[@]}")
         return 1
     fi
-    success "$label installés (retour non-zéro mais tout présent)"
+    success "$label installés (retry unitaire)"
+    return 0
+}
+
+# Groupe AUR : consentement EXPLICITE distinct — --yes ne consent jamais à
+# un build AUR, yay absent = sauté proprement.
+install_aur_group() {
+    local label="$1"; shift
+    local missing=() pkg
+    for pkg in "$@"; do
+        pacman -Qi "$pkg" &>/dev/null || missing+=("$pkg")
+    done
+    if [ ${#missing[@]} -eq 0 ]; then
+        success "$label (AUR) : déjà présents"
+        return 0
+    fi
+    if [ "$DRY_RUN" = 1 ]; then
+        info "[dry-run] $label (AUR, consentement explicite requis) : ${missing[*]}"
+        return 0
+    fi
+    if [ "$NO_PACKAGES" = 1 ]; then
+        warning "$label (AUR) : ${missing[*]} — non installés (--no-packages)"
+        PKGS_SKIPPED+=("${missing[@]}")
+        return 1
+    fi
+    if ! command -v yay &>/dev/null; then
+        warning "$label (AUR) sauté, yay absent : ${missing[*]}"
+        PKGS_DECLINED+=("${missing[@]}")
+        return 1
+    fi
+    if ! confirm_yes "Installer depuis l'AUR ($label) : ${missing[*]} ?" explicit; then
+        warning "$label (AUR) refusé : ${missing[*]}"
+        PKGS_DECLINED+=("${missing[@]}")
+        return 1
+    fi
+    if yay -S --needed --noconfirm "${missing[@]}"; then
+        success "$label (AUR) installés"
+        return 0
+    fi
+    local still=()
+    for pkg in "${missing[@]}"; do
+        pacman -Qi "$pkg" &>/dev/null || still+=("$pkg")
+    done
+    if [ ${#still[@]} -gt 0 ]; then
+        error "$label (AUR) : échec sur ${still[*]} — je continue"
+        PKGS_FAILED+=("${still[@]}")
+        return 1
+    fi
+    success "$label (AUR) installés"
     return 0
 }
 
 install_group "Essentiel" "${PKGS_ESSENTIAL[@]}"
 install_group "Features"  "${PKGS_FEATURES[@]}"
+
+# Matériel : détection GPU lecture seule, paquets NVIDIA seulement si présents.
+GPU_VENDORS="$(detect_gpu_vendors)"
+info "GPU détecté(s) (lecture seule /sys) : $(echo "$GPU_VENDORS" | tr '\n' ' ')"
+case " $GPU_VENDORS " in
+    *" nvidia "*) install_group "Matériel NVIDIA" "${PKGS_HARDWARE_NVIDIA[@]}" ;;
+    *) info "Pas de GPU NVIDIA détecté — paquets NVIDIA sautés (sans échec)" ;;
+esac
 
 # Groupe optionnel : prompt avant d'installer (AUR tablette, VS Code,
 # Obsidian — features indépendantes, pas requises pour la session).
@@ -351,7 +407,7 @@ _optional_missing=()
 for _pkg in "${PKGS_OPTIONAL[@]}"; do
     pacman -Qi "$_pkg" &>/dev/null || _optional_missing+=("$_pkg")
 done
-if [ ${#_optional_missing[@]} -eq 0 ] || [ "$NO_PACKAGES" = 1 ]; then
+if [ ${#_optional_missing[@]} -eq 0 ] || [ "$NO_PACKAGES" = 1 ] || [ "$DRY_RUN" = 1 ]; then
     install_group "Optionnel" "${PKGS_OPTIONAL[@]}"
 elif confirm_yes "Installer le groupe optionnel (${_optional_missing[*]}) ?"; then
     install_group "Optionnel" "${PKGS_OPTIONAL[@]}"
@@ -360,21 +416,29 @@ else
     PKGS_DECLINED+=("${_optional_missing[@]}")
 fi
 
+install_aur_group "Optionnel" "${PKGS_AUR_OPTIONAL[@]}"
+
 # ─── IA locale (Aiko) — SKIPPABLE ──────────
 # llama-cpp (extra, CPU seul 12,8 tok/s) + llama.cpp-cuda (AUR, build LONG).
 # Défaut NON : aiko tourne déjà avec le build Vulkan de ~/.local/bin
 # (~80 tok/s). Ces paquets ne servent que de filet si ce build disparaît.
 # Vérifier les modèles GGUF : bash $DOTDIR/aiko/installer.sh --check
-if [ "$NO_PACKAGES" = 1 ]; then
+if [ "$DRY_RUN" = 1 ]; then
+    info "[dry-run] IA locale (défaut NON) : llama-cpp officiel + llama.cpp-cuda AUR, sur demande seulement"
+elif [ "$NO_PACKAGES" = 1 ]; then
     warning "IA locale : llama-cpp/llama.cpp-cuda ignorés (--no-packages)"
-elif confirm_no "Installer llama-cpp (CPU seul) + llama.cpp-cuda (build AUR long) pour Aiko ?"; then
+elif confirm_no "Installer llama-cpp (CPU seul, officiel) pour Aiko ?"; then
     install_group "IA locale" "${PKGS_AI[@]}"
+    install_aur_group "IA locale CUDA" "${PKGS_AI_AUR[@]}"
 else
     warning "IA locale skippée — Aiko exige un llama-server : bash $DOTDIR/aiko/installer.sh"
 fi
 
 # ─── XDG ───────────────────────────────
 header "Initialisation des dossiers XDG"
+if [ "$DRY_RUN" = 1 ]; then
+    info "[dry-run] créerait les dossiers XDG (~/.config, ~/songs, état mpd)"
+else
 mkdir -p "$CONFIG"
 mkdir -p "$HOME/.local/share/icons"
 mkdir -p "$HOME/songs"                 # bibliothèque musicale (mpd.conf music_directory)
@@ -385,59 +449,33 @@ if command -v xdg-user-dirs-update &>/dev/null; then
 else
     warning "xdg-user-dirs-update absent (paquet xdg-user-dirs) — dossiers XDG non initialisés"
 fi
+fi
 
 # ─── Fonction symlink ───────────────────
 # link() vit dans install-lib.sh (testée isolément) : sauvegarde horodatée
 # de l'existant, jamais de rm -rf, manifeste pour rollback.
 
 # ─── Lock à la fermeture du capot ───────────────────────
-
+# Effet système isolé (audit 2026-12-30) : drop-in logind opt-in, jamais
+# d'édition de /etc/systemd/logind.conf. Réversible en supprimant le
+# drop-in. Consentement explicite : --yes ne consent pas à un effet /etc.
 header "Configuration lid switch lock"
-
-# --no-packages = test du câblage : aucun effet système, donc pas de sudo
-# sur /etc. Le lock capot reste à appliquer par une vraie install.
-if [ "$NO_PACKAGES" = 1 ]; then
+LOGIND_DROPIN=/etc/systemd/logind.conf.d/50-sasquatch-lid.conf
+if [ "$DRY_RUN" = 1 ]; then
+    info "[dry-run] proposerait le drop-in logind $LOGIND_DROPIN (capot = lock, consentement explicite)"
+elif [ "$NO_PACKAGES" = 1 ]; then
     warning "logind : lock capot sauté (--no-packages, aucun sudo) — relance sans le flag pour l'appliquer"
-else
-    # Backup avant modification
-    LOGIND=/etc/systemd/logind.conf
-    if [ ! -f "${LOGIND}.bak-sasquatch" ]; then
-        if sudo cp "$LOGIND" "${LOGIND}.bak-sasquatch"; then
-            info "Backup créé : ${LOGIND}.bak-sasquatch"
-        else
-            warning "Backup de $LOGIND impossible — modification quand même tentée, à vérifier"
-        fi
-    fi
-
-    # Lignes commentées ET déjà réglées (ex. HandleLidSwitch=suspend) : sans
-    # les formes non commentées, un réglage existant restait en place en silence
-    # et le capot ne verrouillait pas, malgré le backup et l'intention affichée.
-    sudo sed -i \
-        -e 's/^#\?HandleLidSwitch[[:space:]]*=.*/HandleLidSwitch=lock/' \
-        -e 's/^#\?HandleLidSwitchExternalPower[[:space:]]*=.*/HandleLidSwitchExternalPower=lock/' \
-        -e 's/^#\?HandleLidSwitchDocked[[:space:]]*=.*/HandleLidSwitchDocked=lock/' \
-        "$LOGIND"
-
-    # Clé absente : l'ajouter SOUS [Login] (un append en fin de fichier tombe
-    # dans la dernière section, où logind l'ignore en silence).
-    for _key in HandleLidSwitch HandleLidSwitchExternalPower HandleLidSwitchDocked; do
-        if ! grep -q "^${_key}=" "$LOGIND"; then
-            if grep -q '^\[Login\]' "$LOGIND"; then
-                sudo sed -i "/^\[Login\]/a ${_key}=lock" "$LOGIND"
-            else
-                printf '\n[Login]\n%s=lock\n' "$_key" | sudo tee -a "$LOGIND" >/dev/null
-            fi
-        fi
-    done
-    _lid_ok=1
-    for _key in HandleLidSwitch HandleLidSwitchExternalPower HandleLidSwitchDocked; do
-        grep -q "^${_key}=lock" "$LOGIND" || _lid_ok=0
-    done
-    if [ "$_lid_ok" = 1 ]; then
-        success "Capot fermé = lock (logind, 3 clés vérifiées)"
+elif [ -f "$LOGIND_DROPIN" ]; then
+    success "Capot fermé = lock (drop-in logind déjà présent)"
+elif confirm_yes "Écrire $LOGIND_DROPIN (fermeture du capot = verrouillage) ?" explicit; then
+    if sudo mkdir -p /etc/systemd/logind.conf.d && printf '[Login]\nHandleLidSwitch=lock\nHandleLidSwitchExternalPower=lock\nHandleLidSwitchDocked=lock\n' | sudo tee "$LOGIND_DROPIN" >/dev/null; then
+        success "Capot fermé = lock (drop-in logind, réversible : supprimer $LOGIND_DROPIN)"
     else
-        warning "logind : lock capot NON confirmé dans $LOGIND — vérifier à la main"
+        warning "logind : écriture du drop-in impossible — lock capot NON appliqué"
+        SYSTEM_FAILED+=("logind drop-in")
     fi
+else
+    warning "logind : lock capot refusé — comportement système inchangé"
 fi
 
 # ─── Hook thème dynamique (config waypaper) ──
@@ -447,6 +485,9 @@ fi
 # dépendance au binaire waypaper (retiré des paquets).
 # Idempotent : ne touche pas une config existante.
 header "Hook thème dynamique"
+if [ "$DRY_RUN" = 1 ]; then
+    info "[dry-run] configurerait waypaper/config.ini (hook thème, dossier, fond par défaut si aucun choisi)"
+else
 WP_CFG="$CONFIG/waypaper/config.ini"
 WP_HOOK='post_command = ~/.config/scripts/theme-apply.sh $wallpaper'
 mkdir -p "$(dirname "$WP_CFG")"
@@ -505,6 +546,8 @@ if ! grep -q '^wallpaper[[:space:]]*=[[:space:]]*[^[:space:]]' "$WP_CFG"; then
     fi
 fi
 
+fi
+
 # ─── Symlinks ──────────────────────────
 header "Création des symlinks"
 
@@ -523,7 +566,9 @@ link "$DOTDIR/cc"                       "$CONFIG/cc"             # Control Cente
 # POST /api/widgets. Le dépôt livre un modèle neutre (`cc/widgets.default.json`,
 # zéro instance) et ce bloc le copie UNE fois, s'il est absent. Jamais
 # d'écrasement : une réinstall ne doit pas effacer le bureau de l'utilisateur.
-if [ ! -e "$CONFIG/cc/widgets.json" ]; then
+if [ "$DRY_RUN" = 1 ]; then
+    info "[dry-run] créerait widgets.json (canevas vide) si absent"
+elif [ ! -e "$CONFIG/cc/widgets.json" ]; then
     if cp "$DOTDIR/cc/widgets.default.json" "$CONFIG/cc/widgets.json" 2>/dev/null; then
         success "widgets.json créé (canevas vide — aucun widget pré-placé)"
     else
@@ -545,6 +590,13 @@ link "$DOTDIR/mimeapps.list"            "$CONFIG/mimeapps.list"   # associations
 # themes/icons et themes/cursors retirés : absents du repo
 # Icônes/curseurs gérés par les paquets : papirus-icon-theme, bibata-cursor-theme
 
+# ─── .desktop Brave + services ────────
+if [ "$DRY_RUN" = 1 ]; then
+    header "Services et .desktop (plan)"
+    info "[dry-run] patcherait brave-browser.desktop si Brave présent (extension CC)"
+    info "[dry-run] proposerait l'activation système iwd/systemd-networkd/bluetooth (consentement explicite)"
+    info "[dry-run] activerait les services user : mpd, audio, sasquatch-cc, sasquatch-sidebar, sasquatch-bar, sasquatch-bg, fcitx5 (+ tablette si paquet présent) ; aiko lié jamais activé ; waybar arrêtée/désactivée si présente"
+else
 # ─── .desktop Brave + extension CC ────────
 # L'extension maison browser-bridge (cc/browser-bridge) fait le pont
 # YouTube→CC (MPRIS natif absent sur certains Chromium). Le keybind Super+W
@@ -580,16 +632,26 @@ header "Activation des services systemd"
 
 # Services système : sudo requis, donc sautés en --no-packages (test du
 # câblage sans effet système). Lecture seule is-enabled conservée pour info.
+_sys_missing=()
 for svc in iwd systemd-networkd bluetooth; do
-    if systemctl is-enabled "$svc" &>/dev/null; then
-        success "$svc déjà activé"
-    elif [ "$NO_PACKAGES" = 1 ]; then
-        warning "$svc non activé — sauté (--no-packages, aucun sudo)"
-    else
-        info "Activation de $svc…"
-        sudo systemctl enable --now "$svc" && success "$svc activé" || warning "Échec activation $svc (ignore)"
-    fi
+    systemctl is-enabled "$svc" &>/dev/null || _sys_missing+=("$svc")
 done
+if [ ${#_sys_missing[@]} -eq 0 ]; then
+    success "Services système iwd/systemd-networkd/bluetooth déjà activés"
+elif [ "$NO_PACKAGES" = 1 ]; then
+    warning "Services système non activés (${_sys_missing[*]}) — sautés (--no-packages, aucun sudo)"
+elif confirm_yes "Activer les services système : ${_sys_missing[*]} ?" explicit; then
+    for svc in "${_sys_missing[@]}"; do
+        if sudo systemctl enable --now "$svc"; then
+            success "$svc activé"
+        else
+            warning "Échec activation $svc"
+            SYSTEM_FAILED+=("service $svc")
+        fi
+    done
+else
+    warning "Services système refusés (${_sys_missing[*]}) — réseau/bluetooth à gérer à la main"
+fi
 
 # Service USER mpd (lecteur du CC). Peut échouer hors session graphique
 # (pas de XDG_RUNTIME_DIR) — c'est le cas d'une fresh install en TTY :
@@ -771,8 +833,13 @@ systemctl --user is-enabled --quiet aiko.service && \
     warning "aiko.service est ACTIVÉ : il ne pré-ouvre le port qu'au login et retombe inactive à la 1re fermeture (désactiver : systemctl --user disable --now aiko)" || \
     info "aiko.service présent mais NON activé (voulu : aiko.sh gère le cycle de vie)"
 
+fi
+
 # ─── Scripts exécutables ───────────────
 header "Permissions des scripts"
+if [ "$DRY_RUN" = 1 ]; then
+    info "[dry-run] rendrait les scripts du dépôt exécutables"
+else
 _chmod_ok=1
 for _pat in scripts/*.sh hypr/scripts/*.sh rofi/scripts/*.sh cc/*.sh \
             cc/bar/*.sh cc/background/*.sh cc/sidebar/*.sh aiko/*.sh settings/*.sh pl/*.sh \
@@ -785,15 +852,18 @@ if [ "$_chmod_ok" = 1 ]; then
 else
     warning "Certains scripts n'ont pas pu être rendus exécutables (voir ci-dessus)"
 fi
+fi
 
 # ─── Fish comme shell par défaut ───────
 header "Shell par défaut"
 # chsh modifie le compte système (et peut demander un mot de passe) :
 # sauté en --no-packages, comme les autres effets système.
-if [ "$NO_PACKAGES" = 1 ] && command -v fish >/dev/null 2>&1 && [ "$SHELL" != "$(command -v fish)" ]; then
+if [ "$DRY_RUN" = 1 ]; then
+    info "[dry-run] proposerait Fish comme shell par défaut (chsh, consentement explicite)"
+elif [ "$NO_PACKAGES" = 1 ] && command -v fish >/dev/null 2>&1 && [ "$SHELL" != "$(command -v fish)" ]; then
     warning "Fish non défini comme shell — chsh sauté (--no-packages, aucun effet système)"
 elif command -v fish >/dev/null 2>&1 && [ "$SHELL" != "$(command -v fish)" ]; then
-    if confirm_yes "Définir Fish comme shell par défaut ?"; then
+    if confirm_yes "Définir Fish comme shell par défaut ?" explicit; then
         chsh -s "$(command -v fish)" && success "Fish défini comme shell par défaut" \
             || warning "chsh a échoué (mot de passe ?) — à faire manuellement"
     fi
@@ -855,9 +925,20 @@ if [ ! -x "$HOME/.local/bin/llama-server" ] && ! command -v llama-server >/dev/n
     info "Aiko (Super+N) : llama-server absent — bash $DOTDIR/aiko/installer.sh (build Vulkan ~80 tok/s, ou paquet CPU seul 12,8 tok/s)"
 fi
 
-if [ ${#PKGS_FAILED[@]} -gt 0 ] || [ ${#LINKS_SKIPPED[@]} -gt 0 ]; then
-    echo -e "\n${YELLOW}${BOLD}━━━ Sasquatch-Dotfile installé AVEC des manques (voir récapitulatif ci-dessus) ━━━${NC}"
-else
-    echo -e "\n${GREEN}${BOLD}━━━ Sasquatch-Dotfile installé avec succès ! ━━━${NC}"
+if [ "$DRY_RUN" = 1 ]; then
+    echo -e "\n${BLUE}${BOLD}━━━ Dry-run terminé : plan ci-dessus, rien n'a été modifié ━━━${NC}\n"
+    exit 0
 fi
+if [ ${#SYSTEM_FAILED[@]} -gt 0 ]; then
+    warning "Effets système en échec : ${SYSTEM_FAILED[*]}"
+fi
+# Code de sortie honnête : 0 = complet, 2 = installé mais dégradé
+# (paquets/liens/effets système manquants), 1 = échec dur plus haut.
+if [ ${#PKGS_FAILED[@]} -gt 0 ] || [ ${#LINKS_SKIPPED[@]} -gt 0 ] || [ ${#SYSTEM_FAILED[@]} -gt 0 ]; then
+    echo -e "\n${YELLOW}${BOLD}━━━ Sasquatch-Dotfile installé AVEC des manques (voir récapitulatif ci-dessus) ━━━${NC}"
+    echo -e "${YELLOW}  → Redémarre ta session pour appliquer tous les changements.${NC}\n"
+    exit 2
+fi
+echo -e "\n${GREEN}${BOLD}━━━ Sasquatch-Dotfile installé avec succès ! ━━━${NC}"
 echo -e "${YELLOW}  → Redémarre ta session pour appliquer tous les changements.${NC}\n"
+exit 0
