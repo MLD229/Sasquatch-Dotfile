@@ -1,4 +1,8 @@
 [Unit]
+# Borne anti crash-loop (audit 2026-12-30) : 5 échecs/60 s = service
+# arrêté et visible en échec, au lieu de boucler en silence.
+StartLimitIntervalSec=60
+StartLimitBurst=5
 Description=fcitx5 — IME japonais (mozc) pour la session Hyprland
 # Wayland : la session exporte ses variables via `systemctl --user import-environment`
 # dans autostart.sh, avant de démarrer cette unité.

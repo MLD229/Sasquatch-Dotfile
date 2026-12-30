@@ -1,4 +1,8 @@
 [Unit]
+# Borne anti crash-loop (audit 2026-12-30) : 5 échecs/60 s = service
+# arrêté et visible en échec, au lieu de boucler en silence.
+StartLimitIntervalSec=60
+StartLimitBurst=5
 Description=Sasquatch Control Center - backend HTTP (127.0.0.1:8765)
 # Le serveur a besoin de MPD (socket user) et de PipeWire (monitor cava).
 After=mpd.service pipewire.service wireplumber.service
