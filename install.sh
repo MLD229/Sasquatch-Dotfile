@@ -26,6 +26,11 @@ success() { echo -e "${GREEN}[OK]${NC}    $1"; }
 warning() { echo -e "${YELLOW}[WARN]${NC}  $1"; }
 error()   { echo -e "${RED}[ERROR]${NC} $1"; }
 header()  { echo -e "\n${BOLD}${BLUE}━━━ $1 ━━━${NC}"; }
+# Fonctions testables (link sauvegardé, détection GPU lecture seule).
+# shellcheck source=install-lib.sh
+source "$DOTDIR/install-lib.sh"
+# Manifeste des liens/sauvegardes créés (rollback : scripts/rollback.sh).
+SASQUATCH_MANIFEST="${SASQUATCH_MANIFEST:-$HOME/.local/state/sasquatch/install-manifest.tsv}"
 
 # ─── Arguments ───────────────────────────
 # install.sh [--clean|-c] [--no-packages] [--yes|-y]
@@ -46,21 +51,25 @@ header()  { echo -e "\n${BOLD}${BLUE}━━━ $1 ━━━${NC}"; }
 CLEAN=0
 NO_PACKAGES=0
 ASSUME_YES=0
+DRY_RUN=0
 for arg in "$@"; do
     case "$arg" in
         --clean|-c) CLEAN=1 ;;
         --no-packages) NO_PACKAGES=1 ;;
         --yes|-y) ASSUME_YES=1 ;;
+        --dry-run) DRY_RUN=1 ;;
         -h|--help)
-            echo "Usage : bash install.sh [--clean|-c] [--no-packages] [--yes|-y]"
+            echo "Usage : bash install.sh [--clean|-c] [--no-packages] [--yes|-y] [--dry-run]"
+            echo "  --dry-run      : affiche le plan (paquets, liens, effets système), ne modifie rien"
             echo "  --clean        : backup ~/.config → ~/.config.backup-<date> puis réinstall propre"
             echo "  --no-packages  : saute les paquets, sans sudo ni chsh (test câblage)"
             echo "  --yes|-y       : OUI aux prompts à défaut OUI ; jamais l'IA ni --clean"
             exit 0
             ;;
-        *) warning "Argument inconnu ignoré : $arg (voir --help)" ;;
+        *) error "Argument inconnu : $arg (voir --help)"; exit 1 ;;
     esac
 done
+[ "$DRY_RUN" = 1 ] && { SASQUATCH_MANIFEST=""; header "DRY-RUN — plan seulement, aucune modification"; }
 
 # Prompt OUI par défaut (Entrée = OUI) — courte-circuité par --yes, sauf si
 # le 2e argument vaut "explicit" : --yes ne consent alors pas à la place de
@@ -378,53 +387,8 @@ else
 fi
 
 # ─── Fonction symlink ───────────────────
-# Vérifie que la source EXISTE avant de créer le lien
-# (évite les liens morts silencieux)
-link() {
-    local src="$1"
-    local dst="$2"
-
-    if [ ! -e "$src" ]; then
-        warning "Source absente, lien ignoré : $src"
-        if [ "$CLEAN" != 1 ]; then
-            warning "  → Ancien clone ou structure périmée ? Relance avec : bash install.sh --clean"
-        fi
-        LINKS_SKIPPED+=("$dst (source absente : $src)")
-        return 1
-    fi
-
-    if ! mkdir -p "$(dirname "$dst")"; then
-        warning "Dossier parent impossible à créer pour : $dst"
-        LINKS_SKIPPED+=("$dst")
-        return 1
-    fi
-
-    # Déjà lié vers la même source ? Rien à faire (idempotent, sans prompt).
-    if [ -L "$dst" ] && [ "$(readlink -f "$dst")" = "$(readlink -f "$src")" ]; then
-        success "Déjà lié : $dst"
-        return 0
-    fi
-
-    if [ -e "$dst" ] || [ -L "$dst" ]; then
-        if [ "$ASSUME_YES" != 1 ]; then
-            read -rp "  ⚠ '$dst' existe déjà. Écraser ? [y/N] " confirm || confirm=""
-            [[ "$confirm" =~ ^[Yy]$ ]] || { warning "Ignoré : $dst"; LINKS_SKIPPED+=("$dst"); return 1; }
-        fi
-        if ! rm -rf "$dst"; then
-            warning "Écrasement impossible (permissions ?) : $dst"
-            LINKS_SKIPPED+=("$dst")
-            return 1
-        fi
-    fi
-
-    if ln -s "$src" "$dst"; then
-        success "Lié : $dst"
-    else
-        warning "Lien impossible à créer : $dst"
-        LINKS_SKIPPED+=("$dst")
-        return 1
-    fi
-}
+# link() vit dans install-lib.sh (testée isolément) : sauvegarde horodatée
+# de l'existant, jamais de rm -rf, manifeste pour rollback.
 
 # ─── Lock à la fermeture du capot ───────────────────────
 
