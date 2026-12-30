@@ -30,8 +30,11 @@ fi
 
 # Démons de session visés (comm, tronqué à 15 caractères par le noyau).
 ALLOW_COMM=" quickshell fcitx5 mozc_server mako hyprpaper wl-paste cliphist polkit-gnome-au xdg-desktop-por "
-# Serveurs Sasquatch lancés hors systemd (comm=python3, cmdline discriminante).
-ALLOW_CMDLINE="cc/server.py cc/sidebar/ aiko/server.py settings/server.py"
+# Serveurs Sasquatch lancés hors systemd : interpréteur python* dont le
+# script (premier argument non-option) se termine par un de ces suffixes.
+# Un simple sous-chaîne dans la cmdline viserait aussi un éditeur ouvert
+# sur cc/server.py.
+ALLOW_SCRIPT_SUFFIX="/cc/server.py /cc/sidebar/server.py /aiko/server.py /settings/server.py"
 
 old_sig() {
     local entry
@@ -56,15 +59,24 @@ systemd_owned() {
 
 # Vrai si le process est un démon de session connu (allowlist).
 is_session_daemon() {
-    local comm="" cmdline="" pat
+    local comm="" arg script="" pat first=1
     [ -r "$PROC/$1/comm" ] && comm="$(cat "$PROC/$1/comm" 2>/dev/null)"
     case "$ALLOW_COMM" in *" $comm "*) return 0 ;; esac
-    if [ -r "$PROC/$1/cmdline" ]; then
-        cmdline="$(tr '\0' ' ' < "$PROC/$1/cmdline" 2>/dev/null)"
-        for pat in $ALLOW_CMDLINE; do
-            case "$cmdline" in *"$pat"*) return 0 ;; esac
-        done
-    fi
+    [ -r "$PROC/$1/cmdline" ] || return 1
+    while IFS= read -r -d '' arg; do
+        if [ "$first" = 1 ]; then
+            first=0
+            case "${arg##*/}" in python|python3|python3.*) ;; *) return 1 ;; esac
+            continue
+        fi
+        case "$arg" in -*) continue ;; esac
+        script="$arg"
+        break
+    done < "$PROC/$1/cmdline" 2>/dev/null
+    [ -n "$script" ] || return 1
+    for pat in $ALLOW_SCRIPT_SUFFIX; do
+        case "/$script" in *"$pat") return 0 ;; esac
+    done
     return 1
 }
 

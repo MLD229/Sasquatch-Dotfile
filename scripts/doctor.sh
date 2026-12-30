@@ -20,10 +20,16 @@ report() { # report ETAT NOM DETAIL
     [ "$JSON" = 1 ] || printf '%-9s %-28s %s\n' "$1" "$2" "$3"
 }
 
-# Liens ~/.config -> dépôt
-for name in hypr rofi mako kitty fish cc wp pl aiko mpd settings subpage scripts; do
+# Liens ~/.config -> dépôt (même liste que install.sh, paires nom|source)
+for pair in hypr\|hypr rofi\|rofi mako\|mako kitty\|kitty fcitx5\|fcitx5 \
+            fish\|fish fastfetch\|fastfetch starship.toml\|starship.toml \
+            scripts\|scripts cc\|cc wp\|wp pl\|pl aiko\|aiko mpd\|mpd \
+            settings\|settings subpage\|subpage gtk-3.0\|themes/gtk/gtk-3.0 \
+            gtk-4.0\|themes/gtk/gtk-4.0 kdeglobals\|themes/qt/kdeglobals \
+            mimeapps.list\|mimeapps.list; do
+    name="${pair%%|*}"
     dst="$HOME/.config/$name"
-    if [ -L "$dst" ] && [ "$(readlink -f "$dst")" = "$(readlink -f "$DOTDIR/$name")" ]; then
+    if [ -L "$dst" ] && [ "$(readlink -f "$dst")" = "$(readlink -f "$DOTDIR/${pair#*|}")" ]; then
         report PASS "lien $name" "$dst"
     elif [ -e "$dst" ] || [ -L "$dst" ]; then
         report DEGRADED "lien $name" "$dst existe mais ne pointe pas vers le dépôt"

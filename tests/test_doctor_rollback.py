@@ -42,6 +42,14 @@ class TestDoctor(Base):
         self.assertIn("checks", data)
         self.assertTrue(any(c["name"].startswith("lien") for c in data["checks"]))
 
+    def test_liens_install_couverts(self):
+        # Tous les liens ~/.config posés par install.sh sont diagnostiqués.
+        r = self.run_script("doctor.sh", "--json")
+        names = {c["name"] for c in json.loads(r.stdout)["checks"]}
+        for name in ("fcitx5", "fastfetch", "starship.toml", "gtk-3.0",
+                     "gtk-4.0", "kdeglobals", "mimeapps.list"):
+            self.assertIn(f"lien {name}", names)
+
     def test_lien_correct_pass(self):
         cfg = self.home / ".config"
         cfg.mkdir()
@@ -71,6 +79,10 @@ class TestRollback(Base):
         r = self.run_script("rollback.sh", env_extra=self.env)
         self.assertEqual(r.returncode, 0)
         self.assertIn("[dry-run]", r.stdout)
+        # Le lien géré serait retiré avant restauration : le dry-run doit
+        # annoncer la restauration, pas un blocage sur destination occupée.
+        self.assertIn("restaurerait", r.stdout)
+        self.assertNotIn("non restaurée", r.stdout)
         self.assertTrue(self.dst.is_symlink())
         self.assertTrue(self.backup.exists())
 

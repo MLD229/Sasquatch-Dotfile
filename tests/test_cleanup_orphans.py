@@ -67,6 +67,17 @@ class TestCleanupOrphans(unittest.TestCase):
         r = self.run_dry()
         self.assertIn("tuerait 106", r.stdout)
 
+    def test_editeur_sur_server_py_epargne(self):
+        # Une cmdline contenant cc/server.py ne suffit pas : il faut
+        # l'interpréteur python exécutant ce script.
+        self.fake_pid(109, "nvim", "ancienne",
+                      cmdline="nvim /home/u/.config/cc/server.py")
+        self.fake_pid(110, "python3", "ancienne",
+                      cmdline="python3 -u /home/u/.config/cc/sidebar/server.py")
+        r = self.run_dry()
+        self.assertNotIn("tuerait 109", r.stdout)
+        self.assertIn("tuerait 110", r.stdout)
+
     def test_python_quelconque_epargne(self):
         self.fake_pid(107, "python3", "ancienne", cmdline="python3 mon-script.py")
         r = self.run_dry()

@@ -31,7 +31,9 @@ done < "$MANIFEST"
 
 for dst in "${!LINK_SRC[@]}"; do
     src="${LINK_SRC[$dst]}"
+    link_managed=0
     if [ -L "$dst" ] && [ "$(readlink "$dst")" = "$src" ]; then
+        link_managed=1
         if [ "$APPLY" = 1 ]; then
             rm -f "$dst" && echo "rollback: lien retiré $dst"
         else
@@ -43,7 +45,9 @@ for dst in "${!LINK_SRC[@]}"; do
     fi
     backup="${BACKUP_PATH[$dst]:-}"
     if [ -n "$backup" ] && { [ -e "$backup" ] || [ -L "$backup" ]; }; then
-        if [ -e "$dst" ] || [ -L "$dst" ]; then
+        # En dry-run, le lien géré est encore là mais serait retiré avant
+        # la restauration : il ne bloque pas la sauvegarde.
+        if { [ -e "$dst" ] || [ -L "$dst" ]; } && ! { [ "$APPLY" != 1 ] && [ "$link_managed" = 1 ]; }; then
             echo "rollback: sauvegarde $backup non restaurée ($dst occupé)"
         elif [ "$APPLY" = 1 ]; then
             mv "$backup" "$dst" && echo "rollback: restauré $backup -> $dst"
