@@ -63,10 +63,10 @@ WidgetBase {
                 readonly property real fitSize: Math.max(7, Math.min(
                     Math.max(9, Math.round(root.innerH * 0.21)),
                     (pill.width - 10) / Math.max(1, pill.def.short.length * 0.58)))
-                color: pill.on ? Theme.a(Theme.vizA, Theme.alphaBtn * 0.6)
-                               : Theme.a(Theme.glassBtn, 0.40)
+                color: pill.on ? Theme.a(root.tone(Theme.vizA), 0.24)
+                               : Theme.a(root.ink, 0.07)
                 border.width: 1
-                border.color: pill.on ? Theme.halo : Theme.border
+                border.color: pill.on ? Theme.halo : Theme.a(root.ink, 0.18)
                 opacity: pill.avail ? 1.0 : 0.45
 
                 Text {
@@ -161,7 +161,7 @@ WidgetBase {
                             return "Indisponible · " + root.installOf(row.def);
                         return "Indisponible · " + row.def.detail + " ne répond pas";
                     }
-                    color: Theme.warn
+                    color: root.tone(Theme.warn)
                     font.pixelSize: Math.max(7, Math.round(root.innerH * 0.055))
                     elide: Text.ElideRight
                     wrapMode: Text.NoWrap
@@ -189,12 +189,12 @@ WidgetBase {
                     radius: height / 2
                     color: {
                         if (!row.avail)
-                            return Theme.a(Theme.glassBtn, 0.30);
-                        return row.on ? Theme.a(Theme.vizA, Theme.alphaBtn)
-                                      : Theme.a(Theme.glassBtn, 0.55);
+                            return Theme.a(root.ink, 0.07);
+                        return row.on ? Theme.a(root.tone(Theme.vizA), 0.24)
+                                      : Theme.a(root.ink, 0.12);
                     }
                     border.width: 1
-                    border.color: row.on ? Theme.halo : Theme.border
+                    border.color: row.on ? Theme.halo : Theme.a(root.ink, 0.18)
 
                     Rectangle {
                         id: knob

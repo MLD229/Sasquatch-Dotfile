@@ -156,6 +156,9 @@ FloatingWindow {
             var name = WidgetStore.title(type);
             out.push(c("widget:" + pick.id, name + " の せってい", "Réglages : " + name, [name, type]));
         });
+        if (WidgetStore.ofType("wave").length === 0)
+            out.push(c("wave", "ふでなみを おく", "Poser ふでなみ (visualiseur)",
+                       ["ふでなみ", "fudenami", "visualiseur", "cava", "wave"]));
         if (root.missingRings.length > 0)
             out.push(c("rings", "えんそうを おく", "Poser les anneaux CPU, GPU, RAM",
                        ["えんそう", "anneau", "ring", "gpu"]));
@@ -193,6 +196,11 @@ FloatingWindow {
     })
 
     function run(id) {
+        if (id === "wave") {
+            WidgetStore.write({ op: "add", type: "wave", host: "cc", variant: "normal" });
+            root.go("home");
+            return;
+        }
         if (id === "rings") {
             root.missingRings.forEach(function (m) {
                 WidgetStore.write({ op: "add", type: "ring", host: "cc", variant: "normal", options: { metric: m } });

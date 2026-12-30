@@ -49,8 +49,8 @@ WidgetBase {
                                       : ""
     readonly property color netColor: (!Connectivity.checked) ? root.inkDim
                                     : (Connectivity.netReady ? (Connectivity.netActive !== null
-                                                               ? Theme.good : Theme.warn)
-                                                             : Theme.warn)
+                                                               ? root.tone(Theme.good) : root.tone(Theme.warn))
+                                                             : root.tone(Theme.warn))
 
     readonly property string btValue: {
         if (!Connectivity.checked)
@@ -66,7 +66,7 @@ WidgetBase {
     readonly property string btHint: (Connectivity.checked && !Connectivity.hasBluetooth)
                                      ? "sudo pacman -S quickshell" : ""
     readonly property color btColor: (!Connectivity.checked) ? root.inkDim
-                                   : (Connectivity.btOn ? Theme.good : root.inkDim)
+                                   : (Connectivity.btOn ? root.tone(Theme.good) : root.inkDim)
 
     readonly property string audioValue: {
         if (!Connectivity.hasWpctl)

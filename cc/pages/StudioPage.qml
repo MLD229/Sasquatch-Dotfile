@@ -1208,6 +1208,14 @@ Item {
                 ctx.beginPath();
                 ctx.arc(cx, cy, S * 0.3, -Math.PI / 2, Math.PI * 1.15);
                 ctx.stroke();
+            } else if (th.kind === "wave") {
+                ctx.beginPath();
+                for (var w = 0; w <= 16; ++w) {
+                    var px = cx - S * 0.34 + w * S * 0.0425;
+                    var py = cy + Math.sin(w * 0.9) * S * 0.2 * Math.sin(Math.PI * w / 16);
+                    if (w === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+                }
+                ctx.stroke();
             } else if (th.kind === "resources") {
                 for (var r = 0; r < 3; ++r) {
                     ctx.beginPath();

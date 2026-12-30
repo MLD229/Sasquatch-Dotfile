@@ -73,9 +73,9 @@ WidgetBase {
             Rectangle {
                 anchors.fill: parent
                 radius: Theme.radiusBtn * 0.7
-                color: Theme.a(Theme.glassBtn, 0.55)
+                color: Theme.a(root.ink, 0.12)
                 border.width: 1
-                border.color: hoverArea.containsMouse ? Theme.halo : Theme.border
+                border.color: hoverArea.containsMouse ? Theme.halo : Theme.a(root.ink, 0.18)
 
                 Text {
                     anchors.centerIn: parent
@@ -106,7 +106,7 @@ WidgetBase {
             height: tile.nameH
             visible: tile.withName
             text: tile.appName
-            color: tile.known ? root.inkDim : Theme.warn
+            color: tile.known ? root.inkDim : root.tone(Theme.warn)
             font.pixelSize: root.nameSize
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
@@ -123,7 +123,7 @@ WidgetBase {
             height: tile.retireH
             visible: tile.retireH > 0
             text: "Retirer"
-            color: retireArea.containsMouse ? Theme.hot : Theme.warn
+            color: retireArea.containsMouse ? root.tone(Theme.hot) : root.tone(Theme.warn)
             font.pixelSize: Math.max(8, Math.round(root.nameSize * 0.92))
             horizontalAlignment: Text.AlignHCenter
             verticalAlignment: Text.AlignVCenter
@@ -229,7 +229,7 @@ WidgetBase {
                 text: !Apps.ready ? "Chargement…"
                       : (Apps.lastError.length > 0 ? "Applications indisponibles"
                                                    : (root.favs.length + (root.favs.length > 1 ? " apps" : " app")))
-                color: (!Apps.ready || Apps.lastError.length > 0) ? Theme.warn : root.inkDim
+                color: (!Apps.ready || Apps.lastError.length > 0) ? root.tone(Theme.warn) : root.inkDim
                 font.pixelSize: root.headSize
                 elide: Text.ElideRight
                 wrapMode: Text.NoWrap
@@ -247,7 +247,7 @@ WidgetBase {
                 text: !Apps.ready ? "Chargement…"
                       : (Apps.lastError.length > 0 ? "Applications indisponibles"
                                                    : "Aucun favori")
-                color: Apps.ready ? root.inkDim : Theme.warn
+                color: Apps.ready ? root.inkDim : root.tone(Theme.warn)
                 font.pixelSize: root.nameSize
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter

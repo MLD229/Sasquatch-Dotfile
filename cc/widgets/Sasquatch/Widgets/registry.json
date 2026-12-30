@@ -347,6 +347,28 @@
                 "stroke": { "type": "enum", "values": ["fin", "normal", "epais"], "default": "normal" },
                 "showLabel": { "type": "bool", "default": true }
             }
-        }
-    ]
+        },
+    {
+      "id": "wave",
+      "name": "ふでなみ",
+      "component": "WaveWidget.qml",
+      "hosts": ["background", "cc"],
+      "variants": {
+        "compact": { "w": 240, "h": 72, "cell": [4, 1] },
+        "normal": { "w": 420, "h": 160, "cell": [6, 2] },
+        "hero": { "w": 560, "h": 220, "cell": [8, 2] }
+      },
+      "defaultVariant": "normal",
+      "live": true,
+      "style": {"alpha": [0.03, 0.35], "blur": [0, 20], "radius": [0, 24], "accent": ["auto", "primary", "secondary", "text"]},
+      "options": {
+        "shape": { "type": "enum", "values": ["stroke", "bars", "mirror", "circle"], "default": "stroke" },
+        "tint": { "type": "enum", "values": ["ink", "accent", "duo"], "default": "ink" },
+        "smoothing": { "type": "int", "min": 0, "max": 90, "default": 50 },
+        "gain": { "type": "int", "min": 50, "max": 250, "default": 100 },
+        "weight": { "type": "enum", "values": ["fin", "normal", "epais"], "default": "normal" },
+        "bars": { "scope": "instance", "type": "int", "min": 8, "max": 40, "default": 24 }
+      }
+    }
+  ]
 }

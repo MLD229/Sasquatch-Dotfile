@@ -75,10 +75,10 @@ WidgetBase {
         implicitWidth: Math.max(16, Math.round(badge.height * (0.55 + 0.30 * ("" + badge.value).length)))
         implicitHeight: Math.max(14, Math.round(root.headSize * 1.25))
         radius: height / 2
-        color: root.showBadge && badge.value > 0 ? Theme.a(Theme.vizA, Theme.alphaBtn)
-                                                 : Theme.a(Theme.glassBtn, 0.35)
+        color: root.showBadge && badge.value > 0 ? Theme.a(root.tone(Theme.vizA), 0.24)
+                                                 : Theme.a(root.ink, 0.07)
         border.width: 1
-        border.color: badge.value > 0 ? Theme.halo : Theme.border
+        border.color: badge.value > 0 ? Theme.halo : Theme.a(root.ink, 0.18)
         visible: root.showBadge
 
         Text {
@@ -116,7 +116,7 @@ WidgetBase {
                 text: root.offline ? (root.loading ? "Chargement…" : "Notifications indisponibles")
                                    : (root.shown.length > 0
                                       ? root.humanTitle(root.shown[0]) : "Aucune notification")
-                color: root.offline ? (root.loading ? root.inkDim : Theme.warn) : root.ink
+                color: root.offline ? (root.loading ? root.inkDim : root.tone(Theme.warn)) : root.ink
                 font.pixelSize: root.rowSize
                 elide: Text.ElideRight
                 wrapMode: Text.NoWrap
@@ -145,13 +145,13 @@ WidgetBase {
             width: Math.max(22, Math.round(root.innerH * 0.42))
             height: width
             radius: Theme.radiusBtn * 0.5
-            color: clearArea.containsMouse ? Theme.a(Theme.hot, 0.20) : Theme.a(Theme.glassBtn, 0.40)
+            color: clearArea.containsMouse ? Theme.a(root.tone(Theme.hot), 0.20) : Theme.a(root.ink, 0.07)
             opacity: Notifs.count > 0 ? 1.0 : 0.4
 
             Text {
                 anchors.centerIn: parent
                 text: "⌫"
-                color: clearArea.containsMouse ? Theme.hot : root.inkDim
+                color: clearArea.containsMouse ? root.tone(Theme.hot) : root.inkDim
                 font.pixelSize: Math.round(clearAll.height * 0.52)
             }
 
@@ -209,17 +209,17 @@ WidgetBase {
                 width: Math.min(parent.width * 0.42, Math.max(64, Math.round(root.innerH * 0.62)))
                 height: Math.max(20, Math.round(root.headH * 0.86))
                 radius: Theme.radiusBtn * 0.7
-                color: clearBtnArea.containsMouse ? Theme.a(Theme.hot, 0.18)
-                                                  : Theme.a(Theme.glassBtn, 0.45)
+                color: clearBtnArea.containsMouse ? Theme.a(root.tone(Theme.hot), 0.18)
+                                                  : Theme.a(root.ink, 0.07)
                 border.width: 1
-                border.color: clearBtnArea.containsMouse ? Theme.a(Theme.hot, 0.45) : Theme.border
+                border.color: clearBtnArea.containsMouse ? Theme.a(root.tone(Theme.hot), 0.45) : Theme.a(root.ink, 0.18)
                 opacity: Notifs.count > 0 && Notifs.available ? 1.0 : 0.4
 
                 Text {
                     anchors.centerIn: parent
                     width: parent.width - 8
                     text: "tout effacer"
-                    color: clearBtnArea.containsMouse ? Theme.hot : root.inkDim
+                    color: clearBtnArea.containsMouse ? root.tone(Theme.hot) : root.inkDim
                     font.pixelSize: Math.max(8, Math.round(root.subSize * 0.95))
                     horizontalAlignment: Text.AlignHCenter
                     elide: Text.ElideRight
@@ -243,7 +243,7 @@ WidgetBase {
             height: Math.max(20, parent.height - head.height - parent.spacing)
             visible: root.offline
             text: root.offlineText
-            color: Notifs.available ? root.inkDim : Theme.warn
+            color: Notifs.available ? root.inkDim : root.tone(Theme.warn)
             font.pixelSize: root.rowSize
             elide: Text.ElideRight
             wrapMode: Text.NoWrap
@@ -301,7 +301,7 @@ WidgetBase {
                             anchors.bottomMargin: 3
                             width: 2
                             radius: 1
-                            color: Theme.vizA
+                            color: root.tone(Theme.vizA)
                         }
 
                         Column {
@@ -348,12 +348,12 @@ WidgetBase {
                             width: Math.max(20, Math.round(row.height * 0.62))
                             height: width
                             radius: Theme.radiusBtn * 0.5
-                            color: killArea.containsMouse ? Theme.a(Theme.hot, 0.20) : "transparent"
+                            color: killArea.containsMouse ? Theme.a(root.tone(Theme.hot), 0.20) : "transparent"
 
                             Text {
                                 anchors.centerIn: parent
                                 text: "✕"
-                                color: killArea.containsMouse ? Theme.hot : root.inkDim
+                                color: killArea.containsMouse ? root.tone(Theme.hot) : root.inkDim
                                 font.pixelSize: Math.round(kill.height * 0.5)
                             }
 

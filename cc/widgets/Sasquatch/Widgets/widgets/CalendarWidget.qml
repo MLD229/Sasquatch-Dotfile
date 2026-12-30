@@ -265,9 +265,9 @@ WidgetBase {
                     width: Math.min(cell.width - 2, cell.height - 2)
                     height: width
                     radius: width / 2
-                    color: Theme.a(Theme.vizA, 0.22)
+                    color: Theme.a(root.tone(Theme.vizA), 0.22)
                     border.width: Math.max(1, Math.round(width * 0.07))
-                    border.color: Theme.vizA
+                    border.color: root.tone(Theme.vizA)
                 }
 
                 Text {
@@ -300,7 +300,7 @@ WidgetBase {
                             radius: 2
                             color: {
                                 var t = cell.info.tasks[index];
-                                return (t && t.done === true) ? Theme.a(root.inkDim, 0.55) : Theme.vizA;
+                                return (t && t.done === true) ? Theme.a(root.inkDim, 0.55) : root.tone(Theme.vizA);
                             }
                         }
                     }
@@ -327,7 +327,7 @@ WidgetBase {
         height: root.footH
         visible: root.stateText.length > 0
         text: root.stateText
-        color: (root.stateText === "Calendrier indisponible") ? Theme.warn : root.inkDim
+        color: (root.stateText === "Calendrier indisponible") ? root.tone(Theme.warn) : root.inkDim
         font.pixelSize: root.subSize
         elide: Text.ElideRight
         wrapMode: Text.NoWrap

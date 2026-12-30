@@ -235,7 +235,7 @@ WidgetBase {
         readonly property color tickColor: Theme.a(root.ink, 0.35)
         readonly property color hourColor: root.ink
         readonly property color minuteColor: root.ink
-        readonly property color secondColor: Theme.accent
+        readonly property color secondColor: root.tone(Theme.accent)
 
         onPaint: {
             var ctx = getContext("2d");

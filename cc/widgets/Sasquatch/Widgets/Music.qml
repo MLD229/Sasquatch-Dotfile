@@ -211,10 +211,18 @@ QtObject {
         });
     }
 
+    // Silence prolongé (~3 s) : le même flux passe de 60 ms à 500 ms.
+    property int _quietFrames: 0
+    readonly property bool vizQuiet: music._quietFrames > 50
+
     function pollViz() {
         Api.get("/api/viz", function (d) {
             music.vizPolls += 1;
-            if (d && Array.isArray(d.vals))
+            if (!d || !Array.isArray(d.vals))
+                return;
+            var loud = d.vals.some(function (v) { return v > 0.02; });
+            music._quietFrames = loud ? 0 : music._quietFrames + 1;
+            if (loud || !music.vizQuiet)
                 music.vizVals = d.vals;
         });
     }
@@ -280,7 +288,7 @@ QtObject {
 
     // 60 ms : le spectre, uniquement si un cava est visible.
     property Timer vizTimer: Timer {
-        interval: 60
+        interval: music.vizQuiet ? 500 : 60
         repeat: true
         running: music.vizActive
         onTriggered: music.pollViz()

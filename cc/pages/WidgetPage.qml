@@ -83,7 +83,22 @@ Flickable {
                   maxTracks: Lang.t("きょくの かず", "Morceaux affichés"),
                   showArtist: Lang.t("うたう ひと", "Artiste"),
                   metric: Lang.t("はかる もの", "Mesure"),
-                  stroke: Lang.t("ふでの ふとさ", "Trait") };
+                  stroke: Lang.t("ふでの ふとさ", "Trait"),
+                  shape: Lang.t("かたち", "Forme"),
+                  tint: Lang.t("すみの いろ", "Teinte"),
+                  smoothing: Lang.t("なめらかさ", "Lissage"),
+                  gain: Lang.t("おおきさ（％）", "Amplitude (%)"),
+                  weight: Lang.t("ふでの ふとさ", "Épaisseur"),
+                  maxItems: Lang.t("ならぶ かず", "Éléments affichés"),
+                  maxNotes: Lang.t("めもの かず", "Notes affichées"),
+                  showNames: Lang.t("なまえ", "Noms"),
+                  showList: Lang.t("いちらん", "Liste"),
+                  showBadge: Lang.t("かずの しるし", "Pastille de compte"),
+                  showAdd: Lang.t("ついかの らん", "Champ d’ajout"),
+                  showSparkline: Lang.t("うごきの せん", "Courbe d’historique"),
+                  showTemp: Lang.t("おんど", "Températures"),
+                  count: Lang.t("ばしょの かず", "Nombre d’espaces"),
+                  showCount: Lang.t("まどの かず", "Nombre de fenêtres") };
         return t[key] || key;
     }
     function optionChoices(key, spec) {
@@ -97,7 +112,11 @@ Flickable {
                       kana: Lang.t("かな", "Kana"), cpu: Lang.t("しーぴーゆー", "CPU"),
                       gpu: Lang.t("じーぴーゆー", "GPU"), ram: Lang.t("めもり", "RAM"),
                       fin: Lang.t("ほそい", "Fin"), normal: Lang.t("ふつう", "Normal"),
-                      epais: Lang.t("ふとい", "Épais") };
+                      epais: Lang.t("ふとい", "Épais"),
+                      stroke: Lang.t("ふで", "Trait"), bars: Lang.t("ぼう", "Barres"),
+                      mirror: Lang.t("かがみ", "Miroir"), circle: Lang.t("わ", "Cercle"),
+                      ink: Lang.t("すみ", "Encre"), accent: Lang.t("あくせんと", "Accent"),
+                      duo: Lang.t("ふたいろ", "Deux teintes") };
         return (spec.values || []).map(function (v) { return { value: v, label: names[v] || v }; });
     }
 
@@ -127,6 +146,12 @@ Flickable {
             return page.pct(m === "gpu" ? (s.gpu ? s.gpu.util : undefined)
                             : m === "ram" ? (s.ram ? s.ram.pct : undefined) : s.cpu);
         }
+        if (t === "tasks" || t === "calendar") {
+            var left = Math.max(0, (Env.tasks.total || 0) - (Env.tasks.done || 0));
+            return Env.tasksOk ? Lang.t("のこり " + left + "こ", left + " à faire") : "";
+        }
+        if (t === "notes") return Notes.ok ? Lang.t(Notes.count + "まい", Notes.count + " note(s)") : "";
+        if (t === "notifications") return Notifs.ok ? Lang.t(Notifs.count + "けん", Notifs.count + " avis") : "";
         return "";
     }
 
@@ -175,6 +200,15 @@ Flickable {
             if (m === "gpu" && s.gpu) out.push(Math.round(s.gpu.temp) + "°", "VRAM " + page.gib(s.gpu.vram_used) + " / " + page.gib(s.gpu.vram_total) + " Go");
             if (m === "gpu" && !s.gpu) out.push(Lang.t("じーぴーゆーが みえない", "Carte graphique non mesurée"));
             if (m === "ram" && s.ram) out.push(page.gib(s.ram.used) + " / " + page.gib(s.ram.total) + " Go");
+        } else if (t === "resources") {
+            var r = page.stats;
+            out.push("CPU " + page.pct(r.cpu), "RAM " + page.pct(r.ram ? r.ram.pct : undefined),
+                     "GPU " + page.pct(r.gpu ? r.gpu.util : undefined));
+        } else if (t === "wave") {
+            out.push(Lang.t("20の おと。それより おおい ぼうは あいだを うめる",
+                            "20 bandes de cava ; au-delà, les barres sont interpolées"));
+        } else if (t === "connectivity" && Connectivity.sinkName) {
+            out.push(Connectivity.sinkName);
         }
         return out.join("   ·   ");
     }
@@ -267,7 +301,8 @@ Flickable {
             active: !!page.inst
             readonly property string variant: page.entry && page.entry.variants && page.entry.variants.hero ? "hero" : "normal"
             readonly property var natural: page.inst ? WidgetRegistry.variantSize(page.type, preview.variant) : ({ w: 560, h: 190 })
-            Layout.preferredHeight: page.type === "ring" ? 220 : Math.min(240, Math.max(150, natural.h))
+            Layout.preferredHeight: page.type === "ring" ? 220 : page.type === "toggles" ? 320
+                                    : Math.min(240, Math.max(150, natural.h))
             Layout.preferredWidth: page.type === "ring" ? 220 : Math.min(560, body.width)
             source: page.inst ? WidgetRegistry.component(page.inst.type) : ""
             onLoaded: {
@@ -281,7 +316,7 @@ Flickable {
         }
         Text {
             Layout.fillWidth: true
-            visible: page.type !== "ring"      // l'anneau porte déjà le chiffre
+            visible: text.length > 0 && page.type !== "ring"   // l'anneau porte déjà le chiffre
             elide: Text.ElideRight
             text: page.inst ? page.headline : ""
             color: Theme.ink

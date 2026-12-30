@@ -62,7 +62,7 @@ WidgetBase {
                 text: Notes.polls === 0 ? "Chargement…"
                       : (Notes.ok ? (Notes.count + (Notes.count > 1 ? " notes" : " note"))
                                   : "Notes indisponibles")
-                color: (Notes.ok || Notes.polls === 0) ? root.inkDim : Theme.warn
+                color: (Notes.ok || Notes.polls === 0) ? root.inkDim : root.tone(Theme.warn)
                 font.pixelSize: root.headSize
                 elide: Text.ElideRight
                 wrapMode: Text.NoWrap
@@ -83,7 +83,7 @@ WidgetBase {
                 visible: root.shown.length === 0
                 text: Notes.polls === 0 ? "Chargement…"
                                         : (Notes.ok ? "Aucune note" : "Notes indisponibles")
-                color: Notes.ok || Notes.polls === 0 ? root.inkDim : Theme.warn
+                color: Notes.ok || Notes.polls === 0 ? root.inkDim : root.tone(Theme.warn)
                 font.pixelSize: root.rowSize
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
@@ -121,7 +121,7 @@ WidgetBase {
                             width: 3
                             height: 3
                             radius: 2
-                            color: Theme.vizA
+                            color: root.tone(Theme.vizA)
                         }
 
                         Text {
@@ -146,13 +146,13 @@ WidgetBase {
                             width: Math.max(20, Math.round(row.height * 0.72))
                             height: width
                             radius: Theme.radiusBtn * 0.5
-                            color: delArea.containsMouse ? Theme.a(Theme.hot, 0.20) : "transparent"
+                            color: delArea.containsMouse ? Theme.a(root.tone(Theme.hot), 0.20) : "transparent"
                             visible: rowHover.containsMouse || delArea.containsMouse
 
                             Text {
                                 anchors.centerIn: parent
                                 text: "✕"
-                                color: delArea.containsMouse ? Theme.hot : root.inkDim
+                                color: delArea.containsMouse ? root.tone(Theme.hot) : root.inkDim
                                 font.pixelSize: Math.round(del.height * 0.5)
                             }
 
@@ -194,9 +194,9 @@ WidgetBase {
                 width: Math.max(0, addField.width - addField.height - addField.spacing)
                 height: addField.height
                 radius: Theme.radiusBtn
-                color: Theme.a(Theme.glassBtn, 0.45)
+                color: Theme.a(root.ink, 0.07)
                 border.width: 1
-                border.color: addInput.activeFocus ? Theme.halo : Theme.border
+                border.color: addInput.activeFocus ? Theme.halo : Theme.a(root.ink, 0.18)
 
                 TextInput {
                     id: addInput
@@ -229,10 +229,10 @@ WidgetBase {
                 width: addField.height
                 height: addField.height
                 radius: Theme.radiusBtn
-                color: addBtnArea.containsMouse ? Theme.a(Theme.vizA, 0.55)
-                                                : Theme.a(Theme.glassBtn, Theme.alphaBtn)
+                color: addBtnArea.containsMouse ? Theme.a(root.tone(Theme.vizA), 0.32)
+                                                : Theme.a(root.ink, 0.07)
                 border.width: 1
-                border.color: addBtnArea.containsMouse ? Theme.halo : Theme.border
+                border.color: addBtnArea.containsMouse ? Theme.halo : Theme.a(root.ink, 0.18)
                 opacity: ("" + addInput.text).trim().length > 0 ? 1.0 : 0.55
 
                 Text {

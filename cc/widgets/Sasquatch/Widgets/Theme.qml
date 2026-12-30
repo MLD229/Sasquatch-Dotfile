@@ -65,6 +65,12 @@ QtObject {
         var r = Yohaku.readable(c, Yohaku.lin(bgLum), ratio);
         return Qt.rgba(r.r, r.g, r.b, c.a);
     }
+    // Encre posée sur un APLAT (coche, case active) : la plus contrastée.
+    function over(fill) {
+        var l = Yohaku.relLum(fill);
+        return Yohaku.contrast(Yohaku.relLum(theme.text), l)
+               >= Yohaku.contrast(Yohaku.relLum(theme.bgSolid), l) ? theme.text : theme.bgSolid;
+    }
     function toneOn(c, bgLum) {
         return (bgLum >= 0) ? theme.atLeast(c, bgLum, 3.2) : c;
     }

@@ -41,3 +41,8 @@ Abonnements : la page s'inscrit sous `page:<id>`, jamais sous l'id de la carte.
 Pages batterie, météo, musique, son, liste de lecture et anneau ; type `ring` (えんそう) ;
 encres adaptatives de ces familles ; réabonnement corrigé (`onEnvKeyChanged`).
 Reporté : ふでなみ, première tâche de la tranche suivante.
+
+## Tranche 4
+ふでなみ (type `wave` : trait, barres, miroir, cercle) sur le flux cava existant, ralenti à 500 ms
+après ~3 s de silence. Tous les types ont leur page ; encres adaptatives partout.
+Suite : Système et Outils en yohaku, puis Atelier à l'échelle 1.

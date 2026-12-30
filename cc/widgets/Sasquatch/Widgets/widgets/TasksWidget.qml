@@ -122,7 +122,7 @@ WidgetBase {
 
             Text {
                 text: root.loading ? "Chargement…" : root.progressText
-                color: root.offline ? Theme.warn : Theme.vizA
+                color: root.offline ? root.tone(Theme.warn) : root.tone(Theme.vizA)
                 font.pixelSize: root.headSize
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideRight
@@ -178,7 +178,7 @@ WidgetBase {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 text: root.loading ? "Chargement…" : root.progressText
-                color: root.offline ? Theme.warn : root.inkDim
+                color: root.offline ? root.tone(Theme.warn) : root.inkDim
                 font.pixelSize: root.headSize
                 elide: Text.ElideRight
                 wrapMode: Text.NoWrap
@@ -197,7 +197,7 @@ WidgetBase {
                 width: parent.width * (root.total > 0 ? root.doneCount / root.total : 0)
                 height: parent.height
                 radius: 1
-                color: Theme.vizA
+                color: root.tone(Theme.vizA)
                 Behavior on width {
                     NumberAnimation {
                         duration: 160
@@ -224,7 +224,7 @@ WidgetBase {
                 text: root.loading ? "Chargement…"
                       : (root.offline ? "Tâches indisponibles"
                                       : (root.total === 0 ? "Aucune tâche" : "Tout est fait"))
-                color: root.offline ? Theme.warn : root.inkDim
+                color: root.offline ? root.tone(Theme.warn) : root.inkDim
                 font.pixelSize: root.rowSize
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
@@ -247,7 +247,7 @@ WidgetBase {
                     Rectangle {
                         anchors.fill: parent
                         radius: Theme.radiusBtn * 0.5
-                        color: rowHover.containsMouse ? Theme.a(Theme.ink, 0.06) : "transparent"
+                        color: rowHover.containsMouse ? Theme.a(root.ink, 0.06) : "transparent"
                     }
 
                     // Case à cocher (cible de clic = toute la ligne).
@@ -258,15 +258,15 @@ WidgetBase {
                         width: Math.min(14, row.height - 6)
                         height: width
                         radius: 3
-                        color: row.checked ? Theme.a(Theme.vizA, 0.85) : "transparent"
+                        color: row.checked ? Theme.a(root.tone(Theme.vizA), 0.85) : "transparent"
                         border.width: 1
-                        border.color: row.checked ? Theme.vizA : Theme.a(root.ink, 0.35)
+                        border.color: row.checked ? root.tone(Theme.vizA) : Theme.a(root.ink, 0.35)
 
                         Text {
                             anchors.centerIn: parent
                             visible: row.checked
                             text: "✓"
-                            color: Theme.ink
+                            color: Theme.over(root.tone(Theme.vizA))   // coche sur aplat
                             font.pixelSize: Math.round(box.height * 0.78)
                         }
                     }
@@ -316,9 +316,9 @@ WidgetBase {
                 height: addField.height
                 radius: Theme.radiusBtn
                 // Champ discret : fond à 12 % (pas de plaque grise) + trait bas.
-                color: Theme.a(Theme.text, 0.12)
+                color: Theme.a(root.ink, 0.10)
                 border.width: 1
-                border.color: addInput.activeFocus ? Theme.halo : Theme.border
+                border.color: addInput.activeFocus ? Theme.halo : Theme.a(root.ink, 0.18)
 
                 TextInput {
                     id: addInput
@@ -351,10 +351,10 @@ WidgetBase {
                 width: addField.height
                 height: addField.height
                 radius: Theme.radiusBtn
-                color: addBtnArea.containsMouse ? Theme.a(Theme.vizA, 0.55)
-                                                : Theme.a(Theme.glassBtn, Theme.alphaBtn)
+                color: addBtnArea.containsMouse ? Theme.a(root.tone(Theme.vizA), 0.32)
+                                                : Theme.a(root.ink, 0.07)
                 border.width: 1
-                border.color: addBtnArea.containsMouse ? Theme.halo : Theme.border
+                border.color: addBtnArea.containsMouse ? Theme.halo : Theme.a(root.ink, 0.18)
                 opacity: ("" + addInput.text).trim().length > 0 ? 1.0 : 0.55
 
                 Text {

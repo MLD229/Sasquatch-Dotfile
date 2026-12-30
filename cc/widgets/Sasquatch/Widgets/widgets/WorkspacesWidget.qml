@@ -113,7 +113,7 @@ WidgetBase {
                   : (root.totalWindows === 0
                      ? "Aucune fenêtre"
                      : (root.totalWindows + (root.totalWindows > 1 ? " fenêtres" : " fenêtre")))
-            color: root.wsValues.length === 0 ? Theme.warn : root.inkDim
+            color: root.wsValues.length === 0 ? root.tone(Theme.warn) : root.inkDim
             font.pixelSize: root.headSize
             elide: Text.ElideRight
             wrapMode: Text.NoWrap
@@ -157,15 +157,15 @@ WidgetBase {
                 radius: Theme.radiusBtn * 0.7
                 color: {
                     if (cell.active)
-                        return Theme.a(Theme.vizA, Theme.alphaBtn);
+                        return root.tone(Theme.vizA);
                     if (hoverArea.containsMouse)
                         return Theme.a(root.ink, 0.10);
                     if (cell.occupied)
-                        return Theme.a(Theme.glassBtn, 0.55);
-                    return Theme.a(Theme.glassBtn, 0.30);
+                        return Theme.a(root.ink, 0.12);
+                    return Theme.a(root.ink, 0.07);
                 }
                 border.width: cell.active ? 2 : 1
-                border.color: cell.active ? Theme.vizA : Theme.border
+                border.color: cell.active ? root.tone(Theme.vizA) : Theme.a(root.ink, 0.18)
                 opacity: (root.wsValues.length === 0) ? 0.6 : 1.0
 
                 Behavior on color {
@@ -179,7 +179,7 @@ WidgetBase {
                     anchors.centerIn: parent
                     width: parent.width - 4
                     text: "" + cell.wsId
-                    color: cell.active ? Theme.ink : (cell.occupied ? root.ink : root.inkDim)
+                    color: cell.active ? Theme.over(root.tone(Theme.vizA)) : (cell.occupied ? root.ink : root.inkDim)
                     font.pixelSize: root.compact ? Math.max(9, Math.round(cell.height * 0.5))
                                                  : Math.max(11, Math.round(cell.height * 0.30))
                     font.weight: cell.active ? Font.DemiBold : Font.Normal
@@ -198,7 +198,7 @@ WidgetBase {
                     anchors.rightMargin: Math.max(2, Math.round(parent.width * 0.10))
                     anchors.bottomMargin: Math.max(1, Math.round(parent.height * 0.04))
                     text: "" + cell.wins
-                    color: cell.active ? root.ink : root.inkDim
+                    color: cell.active ? Theme.over(root.tone(Theme.vizA)) : root.inkDim
                     font.pixelSize: Math.max(7, Math.round(parent.height
                                         * (root.compact ? 0.30 : 0.17)))
                     font.weight: Font.DemiBold

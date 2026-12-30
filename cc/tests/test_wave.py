@@ -1,0 +1,76 @@
+#!/usr/bin/env python3
+"""ふでなみ et pages de toutes les familles."""
+import json
+import os
+import re
+import shutil
+import subprocess
+import unittest
+
+CC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+MODULE = os.path.join(CC, "widgets", "Sasquatch", "Widgets")
+
+
+def read(*parts):
+    with open(os.path.join(*parts), encoding="utf-8") as f:
+        return f.read()
+
+
+def code(*parts):
+    return re.sub(r"//.*", "", read(*parts))
+
+
+JS = r"""
+const fs = require('fs'), vm = require('vm'), assert = require('assert');
+const W = {};
+vm.runInNewContext(fs.readFileSync(process.argv[1], 'utf8').replace(/^\.pragma.*$/m, ''), W);
+assert.strictEqual(W.resample([0, 1], 5)[2], 0.5);
+assert.strictEqual(W.resample([], 8).length, 8);
+let v = W.step([], [1, 1], 4, 50, 100);
+assert(v[0] > 0.7 && v[0] < 1, 'montee vive');
+let d = W.step(v, [0, 0], 4, 50, 100);
+assert(d[0] < v[0] && d[0] > 0, 'retombee');
+for (let i = 0; i < 80; i++) d = W.step(d, [0, 0], 4, 90, 100);
+assert.strictEqual(d[0], 0);
+assert.strictEqual(W.step([], [1], 3, 0, 250)[0], 1);
+assert(W.same([0, 0], [0, 0.001]) && !W.same([0], [0.1]));
+"""
+
+
+class WaveTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("node"), "node absent")
+    def test_calcul(self):
+        r = subprocess.run(["node", "-e", JS, os.path.join(MODULE, "Wave.js")],
+                           capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
+    def test_abonnement_et_budget(self):
+        src = code(MODULE, "widgets", "WaveWidget.qml")
+        self.assertIn("onWaveKeyChanged: root.vizSync", src)
+        self.assertIn("Music.wantViz(root.waveKey", src)
+        self.assertNotRegex(src, r"\bTimer\b|wantStatus|Api\.|Animation\b")
+
+    def test_encres_des_autres_familles(self):
+        for name in ("Apps", "Calendar", "Connectivity", "Notes", "Notifications",
+                     "Tasks", "Toggles", "Workspaces", "Wave"):
+            src = code(MODULE, "widgets", name + "Widget.qml")
+            src = re.sub(r"(root\.tone|Theme\.toneOn)\((Theme\.mix\()?Theme\.\w+(, Theme\.\w+)?", "", src)
+            with self.subTest(name):
+                self.assertNotRegex(src, r"Theme\.(ink|inkDim|vizA|vizB|hot|warn|good|glassBtn|text|border)\b")
+
+    def test_chaque_type_a_une_page_et_des_libelles(self):
+        registry = json.loads(read(MODULE, "registry.json"))["widgets"]
+        store = read(MODULE, "WidgetStore.qml")
+        pages = json.loads("[" + re.search(r"pageTypes: \[([^\]]*)\]", store).group(1) + "]")
+        self.assertEqual(sorted(pages), sorted(w["id"] for w in registry))
+        page = read(CC, "pages", "WidgetPage.qml")
+        for widget in registry:
+            for key, spec in widget["options"].items():
+                with self.subTest(widget=widget["id"], option=key):
+                    self.assertRegex(page, r"\b%s: Lang\.t\(" % key)
+                    for value in spec.get("values", []):
+                        self.assertRegex(page, r"\b%s: Lang\.t\(" % value)
+
+
+if __name__ == "__main__":
+    unittest.main()
