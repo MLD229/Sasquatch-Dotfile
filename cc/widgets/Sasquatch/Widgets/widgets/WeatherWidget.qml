@@ -67,11 +67,11 @@ WidgetBase {
             return "";
         var s = Math.max(0, Math.round(root.w.age_s));
         if (s < 60)
-            return "actualisé à l'instant";
+            return Lang.t("いま こうしんした", "actualisé à l'instant");
         var m = Math.round(s / 60);
         if (m < 60)
-            return "actualisé il y a " + m + " min";
-        return "actualisé il y a " + Math.round(m / 60) + " h";
+            return Lang.t(m + "ふんまえ", "actualisé il y a " + m + " min");
+        return Lang.t(Math.round(m / 60) + "じかんまえ", "actualisé il y a " + Math.round(m / 60) + " h");
     }
 
     // Icône dessinée au Canvas (aucune dépendance, aucune couleur en dur,
@@ -316,7 +316,7 @@ WidgetBase {
 
     // ── compact : icône + température ─────────────────────────────────────
     Row {
-        visible: root.compact
+        visible: root.compact && !root.blank
         anchors.centerIn: parent
         spacing: Math.round(root.pad * 0.6)
 
@@ -339,7 +339,7 @@ WidgetBase {
     // Titre `Météo`, sous-titre `Lyon · plutôt dégagé` (spec copy).
     Item {
         id: block
-        visible: !root.compact && !root.hero
+        visible: !root.compact && !root.hero && !root.blank
         anchors.fill: parent
         anchors.margins: root.pad
 
@@ -349,7 +349,7 @@ WidgetBase {
             anchors.right: parent.right
             anchors.top: parent.top
             height: Math.round(root.labelSize * 1.4)
-            text: "Météo"
+            text: Lang.t("てんき", "Météo")
             color: root.inkDim
             font.pixelSize: root.labelSize
             font.weight: Font.Medium
@@ -410,17 +410,6 @@ WidgetBase {
         }
 
         // État explicite, jamais une carte muette (§1 du brief).
-        Text {
-            anchors.fill: parent
-            anchors.topMargin: nTitle.height
-            visible: root.loading || root.unavailable
-            text: root.loading ? "Récupération…" : "Météo indisponible"
-            color: root.loading ? root.inkDim : root.tone(Theme.warn)
-            font.pixelSize: root.citySize
-            elide: Text.ElideRight
-            wrapMode: Text.NoWrap
-            verticalAlignment: Text.AlignVCenter
-        }
     }
 
     // ── hero : hauteur RÉPARTIE (correctif v1c-2) ─────────────────────────
@@ -430,7 +419,7 @@ WidgetBase {
     // basse entièrement vide.
     Item {
         id: heroBlock
-        visible: root.hero
+        visible: root.hero && !root.blank
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.top: parent.top
@@ -446,7 +435,7 @@ WidgetBase {
             anchors.right: parent.right
             anchors.top: parent.top
             height: Math.round(root.labelSize * 1.4)
-            text: "Météo"
+            text: Lang.t("てんき", "Météo")
             color: root.inkDim
             font.pixelSize: root.labelSize
             font.weight: Font.Medium
@@ -504,15 +493,6 @@ WidgetBase {
                     visible: !root.loading && !root.unavailable && text.length > 0
                 }
 
-                Text {
-                    width: parent.width
-                    visible: root.loading || root.unavailable
-                    text: root.loading ? "Récupération…" : "Météo indisponible"
-                    color: root.loading ? root.inkDim : root.tone(Theme.warn)
-                    font.pixelSize: root.labelSize + 1
-                    elide: Text.ElideRight
-                    wrapMode: Text.NoWrap
-                }
 
                 Days {}
             }
@@ -587,5 +567,19 @@ WidgetBase {
         elide: Text.ElideRight
         wrapMode: Text.NoWrap
         verticalAlignment: Text.AlignBottom
+    }
+
+    readonly property bool blank: root.loading || root.unavailable
+    InkState {
+        anchors.centerIn: parent
+        width: parent.width - 2 * root.pad
+        visible: root.blank
+        title: root.loading ? Lang.t("よみこみちゅう", "Récupération…") : Lang.t("てんきが わからない", "Météo indisponible")
+        reason: root.unavailable && !root.compact
+                ? Lang.t("いんたーねっとを たしかめてね", "Vérifiez la connexion internet.") : ""
+        error: root.unavailable
+        ink: root.ink
+        dim: root.inkDim
+        mark: root.tone(Theme.warn)
     }
 }

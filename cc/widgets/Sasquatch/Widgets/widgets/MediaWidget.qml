@@ -50,7 +50,7 @@ WidgetBase {
     // d'un `implicitWidth` de Text (boucle de binding, vérifié au chargement).
     readonly property real timeW: Math.round(Math.max(9, root.artistSize - 1) * 5.8)
     readonly property string pillLabel: "● " + Music.sourceLabel
-                                        + (Music.pinned.length > 0 ? " · épinglée" : "")
+                                        + (Music.pinned.length > 0 ? Lang.t(" · こてい", " · épinglée") : "")
     readonly property real pillTextW: Math.round(root.pillLabel.length
                                                  * Math.max(9, Math.round(root.pillH * 0.52)) * 0.58)
 
@@ -61,10 +61,10 @@ WidgetBase {
                                     && (Music.source === "none" || !Api.online)
     readonly property string titleText: {
         if (root.searching)
-            return "Recherche d'un lecteur…";
+            return Lang.t("ぷれいやーを さがしています", "Recherche d'un lecteur…");
         if (root.noReader)
-            return Music.hasTrack ? Music.title : "Aucun lecteur disponible";
-        return Music.hasTrack ? Music.title : "Rien en lecture";
+            return Music.hasTrack ? Music.title : Lang.t("ぷれいやーが ないよ", "Aucun lecteur disponible");
+        return Music.hasTrack ? Music.title : Lang.t("いまは しずか", "Rien en lecture");
     }
     // « artiste · nom du lecteur » : le lecteur est toujours nommé.
     readonly property string artistText: {
@@ -301,10 +301,13 @@ WidgetBase {
                     width: parent.width
                     height: Math.round(parent.height * 0.40)
                     text: root.titleText
+                    fontSizeMode: Text.Fit
+                    minimumPixelSize: 10
                     color: Music.hasTrack ? root.ink : root.inkDim
                     font.pixelSize: Math.max(11, Math.round(root.height * 0.19))
                     elide: Text.ElideRight
-                    wrapMode: Text.NoWrap
+                    wrapMode: Music.hasTrack ? Text.NoWrap : Text.WordWrap
+                    maximumLineCount: Music.hasTrack ? 1 : 2
                     verticalAlignment: Text.AlignVCenter
                 }
 
@@ -451,11 +454,14 @@ WidgetBase {
                     anchors.top: parent.top
                     height: root.lineH
                     text: root.titleText
+                    fontSizeMode: Text.Fit
+                    minimumPixelSize: 10
                     color: Music.hasTrack ? root.ink : root.inkDim
                     font.pixelSize: root.titleSize
                     font.weight: Font.Medium
                     elide: Text.ElideRight
-                    wrapMode: Text.NoWrap
+                    wrapMode: Music.hasTrack ? Text.NoWrap : Text.WordWrap
+                    maximumLineCount: Music.hasTrack ? 1 : 2
                     verticalAlignment: Text.AlignVCenter
                 }
 
@@ -651,7 +657,7 @@ WidgetBase {
                 spacing: 2
 
                 Repeater {
-                    model: [{ name: "", label: "Automatique", detail: "la plus récente" }].concat(
+                    model: [{ name: "", label: Lang.t("じどう", "Automatique"), detail: Lang.t("いちばん あたらしい", "la plus récente") }].concat(
                                Music.sourceChoices)
 
                     delegate: Rectangle {

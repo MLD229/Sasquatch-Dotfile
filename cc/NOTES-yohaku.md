@@ -46,3 +46,9 @@ Reporté : ふでなみ, première tâche de la tranche suivante.
 ふでなみ (type `wave` : trait, barres, miroir, cercle) sur le flux cava existant, ralenti à 500 ms
 après ~3 s de silence. Tous les types ont leur page ; encres adaptatives partout.
 Suite : Système et Outils en yohaku, puis Atelier à l'échelle 1.
+
+## Tranche 5 : les 17 widgets
+Encre « auto » presque neutre (la teinte franche = « accent ») ; sceau de détails au survol ;
+`InkState` pour les états vides et d'erreur ; textes en kana ; `style.accent` et `style.blur`
+retirés (ignorés puis effacés au prochain enregistrement) ; densité et encre dans l'atelier.
+Nouveaux réglages : horloge `showDay`, anneau `showTemp`, vague `peaks`.

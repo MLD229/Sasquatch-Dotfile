@@ -51,10 +51,10 @@ WidgetBase {
 
     readonly property string offlineText: {
         if (root.loading)
-            return "Chargement…";
+            return Lang.t("よみこみちゅう", "Chargement…");
         if (!Notifs.available)
-            return "Notifications indisponibles · " + Notifs.install;
-        return "Notifications indisponibles";
+            return Notifs.install;
+        return Lang.t("おしらせが とどかない", "Notifications indisponibles");
     }
 
     // Sous-titre du titre : « 3 nouvelles » (jamais un badge doublé d'un texte).
@@ -113,9 +113,9 @@ WidgetBase {
 
             Text {
                 width: parent.width
-                text: root.offline ? (root.loading ? "Chargement…" : "Notifications indisponibles")
+                text: root.offline ? (root.loading ? Lang.t("よみこみちゅう", "Chargement…") : Lang.t("おしらせが とどかない", "Notifications indisponibles"))
                                    : (root.shown.length > 0
-                                      ? root.humanTitle(root.shown[0]) : "Aucune notification")
+                                      ? root.humanTitle(root.shown[0]) : Lang.t("おしらせは ないよ", "Aucune notification"))
                 color: root.offline ? (root.loading ? root.inkDim : root.tone(Theme.warn)) : root.ink
                 font.pixelSize: root.rowSize
                 elide: Text.ElideRight
@@ -182,7 +182,7 @@ WidgetBase {
                 id: title
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Notifications"
+                text: Lang.t("おしらせ", "Notifications")
                 color: root.ink
                 font.pixelSize: root.headSize
                 font.weight: Font.Medium
@@ -218,7 +218,7 @@ WidgetBase {
                 Text {
                     anchors.centerIn: parent
                     width: parent.width - 8
-                    text: "tout effacer"
+                    text: Lang.t("ぜんぶ けす", "tout effacer")
                     color: clearBtnArea.containsMouse ? root.tone(Theme.hot) : root.inkDim
                     font.pixelSize: Math.max(8, Math.round(root.subSize * 0.95))
                     horizontalAlignment: Text.AlignHCenter
@@ -238,17 +238,21 @@ WidgetBase {
         }
 
         // État indisponible : une seule ligne lisible, avec la commande.
-        Text {
+        Item {
             width: parent.width
             height: Math.max(20, parent.height - head.height - parent.spacing)
             visible: root.offline
-            text: root.offlineText
-            color: Notifs.available ? root.inkDim : root.tone(Theme.warn)
-            font.pixelSize: root.rowSize
-            elide: Text.ElideRight
-            wrapMode: Text.NoWrap
-            verticalAlignment: Text.AlignTop
-            topPadding: 6
+            InkState {
+                anchors.centerIn: parent
+                width: parent.width - 8
+                visible: true
+                title: Notifs.available ? Lang.t("よみこみちゅう", "Chargement…") : Lang.t("おしらせが とどかない", "Notifications indisponibles")
+                reason: Notifs.available ? "" : root.offlineText
+                error: !Notifs.available
+                ink: root.ink
+                dim: root.inkDim
+                mark: root.tone(Theme.warn)
+            }
         }
 
         // Liste : état vide explicite, puis les n plus récentes.
@@ -257,16 +261,16 @@ WidgetBase {
             height: Math.max(0, parent.height - head.height - parent.spacing)
             visible: !root.offline
 
-            Text {
-                anchors.fill: parent
+            InkState {
+                anchors.centerIn: parent
+                width: parent.width - 8
                 visible: root.shown.length === 0
-                text: root.loading ? "Chargement…" : "Aucune notification"
-                color: root.inkDim
-                font.pixelSize: root.rowSize
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideRight
-                wrapMode: Text.NoWrap
+                title: root.loading ? Lang.t("よみこみちゅう", "Chargement…") : Lang.t("しずかです", "Tout est calme")
+                reason: root.loading ? "" : Lang.t("おしらせは ないよ", "Aucune notification.")
+                error: false
+                ink: root.ink
+                dim: root.inkDim
+                mark: root.tone(Theme.warn)
             }
 
             Column {

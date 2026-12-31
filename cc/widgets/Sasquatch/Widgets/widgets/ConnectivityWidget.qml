@@ -29,19 +29,19 @@ WidgetBase {
     readonly property var netIface: Connectivity.firstIface()
     readonly property string netValue: {
         if (!Connectivity.checked)
-            return "vérification…";
+            return Lang.t("しらべています", "vérification…");
         if (Connectivity.netReady && Connectivity.netActive !== null) {
             var a = Connectivity.netActive;
             if (a.kind === "wifi")
                 return "Wi-Fi · " + (a.ssid.length > 0 ? a.ssid : a.name);
-            return "Ethernet · " + a.name;
+            return Lang.t("ゆうせん · ", "Ethernet · ") + a.name;
         }
         if (Connectivity.netReady)
-            return "Wi-Fi · aucune connexion";
+            return Lang.t("Wi-Fi · つながっていない", "Wi-Fi · aucune connexion");
         // Module présent, backend absent : c'est le cas de cette machine (iwd).
         if (Connectivity.hasNetworking)
-            return "Wi-Fi · NetworkManager non installé";
-        return "Gestion du réseau indisponible";
+            return Lang.t("Wi-Fi · NetworkManager が ない", "Wi-Fi · NetworkManager non installé");
+        return Lang.t("ねっとわーくを しらべられない", "Gestion du réseau indisponible");
     }
     readonly property string netHint: (Connectivity.checked && !Connectivity.netReady)
                                       ? (Connectivity.hasNetworking ? "sudo pacman -S networkmanager"
@@ -54,14 +54,14 @@ WidgetBase {
 
     readonly property string btValue: {
         if (!Connectivity.checked)
-            return "Bluetooth · vérification…";
+            return Lang.t("Bluetooth · しらべています", "Bluetooth · vérification…");
         if (!Connectivity.hasBluetooth)
-            return "Bluetooth · indisponible";
+            return Lang.t("Bluetooth · つかえない", "Bluetooth · indisponible");
         if (!Connectivity.btPresent)
-            return "Bluetooth · aucun adaptateur";
+            return Lang.t("Bluetooth · あだぷたーが ない", "Bluetooth · aucun adaptateur");
         if (Connectivity.btConnected > 0)
             return "Bluetooth · " + Connectivity.btProbe.firstConnected.name;
-        return "Bluetooth · " + (Connectivity.btOn ? "Activé" : "Désactivé");
+        return "Bluetooth · " + (Connectivity.btOn ? Lang.t("おん", "Activé") : Lang.t("おふ", "Désactivé"));
     }
     readonly property string btHint: (Connectivity.checked && !Connectivity.hasBluetooth)
                                      ? "sudo pacman -S quickshell" : ""
@@ -70,10 +70,10 @@ WidgetBase {
 
     readonly property string audioValue: {
         if (!Connectivity.hasWpctl)
-            return "Son · réglage indisponible";
+            return Lang.t("おと · しらべられない", "Son · réglage indisponible");
         if (!Connectivity.audioOk || Connectivity.audioMain.length === 0)
-            return "Son · périphérique inconnu";
-        return "Son · " + Connectivity.audioMain;
+            return Lang.t("おと · わからない きき", "Son · périphérique inconnu");
+        return Lang.t("おと · ", "Son · ") + Connectivity.audioMain;
     }
     readonly property string audioHint: (!Connectivity.hasWpctl && Connectivity.checked)
                                         ? "sudo pacman -S wireplumber" : ""
@@ -160,7 +160,7 @@ WidgetBase {
             Text {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Connexions"
+                text: Lang.t("つながり", "Connexions")
                 color: root.ink
                 font.pixelSize: root.mainSize
                 font.weight: Font.Medium

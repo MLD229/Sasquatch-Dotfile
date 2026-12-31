@@ -115,14 +115,15 @@ WidgetBase {
         }
 
         // Action explicite pour une app introuvable (jamais de retrait muet).
+        HoverHandler { id: tileHover }
         Text {
             id: retireLabel
             x: 0
             y: Math.round(tile.iconY + tile.iconSize + 2 + tile.nameH)
             width: tile.width
             height: tile.retireH
-            visible: tile.retireH > 0
-            text: "Retirer"
+            visible: tile.retireH > 0 && tileHover.hovered   // plus de retrait par accident
+            text: Lang.t("はずす", "Retirer")
             color: retireArea.containsMouse ? root.tone(Theme.hot) : root.tone(Theme.warn)
             font.pixelSize: Math.max(8, Math.round(root.nameSize * 0.92))
             horizontalAlignment: Text.AlignHCenter
@@ -167,9 +168,9 @@ WidgetBase {
         Text {
             anchors.fill: parent
             visible: root.favs.length === 0
-            text: !Apps.ready ? "Chargement…"
-                               : (Apps.lastError.length > 0 ? "Applications indisponibles"
-                                                            : "Aucun favori")
+            text: !Apps.ready ? Lang.t("よみこみちゅう", "Chargement…")
+                               : (Apps.lastError.length > 0 ? Lang.t("あぷりが よめない", "Applications indisponibles")
+                                                            : Lang.t("おきにいりは ないよ", "Aucun favori"))
             color: root.inkDim
             font.pixelSize: root.nameSize
             horizontalAlignment: Text.AlignHCenter
@@ -217,7 +218,7 @@ WidgetBase {
             Text {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Favoris"
+                text: Lang.t("おきにいり", "Favoris")
                 color: root.ink
                 font.pixelSize: root.headSize
                 font.weight: Font.Medium
@@ -226,9 +227,9 @@ WidgetBase {
             Text {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                text: !Apps.ready ? "Chargement…"
-                      : (Apps.lastError.length > 0 ? "Applications indisponibles"
-                                                   : (root.favs.length + (root.favs.length > 1 ? " apps" : " app")))
+                text: !Apps.ready ? Lang.t("よみこみちゅう", "Chargement…")
+                      : (Apps.lastError.length > 0 ? Lang.t("あぷりが よめない", "Applications indisponibles")
+                                                   : Lang.t(root.favs.length + "こ", root.favs.length + (root.favs.length > 1 ? " apps" : " app")))
                 color: (!Apps.ready || Apps.lastError.length > 0) ? root.tone(Theme.warn) : root.inkDim
                 font.pixelSize: root.headSize
                 elide: Text.ElideRight
@@ -241,18 +242,16 @@ WidgetBase {
             width: parent.width
             height: Math.max(0, parent.height - head.height - parent.spacing)
 
-            Text {
-                anchors.fill: parent
+            InkState {
+                anchors.centerIn: parent
+                width: parent.width - 8
                 visible: root.favs.length === 0
-                text: !Apps.ready ? "Chargement…"
-                      : (Apps.lastError.length > 0 ? "Applications indisponibles"
-                                                   : "Aucun favori")
-                color: Apps.ready ? root.inkDim : root.tone(Theme.warn)
-                font.pixelSize: root.nameSize
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideRight
-                wrapMode: Text.NoWrap
+                title: !Apps.ready ? Lang.t("よみこみちゅう", "Chargement…") : Apps.lastError.length > 0 ? Lang.t("あぷりが よめない", "Applications indisponibles") : Lang.t("おきにいりは ないよ", "Aucun favori")
+                reason: Apps.lastError.length > 0 ? Apps.lastError : ""
+                error: Apps.lastError.length > 0
+                ink: root.ink
+                dim: root.inkDim
+                mark: root.tone(Theme.warn)
             }
 
             Grid {

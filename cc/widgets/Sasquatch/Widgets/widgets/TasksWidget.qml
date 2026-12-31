@@ -81,9 +81,9 @@ WidgetBase {
     // ratio technique « 2/5 ».
     readonly property int pendingCount: Math.max(0, root.total - root.doneCount)
     readonly property string progressText: root.pendingCount === 0
-                                           ? (root.total === 0 ? "—" : "tout est fait")
-                                           : (root.pendingCount + (root.pendingCount > 1 ? " restantes"
-                                                                                        : " restante"))
+                                           ? (root.total === 0 ? "" : Lang.t("ぜんぶ おわった", "tout est fait"))
+                                           : Lang.t("のこり " + root.pendingCount + "こ",
+                                                    root.pendingCount + (root.pendingCount > 1 ? " restantes" : " restante"))
     readonly property bool loading: Env.tasksPolls === 0
     readonly property bool offline: !root.loading && !Env.tasksOk
 
@@ -105,6 +105,7 @@ WidgetBase {
     Column {
         visible: root.compact
         anchors.fill: parent
+        anchors.margins: Math.round(root.pad * 0.7)
         spacing: 2
 
         Row {
@@ -113,7 +114,7 @@ WidgetBase {
             spacing: 6
 
             Text {
-                text: "Mes tâches"
+                text: Lang.t("やること", "Mes tâches")
                 color: root.ink
                 font.pixelSize: root.headSize
                 font.weight: Font.Medium
@@ -121,7 +122,7 @@ WidgetBase {
             }
 
             Text {
-                text: root.loading ? "Chargement…" : root.progressText
+                text: root.loading ? Lang.t("よみこみちゅう", "Chargement…") : root.progressText
                 color: root.offline ? root.tone(Theme.warn) : root.tone(Theme.vizA)
                 font.pixelSize: root.headSize
                 verticalAlignment: Text.AlignVCenter
@@ -135,11 +136,11 @@ WidgetBase {
             height: Math.round(parent.height * 0.5)
             text: {
                 if (root.loading)
-                    return "Chargement…";
+                    return Lang.t("よみこみちゅう", "Chargement…");
                 if (root.offline)
-                    return "Tâches indisponibles";
+                    return Lang.t("やることが よめない", "Tâches indisponibles");
                 if (root.visibleItems.length === 0)
-                    return root.total === 0 ? "Aucune tâche" : "Tout est fait";
+                    return root.total === 0 ? Lang.t("やることは ないよ", "Aucune tâche") : Lang.t("ぜんぶ おわった", "Tout est fait");
                 return root.visibleItems[0].text;
             }
             color: root.inkDim
@@ -167,7 +168,7 @@ WidgetBase {
             Text {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Mes tâches"
+                text: Lang.t("やること", "Mes tâches")
                 color: root.ink
                 font.pixelSize: root.headSize
                 font.weight: Font.Medium
@@ -177,7 +178,7 @@ WidgetBase {
             Text {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                text: root.loading ? "Chargement…" : root.progressText
+                text: root.loading ? Lang.t("よみこみちゅう", "Chargement…") : root.progressText
                 color: root.offline ? root.tone(Theme.warn) : root.inkDim
                 font.pixelSize: root.headSize
                 elide: Text.ElideRight
@@ -217,19 +218,21 @@ WidgetBase {
             clip: true
 
             // État vide : une carte sans contenu ne doit pas ressembler à un bug.
-            Text {
-                width: list.width
+            Item {
+                width: parent.width
                 height: list.height
                 visible: root.visibleItems.length === 0
-                text: root.loading ? "Chargement…"
-                      : (root.offline ? "Tâches indisponibles"
-                                      : (root.total === 0 ? "Aucune tâche" : "Tout est fait"))
-                color: root.offline ? root.tone(Theme.warn) : root.inkDim
-                font.pixelSize: root.rowSize
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideRight
-                wrapMode: Text.NoWrap
+                InkState {
+                    anchors.centerIn: parent
+                    width: parent.width - 8
+                    visible: root.visibleItems.length === 0
+                    title: root.loading ? Lang.t("よみこみちゅう", "Chargement…") : root.offline ? Lang.t("やることが よめない", "Tâches indisponibles") : root.total === 0 ? Lang.t("やることは ないよ", "Aucune tâche") : Lang.t("ぜんぶ おわった", "Tout est fait")
+                    reason: root.loading || root.offline ? "" : Lang.t("したに かいて いれてね", "Écrivez ci-dessous.")
+                    error: root.offline
+                    ink: root.ink
+                    dim: root.inkDim
+                    mark: root.tone(Theme.warn)
+                }
             }
 
             Repeater {
@@ -336,7 +339,7 @@ WidgetBase {
                     Text {
                         anchors.fill: parent
                         visible: addInput.text.length === 0
-                        text: "Ajouter une tâche…"
+                        text: Lang.t("やることを かく", "Ajouter une tâche…")
                         color: root.inkDim
                         font.pixelSize: addInput.font.pixelSize
                         elide: Text.ElideRight

@@ -35,11 +35,18 @@ WidgetBase {
     onWaveKeyChanged: root.vizSync(root.visible)
     Component.onDestruction: root.vizSync(false)
 
+    readonly property bool showPeaks: !!(root.options && root.options.peaks === true)
+    property var peaks: []
     property var levels: Wave.step([], [], root.bars, 0, 100)
     function advance() {
         var next = Wave.step(root.levels, Music.vizVals, root.bars, root.smoothing, root.gain);
         if (!Wave.same(next, root.levels))
             root.levels = next;
+        if (root.showPeaks) {
+            var held = Wave.hold(root.peaks, next, 0.025);
+            if (!Wave.same(held, root.peaks))
+                root.peaks = held;
+        }
     }
     onBarsChanged: root.levels = Wave.step([], Music.vizVals, root.bars, 0, root.gain)
     Connections {
@@ -76,6 +83,21 @@ WidgetBase {
                 x: index * area.slot + (area.slot - width) / 2
                 y: root.shape === "mirror" ? (area.height - height) / 2 : area.height - height
                 color: root.colorAt(index)
+            }
+        }
+        Repeater {
+            model: root.showPeaks && (root.shape === "bars" || root.shape === "mirror") ? root.bars : 0
+            delegate: Rectangle {
+                required property int index
+                readonly property real level: root.peaks[index] || 0
+                visible: level > 0.02
+                width: Math.max(1.5, area.slot * root.thick)
+                height: 2
+                radius: 1
+                x: index * area.slot + (area.slot - width) / 2
+                y: (root.shape === "mirror" ? (area.height - level * area.height) / 2
+                                            : area.height - level * area.height) - 5
+                color: root.ink
             }
         }
         // cercle : des traits autour d'un rond

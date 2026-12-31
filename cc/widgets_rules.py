@@ -29,7 +29,9 @@ GEO_KEYS = {
     "bar": ("slot",),
     "subpage": ("slot",),
 }
-STYLE_KEYS = ("alpha", "accent", "blur", "radius", "density", "ink")
+STYLE_KEYS = ("alpha", "radius", "density", "ink")
+# Retirées : encore présentes dans d'anciens fichiers ou clients, ignorées sans erreur.
+STYLE_RETIRED = ("accent", "blur")
 # Optionnelles : présentes seulement si posées (pas de défaut recopié).
 STYLE_CHOICES = {"density": ("aere", "normal", "serre"), "ink": ("auto", "accent")}
 HOSTS = ("background", "cc", "bar", "subpage")
@@ -217,20 +219,16 @@ def clean_geo(host, geo, ref=None, keys=None, screen=None):
 def clean_style(entry, style, ref=None):
     bounds = entry.get("style") or {}
     alpha_b = bounds.get("alpha") or [0.03, 0.35]
-    blur_b = bounds.get("blur") or [0, 20]
     radius_b = bounds.get("radius") or [0, 24]
-    accents = bounds.get("accent") or ["auto"]
 
-    base = _merge(ref, style, STYLE_KEYS, "style",
+    def alive(d):
+        return {k: v for k, v in d.items() if k not in STYLE_RETIRED} if isinstance(d, dict) else d
+
+    base = _merge(alive(ref), alive(style), STYLE_KEYS, "style",
                   lambda k: "clé style inconnue : %r" % k)
-    accent = base.get("accent", "auto")
-    if accent not in accents:
-        raise OpError("accent inconnu : %r (autorisés : %s)" % (accent, ", ".join(accents)))
     out = {
         "alpha": round(clamp(num(base.get("alpha", 0.08), "style.alpha"),
                              float(alpha_b[0]), float(alpha_b[1])), 3),
-        "accent": accent,
-        "blur": to_int(base.get("blur", 9), "style.blur", int(blur_b[0]), int(blur_b[1])),
         "radius": to_int(base.get("radius", 16), "style.radius",
                          int(radius_b[0]), int(radius_b[1])),
     }

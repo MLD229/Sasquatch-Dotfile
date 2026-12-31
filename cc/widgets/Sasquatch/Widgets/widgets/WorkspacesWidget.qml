@@ -77,6 +77,15 @@ WidgetBase {
         return n;
     }
 
+    WheelHandler {
+        enabled: root.interactive
+        onWheel: function (ev) {
+            var next = root.focusedId + (ev.angleDelta.y > 0 ? -1 : 1);
+            if (next >= 1 && next <= root.count)
+                root.focusWs(next);
+        }
+    }
+
     function focusWs(id) {
         Hyprland.dispatch("workspace " + id);
     }
@@ -99,7 +108,7 @@ WidgetBase {
         Text {
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            text: "Bureaux"
+            text: Lang.t("ばしょ", "Bureaux")
             color: root.ink
             font.pixelSize: root.headSize
             font.weight: Font.Medium
@@ -109,10 +118,10 @@ WidgetBase {
             anchors.right: parent.right
             anchors.verticalCenter: parent.verticalCenter
             text: root.wsValues.length === 0
-                  ? "Bureaux indisponibles"
+                  ? Lang.t("ばしょが よめない", "Bureaux indisponibles")
                   : (root.totalWindows === 0
-                     ? "Aucune fenêtre"
-                     : (root.totalWindows + (root.totalWindows > 1 ? " fenêtres" : " fenêtre")))
+                     ? Lang.t("まどは ないよ", "Aucune fenêtre")
+                     : Lang.t("まど " + root.totalWindows, root.totalWindows + (root.totalWindows > 1 ? " fenêtres" : " fenêtre")))
             color: root.wsValues.length === 0 ? root.tone(Theme.warn) : root.inkDim
             font.pixelSize: root.headSize
             elide: Text.ElideRight

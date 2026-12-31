@@ -23,10 +23,10 @@ WidgetBase {
     // `short` = libellé FIXE du mode compact : un mot entier, jamais coupé
     // (la taille de police est ajustée à la pilule, pas l'inverse).
     readonly property var defs: [
-        { mode: "dnd", label: "Ne pas déranger", short: "Silence", detail: "mako" },
-        { mode: "blur", label: "Flou", short: "Flou", detail: "hyprland" },
-        { mode: "bluesun", label: "Mode nuit", short: "Nuit", detail: "hyprsunset" },
-        { mode: "lite", label: "Mode léger", short: "Léger", detail: "animations + ombres" }
+        { mode: "dnd", label: Lang.t("おやすみもーど", "Ne pas déranger"), short: Lang.t("しずか", "Silence"), detail: "mako" },
+        { mode: "blur", label: Lang.t("ぼかし", "Flou"), short: Lang.t("ぼかし", "Flou"), detail: "hyprland" },
+        { mode: "bluesun", label: Lang.t("よるもーど", "Mode nuit"), short: Lang.t("よる", "Nuit"), detail: "hyprsunset" },
+        { mode: "lite", label: Lang.t("かるいもーど", "Mode léger"), short: Lang.t("かるい", "Léger"), detail: "animations + ombres" }
     ]
 
     function stateOf(mode) {
@@ -109,7 +109,7 @@ WidgetBase {
             Text {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Modes rapides"
+                text: Lang.t("すいっち", "Modes rapides")
                 color: root.ink
                 font.pixelSize: Math.max(9, Math.min(14, Math.round(root.innerH * 0.10)))
                 font.weight: Font.Medium
@@ -122,7 +122,7 @@ WidgetBase {
             Item {
                 id: row
                 width: rows.width
-                height: Math.max(26, Math.round((rows.height - rowsHead.height) / 4) - 2)
+                height: Math.max(26, Math.floor((rows.height - rowsHead.height - 4 * rows.spacing) / 4))
                 readonly property var def: modelData
                 readonly property var modeState: root.stateOf(row.def.mode)
                 readonly property bool avail: Modes.available(row.def.mode)
@@ -137,8 +137,10 @@ WidgetBase {
                 }
 
                 Text {
+                    id: rowName
                     anchors.left: parent.left
                     anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenterOffset: rowWhy.visible ? -rowWhy.height / 2 : 0
                     anchors.right: sw.left
                     anchors.rightMargin: 8
                     text: row.def.label
@@ -151,15 +153,20 @@ WidgetBase {
 
                 // État : vrai / faux / indisponible, plus la commande d'install.
                 Text {
-                    visible: !row.avail || row.modeState === null
+                    id: rowWhy
+                    // la raison sous le nom, seulement si la ligne a la place
+                    visible: (!row.avail || row.modeState === null)
+                             && row.height >= rowName.implicitHeight + implicitHeight
                     anchors.left: parent.left
                     anchors.right: sw.left
                     anchors.rightMargin: 8
-                    anchors.bottom: parent.bottom
+                    anchors.top: rowName.bottom
                     text: {
-                        if (!row.avail)
-                            return "Indisponible · " + root.installOf(row.def);
-                        return "Indisponible · " + row.def.detail + " ne répond pas";
+                        if (!row.avail) {
+                            var pkg = root.installOf(row.def).split(" ").pop();
+                            return Lang.t(pkg + " が ないよ", "Manque : " + pkg);
+                        }
+                        return Lang.t(row.def.detail + " が こたえない", row.def.detail + " ne répond pas");
                     }
                     color: root.tone(Theme.warn)
                     font.pixelSize: Math.max(7, Math.round(root.innerH * 0.055))
@@ -172,7 +179,7 @@ WidgetBase {
                     anchors.right: sw.left
                     anchors.rightMargin: 8
                     anchors.verticalCenter: parent.verticalCenter
-                    text: "Activation…"
+                    text: Lang.t("きりかえちゅう", "Activation…")
                     color: root.inkDim
                     font.pixelSize: Math.max(8, Math.round(root.innerH * 0.075))
                     elide: Text.ElideRight

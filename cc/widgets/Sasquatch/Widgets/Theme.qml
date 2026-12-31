@@ -372,17 +372,24 @@ QtObject {
 
     // Encre principale : la couleur du fond, en plus clair (zone sombre) ou plus
     // foncé (zone claire). Plus jamais du blanc pur.
+    // Encre « sumi » : la teinte du papier peint reste perceptible, mais le
+    // texte est très clair ou très sombre. La teinte franche = réglage « accent ».
+    function sumi(bgLum, light, dark) {
+        var c = theme.accent;
+        return Qt.hsla(Math.max(0, c.hslHue), Math.min(0.28, c.hslSaturation),
+                       Yohaku.lin(bgLum) < 0.2 ? light : dark, 1);
+    }
     function inkOn(bgLum) {
         if (!(bgLum >= 0))
             return theme.text;
-        return theme.atLeast(theme.coloured(theme.accent, bgLum, 0.50, 0.22, 0.42), bgLum, 4.5);
+        return theme.atLeast(theme.sumi(bgLum, 0.93, 0.14), bgLum, 4.5);
     }
 
     // Texte secondaire (date en kana) : même recette, plus discret.
     function inkDimOn(bgLum) {
         if (!(bgLum >= 0))
             return theme.textDim;
-        return theme.atLeast(theme.coloured(theme.accent, bgLum, 0.34, 0.18, 0.34), bgLum, 3.5);
+        return theme.atLeast(theme.sumi(bgLum, 0.82, 0.26), bgLum, 3.5);
     }
 
     // Accent (suffixes じ / ふん, jauges) : teinte la plus franche — c'est lui

@@ -44,6 +44,9 @@ WidgetBase {
         enabled: root.visible
         NumberAnimation { duration: 420; easing.type: Easing.OutCubic }
     }
+    readonly property bool showTemp: !(root.options && root.options.showTemp === false)
+    readonly property var temp: root.metric === "cpu" ? root.s.cpu_temp
+                              : root.metric === "gpu" && root.s.gpu ? root.s.gpu.temp : undefined
     readonly property color tone: root.target >= 92 ? root.tone_(Theme.hot)
                                 : root.target >= 80 ? root.tone_(Theme.warn) : root.ink
     function tone_(c) { return Theme.toneOn(c, root.bgLum); }
@@ -120,6 +123,13 @@ WidgetBase {
                 text: root.measured || Env.statsPolls === 0 ? root.caption
                       : root.caption + Lang.t(" みえない", " non mesuré")
                 color: root.inkDim
+                font.pixelSize: Math.max(8, Math.round(root.side * 0.075))
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: root.showTemp && typeof root.temp === "number" && root.side >= 110
+                text: visible ? Math.round(root.temp) + "°" : ""
+                color: root.temp >= 80 ? root.tone_(Theme.hot) : root.inkDim
                 font.pixelSize: Math.max(8, Math.round(root.side * 0.075))
             }
         }

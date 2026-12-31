@@ -68,7 +68,8 @@ Flickable {
     clip: true
 
     readonly property string type: page.inst ? page.inst.type : ""
-    readonly property var typeKeys: Object.keys(page.specs).filter(function (k) { return page.specs[k].scope !== "instance"; })
+    readonly property var typeKeys: Object.keys(page.specs).filter(function (k) { return page.specs[k].scope !== "instance"
+               && (k !== "peaks" || ["bars", "mirror"].indexOf(page.eff(page.inst, "shape")) >= 0); })
     readonly property var placeKeys: Object.keys(page.specs).filter(function (k) { return page.specs[k].scope === "instance"; })
 
     function optionLabel(key) {
@@ -97,6 +98,8 @@ Flickable {
                   showAdd: Lang.t("ついかの らん", "Champ d’ajout"),
                   showSparkline: Lang.t("うごきの せん", "Courbe d’historique"),
                   showTemp: Lang.t("おんど", "Températures"),
+                  showDay: Lang.t("いちにちの せん", "Trait du jour"),
+                  peaks: Lang.t("やまの しるし", "Repères de crête"),
                   count: Lang.t("ばしょの かず", "Nombre d’espaces"),
                   showCount: Lang.t("まどの かず", "Nombre de fenêtres") };
         return t[key] || key;

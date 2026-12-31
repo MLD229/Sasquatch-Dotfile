@@ -50,7 +50,7 @@ WidgetBase {
             Text {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Mes notes"
+                text: Lang.t("めも", "Mes notes")
                 color: root.ink
                 font.pixelSize: root.headSize
                 font.weight: Font.Medium
@@ -59,9 +59,9 @@ WidgetBase {
             Text {
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                text: Notes.polls === 0 ? "Chargement…"
-                      : (Notes.ok ? (Notes.count + (Notes.count > 1 ? " notes" : " note"))
-                                  : "Notes indisponibles")
+                text: Notes.polls === 0 ? Lang.t("よみこみちゅう", "Chargement…")
+                      : (Notes.ok ? Lang.t(Notes.count + "まい", Notes.count + (Notes.count > 1 ? " notes" : " note"))
+                                  : Lang.t("めもが よめない", "Notes indisponibles"))
                 color: (Notes.ok || Notes.polls === 0) ? root.inkDim : root.tone(Theme.warn)
                 font.pixelSize: root.headSize
                 elide: Text.ElideRight
@@ -78,17 +78,16 @@ WidgetBase {
                              - 2 * parent.spacing)
             clip: true
 
-            Text {
-                anchors.fill: parent
+            InkState {
+                anchors.centerIn: parent
+                width: parent.width - 8
                 visible: root.shown.length === 0
-                text: Notes.polls === 0 ? "Chargement…"
-                                        : (Notes.ok ? "Aucune note" : "Notes indisponibles")
-                color: Notes.ok || Notes.polls === 0 ? root.inkDim : root.tone(Theme.warn)
-                font.pixelSize: root.rowSize
-                horizontalAlignment: Text.AlignHCenter
-                verticalAlignment: Text.AlignVCenter
-                elide: Text.ElideRight
-                wrapMode: Text.NoWrap
+                title: Notes.polls === 0 ? Lang.t("よみこみちゅう", "Chargement…") : Notes.ok ? Lang.t("めもは まだ ないよ", "Aucune note") : Lang.t("めもが よめない", "Notes indisponibles")
+                reason: Notes.ok ? Lang.t("したに かいて いれてね", "Écrivez ci-dessous.") : ""
+                error: !Notes.ok && Notes.polls > 0
+                ink: root.ink
+                dim: root.inkDim
+                mark: root.tone(Theme.warn)
             }
 
             Column {
@@ -214,7 +213,7 @@ WidgetBase {
                     Text {
                         anchors.fill: parent
                         visible: addInput.text.length === 0
-                        text: "Ajouter une note…"
+                        text: Lang.t("めもを かく", "Ajouter une note…")
                         color: root.inkDim
                         font.pixelSize: addInput.font.pixelSize
                         elide: Text.ElideRight

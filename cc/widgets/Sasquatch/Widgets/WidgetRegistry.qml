@@ -237,16 +237,12 @@ QtObject {
     }
 
     // ── Bornes de style ───────────────────────────────────────────────────
-    // `blur` reste déclaré (schéma + panneau du Studio) mais n'est plus
-    // appliqué : aucun flou dans l'interface (brief transparence).
     function styleBounds(id) {
         var e = reg.entry(id);
         var s = (e && e.style) ? e.style : ({});
         return {
             alpha: Array.isArray(s.alpha) ? s.alpha : [0.03, 0.35],
-            blur: Array.isArray(s.blur) ? s.blur : [0, 20],
-            radius: Array.isArray(s.radius) ? s.radius : [0, 24],
-            accent: Array.isArray(s.accent) ? s.accent : ["auto"]
+            radius: Array.isArray(s.radius) ? s.radius : [0, 24]
         };
     }
 
@@ -255,12 +251,7 @@ QtObject {
         if (e && e.defaultStyle && typeof e.defaultStyle === "object")
             return Object.assign({}, e.defaultStyle);
         var v = variant || reg.variantOrDefault(id);
-        return {
-            alpha: (v === "hero") ? 0.05 : 0.08,
-            accent: "auto",
-            blur: 9,
-            radius: 16
-        };
+        return { alpha: (v === "hero") ? 0.05 : 0.08, radius: 16 };
     }
 
     function clampNum(v, lo, hi) {
@@ -275,12 +266,12 @@ QtObject {
         var out = reg.defaultStyle(id);
         if (typeof s.alpha === "number")
             out.alpha = reg.clampNum(s.alpha, b.alpha[0], b.alpha[1]);
-        if (typeof s.blur === "number")
-            out.blur = Math.round(reg.clampNum(s.blur, b.blur[0], b.blur[1]));
         if (typeof s.radius === "number")
             out.radius = Math.round(reg.clampNum(s.radius, b.radius[0], b.radius[1]));
-        if (typeof s.accent === "string" && b.accent.indexOf(s.accent) >= 0)
-            out.accent = s.accent;
+        if (["aere", "normal", "serre"].indexOf(s.density) >= 0)
+            out.density = s.density;
+        if (s.ink === "auto" || s.ink === "accent")
+            out.ink = s.ink;
         return out;
     }
 

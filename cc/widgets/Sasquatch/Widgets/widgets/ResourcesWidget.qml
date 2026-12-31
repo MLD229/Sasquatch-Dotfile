@@ -80,8 +80,8 @@ WidgetBase {
 
     readonly property string tempText: (root.cpuTemp < 0) ? "—" : (Math.round(root.cpuTemp) + "°")
     readonly property string ramText: (root.ramTotal > 0)
-        ? ("Mémoire " + (root.ramUsed / 1024).toFixed(1) + "/" + (root.ramTotal / 1024).toFixed(0) + " Go")
-        : "Mémoire"
+        ? (Lang.t("めもり ", "Mémoire ") + (root.ramUsed / 1024).toFixed(1) + "/" + (root.ramTotal / 1024).toFixed(0) + " Go")
+        : Lang.t("めもり", "Mémoire")
 
     // ── Anneau (Canvas : aucune dépendance) ───────────────────────────────
     component Ring: Item {
@@ -171,7 +171,9 @@ WidgetBase {
             color: root.inkDim
             // Police ajustée à la colonne : « Carte graphique » ne doit jamais
             // être tronqué sur une carte étroite.
-            font.pixelSize: Math.max(7, Math.min(Math.round(root.headSize * 0.82),
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 8
+            font.pixelSize: Math.max(10, Math.min(Math.round(root.headSize * 0.9),
                                                  Math.floor(ring.width
                                                             / Math.max(1, ring.caption.length * 0.56))))
             horizontalAlignment: Text.AlignHCenter
@@ -279,7 +281,7 @@ WidgetBase {
             Text {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
-                text: "Utilisation"
+                text: Lang.t("つかいぐあい", "Utilisation")
                 color: root.ink
                 font.pixelSize: root.headSize
                 font.weight: Font.Medium
@@ -292,7 +294,7 @@ WidgetBase {
                 anchors.verticalCenter: parent.verticalCenter
                 visible: root.showTemp && root.cpuTemp >= 0
                 width: visible ? Math.round(head.width * 0.40) : 0
-                text: "Temp. " + root.tempText
+                text: Lang.t("おんど ", "Temp. ") + root.tempText
                 color: root.inkDim
                 font.pixelSize: root.headSize
                 horizontalAlignment: Text.AlignRight
@@ -333,7 +335,7 @@ WidgetBase {
                 value: root.cpu
                 measured: root.cpuMeasured
                 strokeColor: root.tone(Theme.vizA)
-                caption: "Processeur"
+                caption: Lang.t("しーぴーゆー", "Processeur")
                 withCaption: root.ringCaption
             }
             Ring {
@@ -342,7 +344,7 @@ WidgetBase {
                 value: root.ramPct
                 measured: root.ramMeasured
                 strokeColor: Theme.mix(root.tone(Theme.vizA), root.ink, 0.35)
-                caption: "Mémoire"
+                caption: Lang.t("めもり", "Mémoire")
                 withCaption: root.ringCaption
             }
             Ring {
@@ -351,7 +353,7 @@ WidgetBase {
                 value: root.gpu
                 measured: root.gpuMeasured
                 strokeColor: Theme.mix(root.tone(Theme.vizA), root.ink, 0.62)
-                caption: "Carte graphique"
+                caption: (root.width < 360 ? Lang.t("じーぴーゆー", "GPU") : Lang.t("ぐらふぃっく", "Carte graphique"))
                 withCaption: root.ringCaption
             }
         }
@@ -360,7 +362,7 @@ WidgetBase {
         Text {
             width: parent.width
             visible: root.loading || root.unavailable
-            text: root.loading ? "Mesure…" : "Mesure indisponible"
+            text: root.loading ? Lang.t("はかっています", "Mesure…") : Lang.t("はかれないよ", "Mesure indisponible")
             color: root.loading ? root.inkDim : root.tone(Theme.warn)
             font.pixelSize: root.headSize
             elide: Text.ElideRight

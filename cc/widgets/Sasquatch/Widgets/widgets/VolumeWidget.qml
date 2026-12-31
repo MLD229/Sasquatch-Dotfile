@@ -69,7 +69,7 @@ WidgetBase {
     readonly property bool soundKnown: Env.volume >= 0
     readonly property bool lightKnown: Env.brightness >= 0
     readonly property string volText: !root.soundKnown ? "—"
-                                     : (Env.muted ? "Son coupé" : Math.round(root.vol) + " %")
+                                     : (Env.muted ? Lang.t("おとを けしています", "Son coupé") : Math.round(root.vol) + " %")
     readonly property string lumText: root.lightKnown ? (Math.round(root.lum) + " %") : "—"
 
 
@@ -91,6 +91,16 @@ WidgetBase {
         readonly property real k: Math.max(0, Math.min(1, sl.shown / 100))
 
         implicitHeight: 30
+
+        // molette : pas de 5, même chemin d'écriture que le curseur
+        WheelHandler {
+            enabled: sl.active
+            onWheel: function (ev) {
+                var v = Math.max(0, Math.min(100, Math.round(sl.shown + (ev.angleDelta.y > 0 ? 5 : -5))));
+                sl.localV = v;
+                sl.commit(v);
+            }
+        }
 
         onValueChanged: {
             if (sl.localV >= 0 && Math.abs(sl.value - sl.localV) <= 1)
@@ -320,7 +330,7 @@ WidgetBase {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 width: root.labelW
-                text: "Son"
+                text: Lang.t("おと", "Son")
                 color: root.soundKnown ? root.ink : root.inkDim
                 font.pixelSize: root.labelSize
                 elide: Text.ElideRight
@@ -386,7 +396,7 @@ WidgetBase {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 width: root.labelW
-                text: "Luminosité"
+                text: Lang.t("あかるさ", "Luminosité")
                 color: root.lightKnown ? root.ink : root.inkDim
                 font.pixelSize: root.labelSize
                 elide: Text.ElideRight
@@ -453,10 +463,10 @@ WidgetBase {
             Text {
                 id: mutePill
                 anchors.centerIn: parent
-                text: !root.soundKnown ? "Réglage du son indisponible"
-                      : (Env.muted ? "⊘ Son coupé" : "● Son actif")
+                text: !root.soundKnown ? Lang.t("おとを しらべられない", "Réglage du son indisponible")
+                      : (Env.muted ? Lang.t("⊘ けしています", "⊘ Son coupé") : Lang.t("● おと でています", "● Son actif"))
                 color: !root.soundKnown ? root.tone(Theme.warn) : root.inkDim
-                font.pixelSize: Math.max(9, Math.round(parent.height * 0.48))
+                font.pixelSize: Math.max(9, Math.min(13, Math.round(parent.height * 0.40)))
                 elide: Text.ElideRight
                 wrapMode: Text.NoWrap
             }

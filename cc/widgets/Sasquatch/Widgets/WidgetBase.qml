@@ -148,16 +148,46 @@ MouseArea {
         }
         if (!base.interactive)
             return;
+        base.openPage();
+    }
+
+    // Fond d'écran : ouvre le CC sur la page du widget ; dans le CC : signal.
+    function openPage() {
         base.activated();
-        // Fond d'écran : cliquer la carte (hors un contrôle interne, qui a
-        // déjà consommé le clic) ouvre le CC — le widget reste utilisable
-        // depuis le bureau.
         if (base.backgroundHost)
             Quickshell.execDetached([Qt.resolvedUrl("../../../cc.sh").toString().replace("file://", ""),
                                      "open", base.instanceId]);
     }
 
-    // Double-clic en édition = retrait (Studio, brief §7 v1c-2).
+    // Sceau « détails » au survol : la page reste accessible même quand le
+    // widget est fait de boutons (applications, bascules, bureaux).
+    HoverHandler { id: baseHover }
+    Rectangle {
+        z: 100
+        anchors.top: parent.top
+        anchors.right: parent.right
+        anchors.margins: 3
+        width: 16
+        height: 16
+        radius: 3
+        visible: baseHover.hovered && base.interactive && base.instanceId.length > 0
+                 && base.instanceId.indexOf("page:") !== 0
+        color: Theme.toneOn(Theme.accent, base.bgLum)
+        Text {
+            anchors.centerIn: parent
+            text: "よ"
+            color: Theme.over(parent.color)
+            font.family: Theme.serif
+            font.pixelSize: 10
+        }
+        MouseArea {
+            anchors.fill: parent
+            anchors.margins: -4
+            cursorShape: Qt.PointingHandCursor
+            onClicked: base.openPage()
+        }
+    }
+
     onDoubleClicked: {
         if (base.editing)
             base.removeRequested();

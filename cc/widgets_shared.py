@@ -29,6 +29,8 @@ def project(doc):
         own = inst.get("own") or []
         style = inst.get("style")
         if isinstance(style, dict):
+            style.pop("accent", None)       # migration douce, au prochain enregistrement
+            style.pop("blur", None)
             for key in COMMON_KEYS:
                 if key in common and key not in own:
                     style[key] = common[key]

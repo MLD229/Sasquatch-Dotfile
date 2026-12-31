@@ -14,11 +14,10 @@
             "live": true,
             "style": {
                 "alpha": [0.03, 0.35],
-                "blur": [0, 20],
-                "radius": [0, 24],
-                "accent": ["auto", "primary", "secondary", "text"]
+                "radius": [0, 24]
             },
             "options": {
+        "showDay": { "type": "bool", "default": true },
                 "mode": { "type": "enum", "values": ["digital", "analog", "kana"], "default": "digital" },
                 "showSeconds": { "type": "bool", "default": true },
                 "hour24": { "type": "bool", "default": true }
@@ -39,9 +38,7 @@
             "live": true,
             "style": {
                 "alpha": [0.03, 0.35],
-                "blur": [0, 20],
-                "radius": [0, 24],
-                "accent": ["auto", "primary", "secondary", "text"]
+                "radius": [0, 24]
             },
             "options": {
                 "bars": { "scope": "instance", "type": "int", "min": 8, "max": 48, "default": 28 },
@@ -62,9 +59,7 @@
             "live": false,
             "style": {
                 "alpha": [0.03, 0.35],
-                "blur": [0, 20],
-                "radius": [0, 24],
-                "accent": ["auto", "primary", "secondary", "text"]
+                "radius": [0, 24]
             },
             "options": {
                 "showLabel": { "type": "bool", "default": true }
@@ -84,9 +79,7 @@
             "live": false,
             "style": {
                 "alpha": [0.03, 0.35],
-                "blur": [0, 20],
-                "radius": [0, 24],
-                "accent": ["auto", "primary", "secondary", "text"]
+                "radius": [0, 24]
             },
             "options": {
                 "showSparkline": { "type": "bool", "default": true },
@@ -106,9 +99,7 @@
             "live": false,
             "style": {
                 "alpha": [0.03, 0.35],
-                "blur": [0, 20],
-                "radius": [0, 24],
-                "accent": ["auto", "primary", "secondary", "text"]
+                "radius": [0, 24]
             },
             "options": {
                 "maxItems": { "scope": "instance", "type": "int", "min": 2, "max": 8, "default": 4 },
@@ -128,9 +119,7 @@
             "live": false,
             "style": {
                 "alpha": [0.03, 0.35],
-                "blur": [0, 20],
-                "radius": [0, 24],
-                "accent": ["auto", "primary", "secondary", "text"]
+                "radius": [0, 24]
             },
             "options": {
                 "showBrightness": { "type": "bool", "default": true }
@@ -149,9 +138,7 @@
             "live": false,
             "style": {
                 "alpha": [0.03, 0.35],
-                "blur": [0, 20],
-                "radius": [0, 24],
-                "accent": ["auto", "primary", "secondary", "text"]
+                "radius": [0, 24]
             },
             "options": {
                 "showWatts": { "type": "bool", "default": true }
@@ -170,9 +157,7 @@
             "live": false,
             "style": {
                 "alpha": [0.03, 0.35],
-                "blur": [0, 20],
-                "radius": [0, 24],
-                "accent": ["auto", "primary", "secondary", "text"]
+                "radius": [0, 24]
             },
             "options": {
                 "maxTracks": { "scope": "instance", "type": "int", "min": 3, "max": 20, "default": 8 },
@@ -192,9 +177,7 @@
             "live": false,
             "style": {
                 "alpha": [0.03, 0.35],
-                "blur": [0, 20],
-                "radius": [0, 24],
-                "accent": ["auto", "primary", "secondary", "text"]
+                "radius": [0, 24]
             },
             "options": {
                 "showList": { "scope": "instance", "type": "bool", "default": true }
@@ -213,9 +196,7 @@
             "live": false,
             "style": {
                 "alpha": [0.03, 0.35],
-                "blur": [0, 20],
-                "radius": [0, 24],
-                "accent": ["auto", "primary", "secondary", "text"]
+                "radius": [0, 24]
             },
             "options": {}
         },
@@ -232,9 +213,7 @@
             "live": false,
             "style": {
                 "alpha": [0.03, 0.35],
-                "blur": [0, 20],
-                "radius": [0, 24],
-                "accent": ["auto", "primary", "secondary", "text"]
+                "radius": [0, 24]
             },
             "options": {}
         },
@@ -251,9 +230,7 @@
             "live": false,
             "style": {
                 "alpha": [0.03, 0.35],
-                "blur": [0, 20],
-                "radius": [0, 24],
-                "accent": ["auto", "primary", "secondary", "text"]
+                "radius": [0, 24]
             },
             "options": {
                 "maxItems": { "scope": "instance", "type": "int", "min": 1, "max": 5, "default": 3 },
@@ -273,9 +250,7 @@
             "live": false,
             "style": {
                 "alpha": [0.03, 0.35],
-                "blur": [0, 20],
-                "radius": [0, 24],
-                "accent": ["auto", "primary", "secondary", "text"]
+                "radius": [0, 24]
             },
             "options": {
                 "count": { "type": "int", "min": 5, "max": 10, "default": 10 },
@@ -295,9 +270,7 @@
             "live": false,
             "style": {
                 "alpha": [0.03, 0.35],
-                "blur": [0, 20],
-                "radius": [0, 24],
-                "accent": ["auto", "primary", "secondary", "text"]
+                "radius": [0, 24]
             },
             "options": {
                 "maxItems": { "scope": "instance", "type": "int", "min": 3, "max": 12, "default": 6 },
@@ -316,9 +289,7 @@
             "live": false,
             "style": {
                 "alpha": [0.03, 0.35],
-                "blur": [0, 20],
-                "radius": [0, 24],
-                "accent": ["auto", "primary", "secondary", "text"]
+                "radius": [0, 24]
             },
             "options": {
                 "maxNotes": { "scope": "instance", "type": "int", "min": 2, "max": 8, "default": 4 }
@@ -338,11 +309,10 @@
             "live": true,
             "style": {
                 "alpha": [0.03, 0.35],
-                "blur": [0, 20],
-                "radius": [0, 24],
-                "accent": ["auto", "primary", "secondary", "text"]
+                "radius": [0, 24]
             },
             "options": {
+        "showTemp": { "type": "bool", "default": true },
                 "metric": { "scope": "instance", "type": "enum", "values": ["cpu", "gpu", "ram"], "default": "cpu" },
                 "stroke": { "type": "enum", "values": ["fin", "normal", "epais"], "default": "normal" },
                 "showLabel": { "type": "bool", "default": true }
@@ -360,8 +330,9 @@
       },
       "defaultVariant": "normal",
       "live": true,
-      "style": {"alpha": [0.03, 0.35], "blur": [0, 20], "radius": [0, 24], "accent": ["auto", "primary", "secondary", "text"]},
+      "style": {"alpha": [0.03, 0.35], "radius": [0, 24]},
       "options": {
+        "peaks": { "type": "bool", "default": false },
         "shape": { "type": "enum", "values": ["stroke", "bars", "mirror", "circle"], "default": "stroke" },
         "tint": { "type": "enum", "values": ["ink", "accent", "duo"], "default": "ink" },
         "smoothing": { "type": "int", "min": 0, "max": 90, "default": 50 },

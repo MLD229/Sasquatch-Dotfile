@@ -34,3 +34,11 @@ function same(a, b) {
         if (Math.abs(a[i] - b[i]) > 0.002) return false;
     return true;
 }
+
+// Crêtes : retiennent le maximum, puis retombent d'un cran par image reçue.
+function hold(peaks, levels, drop) {
+    return levels.map(function (v, i) {
+        var p = (peaks && peaks.length === levels.length) ? peaks[i] : 0;
+        return Math.max(v, p - drop, 0);
+    });
+}

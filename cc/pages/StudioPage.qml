@@ -244,14 +244,15 @@ Item {
         var v = st ? st[key] : undefined;
         return (typeof v === "number" && isFinite(v)) ? v : fallback;
     }
-    function sAccent() {
-        var st = studio.sel ? studio.sel.style : null;
-        return (st && typeof st.accent === "string") ? st.accent : "auto";
-    }
     function sOpt(key, fallback) {
         var o = studio.sel ? studio.sel.options : null;
         var v = o ? o[key] : undefined;
-        return (v === undefined || v === null) ? fallback : v;
+        if (v !== undefined && v !== null)
+            return v;
+        // réglage ajouté après la pose du widget : son défaut, comme à l'écran
+        var e = studio.sel ? WidgetRegistry.entry(studio.sel.type) : null;
+        var spec = e && e.options ? e.options[key] : null;
+        return spec && spec["default"] !== undefined ? spec["default"] : fallback;
     }
 
     readonly property var styleBounds: WidgetRegistry.styleBounds(studio.sType())
@@ -1958,6 +1959,54 @@ Item {
                     decimals: 0
                     modelValue: studio.sStyleNum("radius", 16)
                     onCommitted: function (v) { studio.setStyle("radius", Math.round(v)); }
+                }
+
+                // — densité et encre (socle : ce widget devient une exception) —
+                Repeater {
+                    model: studio.sel === null ? [] : [
+                        { key: "density", label: "Densité", fallback: "normal",
+                          values: [["aere", "Aérée"], ["normal", "Normale"], ["serre", "Serrée"]] },
+                        { key: "ink", label: "Encre", fallback: "auto",
+                          values: [["auto", "Auto"], ["accent", "Accent"]] }
+                    ]
+                    delegate: Column {
+                        id: styleChoice
+                        required property var modelData
+                        width: styleCol.width
+                        spacing: 4
+                        Text {
+                            text: styleChoice.modelData.label
+                            font.pixelSize: 10
+                            color: Theme.textDim
+                        }
+                        Flow {
+                            width: parent.width
+                            spacing: 4
+                            Repeater {
+                                model: styleChoice.modelData.values
+                                delegate: PushButton {
+                                    id: chip
+                                    required property var modelData
+                                    readonly property bool on: ((studio.sel && studio.sel.style
+                                        && studio.sel.style[styleChoice.modelData.key])
+                                        || styleChoice.modelData.fallback) === chip.modelData[0]
+                                    width: 68
+                                    label: chip.modelData[1]
+                                    tone: chip.on ? "accent" : "neutral"
+                                    onActivated: studio.setStyle(styleChoice.modelData.key, chip.modelData[0])
+                                    Rectangle {             // le choix en cours, souligné
+                                        visible: chip.on
+                                        anchors.bottom: parent.bottom
+                                        anchors.horizontalCenter: parent.horizontalCenter
+                                        width: parent.width - 16
+                                        height: 3
+                                        radius: 1.5
+                                        color: Theme.accent
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
 
                 // — options typées du registre —

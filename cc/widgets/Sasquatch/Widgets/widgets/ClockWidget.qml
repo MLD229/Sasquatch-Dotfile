@@ -107,9 +107,9 @@ WidgetBase {
 
     readonly property string timeText: Qt.formatDateTime(Env.now, root.timeFormat)
     // Date en français, sans dépendre de la locale du processus (voir Env).
-    readonly property string dateText: Env.dayShort[Env.now.getDay()] + " "
-                                        + Env.now.getDate() + " "
-                                        + Env.monthShort[Env.now.getMonth()]
+    readonly property string dateText: Env.dateLine(Env.now)
+    readonly property bool showDay: !(root.options && root.options.showDay === false)
+    readonly property real dayDone: (Env.now.getHours() * 60 + Env.now.getMinutes()) / 1440
 
     // ── Digital ───────────────────────────────────────────────────────────
     Column {
@@ -143,6 +143,8 @@ WidgetBase {
             text: root.dateText
             color: root.inkDim
             font.pixelSize: root.dateSize
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 9
             horizontalAlignment: Text.AlignHCenter
             elide: Text.ElideRight
             wrapMode: Text.NoWrap
@@ -302,5 +304,17 @@ WidgetBase {
             if (face.visible)
                 face.requestPaint();
         }
+    }
+
+    // ── trait du jour : où l'on en est, entre minuit et minuit ──
+    Item {
+        visible: root.showDay && !root.compact
+        width: root.width * 0.5
+        height: 6
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: Math.max(4, root.pad * 0.4)
+        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width; height: 1; color: Theme.a(root.ink, 0.3) }
+        Rectangle { anchors.verticalCenter: parent.verticalCenter; width: parent.width * root.dayDone; height: 3; radius: 1.5; color: root.ink }
     }
 }

@@ -58,12 +58,12 @@ WidgetBase {
     // Spec copy : « 3 morceaux » (accord), et l'état d'indisponibilité nommé.
     readonly property string counter: {
         if (!Playlist.mpdOk)
-            return Playlist.polls === 0 ? "Chargement…" : "Liste indisponible";
+            return "";      // le message central le dit, avec sa raison
         // Liste vide : le message centré s'en charge (une info = un endroit).
         if (Playlist.declaredCount === 0)
             return "";
         var n = Playlist.declaredCount;
-        return n + (n > 1 ? " morceaux" : " morceau");
+        return Lang.t(n + "きょく", n + (n > 1 ? " morceaux" : " morceau"));
     }
 
     // ── En-tête ───────────────────────────────────────────────────────────
@@ -79,7 +79,7 @@ WidgetBase {
             id: title
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            text: "Ma musique"
+            text: Lang.t("わたしの おんがく", "Ma musique")
             color: root.ink
             font.pixelSize: root.headSize
             font.weight: Font.Medium
@@ -171,18 +171,16 @@ WidgetBase {
         anchors.bottomMargin: root.spacing
         clip: true
 
-        Text {
-            anchors.fill: parent
+        InkState {
+            anchors.centerIn: parent
+            width: parent.width - 8
             visible: root.rows.length === 0
-            text: !Playlist.mpdOk
-                  ? (Playlist.polls === 0 ? "Chargement…" : "Liste indisponible")
-                  : (Playlist.declaredCount === 0 ? "Liste vide" : "—")
-            color: Playlist.mpdOk ? root.inkDim : root.tone(Theme.warn)
-            font.pixelSize: root.rowSize
-            horizontalAlignment: Text.AlignHCenter
-            verticalAlignment: Text.AlignVCenter
-            elide: Text.ElideRight
-            wrapMode: Text.NoWrap
+            title: !Playlist.mpdOk ? (Playlist.polls === 0 ? Lang.t("よみこみちゅう", "Chargement…") : Lang.t("MPD に つながらない", "MPD injoignable")) : Lang.t("りすとは からっぽ", "Liste vide")
+            reason: !Playlist.mpdOk ? (Playlist.polls === 0 ? "" : "systemctl --user start mpd") : "mpc add /"
+            error: !Playlist.mpdOk && Playlist.polls > 0
+            ink: root.ink
+            dim: root.inkDim
+            mark: root.tone(Theme.warn)
         }
 
         // Column : le Repeater n'empile pas ses délégués, sans positionneur
@@ -347,9 +345,9 @@ WidgetBase {
                              ? Playlist.tracks[i].duration : 0;
                 var parts = [];
                 if (root.hero && total > 0)
-                    parts.push(Playlist.fmt(total) + " au total");
+                    parts.push(Playlist.fmt(total) + Lang.t(" ぜんぶで", " au total"));
                 if (Playlist.playing)
-                    parts.push("en lecture · " + Playlist.fmt(Playlist.status.elapsed));
+                    parts.push(Lang.t("さいせいちゅう · ", "en lecture · ") + Playlist.fmt(Playlist.status.elapsed));
                 return parts.join(" · ");
             }
             color: Playlist.mpdOk ? root.inkDim : root.tone(Theme.hot)

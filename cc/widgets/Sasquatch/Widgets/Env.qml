@@ -33,13 +33,22 @@ QtObject {
 
     // ── Noms de jours / mois (français, sans dépendre de la locale du
     // processus : une session lancée par systemd/cron hérite souvent de LANG=C).
-    readonly property var dayShort: ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."]
-    readonly property var monthShort: ["janv.", "févr.", "mars", "avr.", "mai", "juin",
+    readonly property var dayShort: Lang.ja ? ["にち", "げつ", "か", "すい", "もく", "きん", "ど"]
+                                            : ["dim.", "lun.", "mar.", "mer.", "jeu.", "ven.", "sam."]
+    readonly property var monthNumbers: ["1がつ", "2がつ", "3がつ", "4がつ", "5がつ", "6がつ",
+                                         "7がつ", "8がつ", "9がつ", "10がつ", "11がつ", "12がつ"]
+    readonly property var monthShort: Lang.ja ? env.monthNumbers : ["janv.", "févr.", "mars", "avr.", "mai", "juin",
                                        "juil.", "août", "sept.", "oct.", "nov.", "déc."]
     // Mois en toutes lettres : le sous-titre du calendrier dit « novembre 2026 ».
-    readonly property var monthLong: ["janvier", "février", "mars", "avril", "mai", "juin",
+    readonly property var monthLong: Lang.ja ? env.monthNumbers : ["janvier", "février", "mars", "avril", "mai", "juin",
                                       "juillet", "août", "septembre", "octobre", "novembre",
                                       "décembre"]
+
+    // Date courte dans l'ordre de la langue.
+    function dateLine(d) {
+        return Lang.ja ? env.monthShort[d.getMonth()] + " " + d.getDate() + "にち " + env.dayShort[d.getDay()] + "ようび"
+                       : env.dayShort[d.getDay()] + " " + d.getDate() + " " + env.monthShort[d.getMonth()];
+    }
 
     // ── Batterie (portable : BAT0 existe, brief §0.5) ─────────────────────
     // Lecture directe de sysfs (aucune route API n'existe pour ça) via un

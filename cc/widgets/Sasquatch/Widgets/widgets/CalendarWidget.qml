@@ -62,8 +62,17 @@ WidgetBase {
     }
 
     // ── Modèle du mois : 42 cellules, lundi en premier ────────────────────
-    function buildCells(todayKey, items) {
-        var parts = (todayKey || "").split("-");
+    // Mois affiché : 0 = celui d'aujourd'hui.
+    property int shift: 0
+    readonly property string viewKey: {
+        if (root.shift === 0) return root.todayKey;
+        var p = root.todayKey.split("-");
+        var d = new Date(parseInt(p[0], 10), parseInt(p[1], 10) - 1 + root.shift, 1);
+        return d.getFullYear() + "-" + root.pad2(d.getMonth() + 1) + "-01";
+    }
+
+    function buildCells(viewKey, items) {
+        var parts = (viewKey || "").split("-");
         var y = parseInt(parts[0], 10);
         var m = parseInt(parts[1], 10) - 1;
         if (!isFinite(y) || !isFinite(m)) {
@@ -94,7 +103,7 @@ WidgetBase {
             out.push({
                 day: d.getDate(),
                 inMonth: d.getMonth() === m,
-                today: key === todayKey,
+                today: key === root.todayKey,
                 key: key,
                 tasks: byDay[key] ? byDay[key] : []
             });
@@ -102,19 +111,19 @@ WidgetBase {
         return out;
     }
 
-    readonly property var cells: root.buildCells(root.todayKey, root.taskItems)
+    readonly property var cells: root.buildCells(root.viewKey, root.taskItems)
 
     readonly property var monthLabel: {
-        var p = root.todayKey.split("-");
+        var p = root.viewKey.split("-");
         var mi = parseInt(p[1], 10) - 1;
         var name = (mi >= 0 && mi < 12) ? Env.monthLong[mi] : "";
-        return name + " " + p[0];
+        return Lang.t(p[0] + "ねん " + name, name + " " + p[0]);
     }
 
     // Tâches datées du mois affiché, triées : les prochaines d'abord.
     readonly property var monthTasks: {
         var out = [];
-        var prefix = root.todayKey.substring(0, 7);
+        var prefix = root.viewKey.substring(0, 7);
         for (var i = 0; i < root.taskItems.length; ++i) {
             var it = root.taskItems[i];
             if (!it || !it.at)
@@ -157,11 +166,11 @@ WidgetBase {
     // quand le mois est vide.
     readonly property string stateText: {
         if (Env.tasksPolls === 0)
-            return "Chargement…";
+            return Lang.t("よみこみちゅう", "Chargement…");
         if (!Env.tasksOk)
-            return "Calendrier indisponible";
+            return Lang.t("かれんだーが よめない", "Calendrier indisponible");
         if (root.monthTasks.length === 0)
-            return "Rien de prévu";
+            return Lang.t("よていは ないよ", "Rien de prévu");
         return "";
     }
 
@@ -186,7 +195,7 @@ WidgetBase {
             id: headTitle
             anchors.left: parent.left
             anchors.verticalCenter: parent.verticalCenter
-            text: "Calendrier"
+            text: Lang.t("かれんだー", "Calendrier")
             color: root.ink
             font.pixelSize: root.headSize
             font.weight: Font.Medium
@@ -223,7 +232,7 @@ WidgetBase {
             Text {
                 width: root.cellW
                 height: dow.height
-                text: ["L", "M", "M", "J", "V", "S", "D"][index]
+                text: (Lang.ja ? ["げつ", "か", "すい", "もく", "きん", "ど", "にち"] : ["L", "M", "M", "J", "V", "S", "D"])[index]
                 color: root.inkDim
                 font.pixelSize: Math.round(root.subSize * 0.92)
                 font.weight: Font.Medium
@@ -327,7 +336,7 @@ WidgetBase {
         height: root.footH
         visible: root.stateText.length > 0
         text: root.stateText
-        color: (root.stateText === "Calendrier indisponible") ? root.tone(Theme.warn) : root.inkDim
+        color: (root.stateText === Lang.t("かれんだーが よめない", "Calendrier indisponible")) ? root.tone(Theme.warn) : root.inkDim
         font.pixelSize: root.subSize
         elide: Text.ElideRight
         wrapMode: Text.NoWrap
@@ -383,5 +392,31 @@ WidgetBase {
             }
         }
 
+    }
+
+    // ‹ aujourd'hui › : sous le titre, hors du défilement de la page
+    Row {
+        visible: !root.compact
+        anchors.top: parent.top
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.topMargin: root.pad - 2
+        spacing: 10
+        Repeater {
+            model: [{ d: -1, t: "‹" }, { d: 0, t: "●" }, { d: 1, t: "›" }]
+            delegate: Text {
+                required property var modelData
+                visible: modelData.d !== 0 || root.shift !== 0
+                text: modelData.t
+                color: root.inkDim
+                font.pixelSize: modelData.d === 0 ? 9 : 16
+                anchors.verticalCenter: parent.verticalCenter
+                MouseArea {
+                    anchors.fill: parent
+                    anchors.margins: -6
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: root.shift = modelData.d === 0 ? 0 : root.shift + modelData.d
+                }
+            }
+        }
     }
 }

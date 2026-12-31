@@ -56,15 +56,15 @@ WidgetBase {
     readonly property string stateText: {
         switch (Env.batteryState) {
         case "Charging":
-            return "En charge";
+            return Lang.t("じゅうでんちゅう", "En charge");
         case "Discharging":
-            return "Sur batterie";
+            return Lang.t("でんちで うごいています", "Sur batterie");
         case "Full":
             return "";
         case "Not charging":
-            return "Branchée";
+            return Lang.t("こんせんと", "Branchée");
         }
-        return root.known ? "" : "Batterie non détectée";
+        return root.known ? "" : Lang.t("でんちが ないよ", "Batterie non détectée");
     }
 
     readonly property string pctText: root.known ? (root.pct + " %") : "—"
@@ -84,7 +84,7 @@ WidgetBase {
     readonly property string timeText: {
         if (!root.known || Env.batteryMinutes < 0)
             return "";
-        return (root.charging ? "reste " : "autonomie ") + root.duration(Env.batteryMinutes);
+        return (root.charging ? Lang.t("まんたんまで ", "reste ") : Lang.t("あと ", "autonomie ")) + root.duration(Env.batteryMinutes);
     }
 
     readonly property string wattsText: (root.showWatts && Env.batteryPower > 0)
@@ -176,7 +176,7 @@ WidgetBase {
 
     // ── compact : glyphe + pourcentage + état ─────────────────────────────
     Row {
-        visible: root.compact
+        visible: root.compact && !root.absent
         anchors.fill: parent
         anchors.margins: root.pad
         spacing: Math.round(root.pad * 0.55)
@@ -222,7 +222,7 @@ WidgetBase {
     // débordait sous la carte et sous le texte).
     Item {
         id: nArea
-        visible: !root.compact
+        visible: !root.compact && !root.absent
         anchors.fill: parent
         anchors.margins: root.pad
 
@@ -341,5 +341,25 @@ WidgetBase {
             wrapMode: Text.NoWrap
             verticalAlignment: Text.AlignBottom
         }
+    }
+
+    readonly property bool absent: !root.known && Env.batteryPolls > 0
+    InkState {
+        anchors.centerIn: parent
+        width: parent.width - 2 * root.pad
+        visible: root.absent
+        title: Lang.t("でんちが ないよ", "Pas de batterie")
+        reason: root.compact ? "" : Lang.t("この ぱそこんは こんせんとで うごきます", "Cet ordinateur fonctionne sur secteur.")
+        ink: root.ink
+        dim: root.inkDim
+    }
+    Text {                                           // charge basse, sur batterie
+        visible: root.low && Env.batteryState === "Discharging" && !root.compact
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 6
+        text: Lang.t("じゅうでんしてね", "Branchez le chargeur")
+        color: root.tone(Theme.hot)
+        font.pixelSize: 12
     }
 }
