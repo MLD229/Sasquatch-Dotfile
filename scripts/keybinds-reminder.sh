@@ -3,11 +3,13 @@
 #
 # Affiche la liste des raccourcis du dotfile dans rofi (menu simple, non
 # interactif — juste un aide-mémoire visuel). Bindé sur Super+virgule.
-# Le launcher rofi vit sur Super seule (release).
+# Le launcher Quickshell maison vit sur Super seule (release) ;
+# rofi reste le fallback sur Super+Alt+L.
 
 ROFI_THEME="$HOME/.config/rofi/themes/sasquatch.rasi"
 
-LIST="Super          → Launcher rofi (apps)
+LIST="Super          → Launcher maison (apps, calcul direct, actions)
+Super + Alt+L    → Launcher rofi (fallback)
 Super + ,        → Aide-mémoire des raccourcis (ce menu)
 Super + T        → Terminal (kitty)
 Super + W        → Navigateur Brave (extension CC)
@@ -21,7 +23,7 @@ Super + H        → Obsidian (toggle, fenêtre flottante)
 Super + S        → Sub page (scratchpad, toggle)
 Super + Alt+S    → Envoyer la fenêtre dans Sub page
 Super + C        → Sidebar Quickshell (slide bar, toggle)
-Super + U        → Calculatrice rofi (qalc)
+Super + U        → Calculatrice maison (sans outil tiers)
 Super + V        → Presse-papier (cliphist)
 Super + F        → Fullscreen (complet)
 Super + D        → Agrandir la fenêtre (internal, barre visible)

@@ -32,6 +32,8 @@ class LauncherLogic(unittest.TestCase):
         self.assertEqual(run_js('calcResult("sqrt(16)")'), "4")
         self.assertEqual(run_js('calcResult("2^10")'), "1024")
         self.assertEqual(run_js('calcResult("-3+1,5")'), "-1.5")
+        # Fonction + constante sans chiffre : reste un calcul.
+        self.assertEqual(run_js('calcResult("floor(e)")'), "2")
 
     def test_calc_rejects(self):
         for text in ["firefox", "42", "reboot", "pizza", "2+", "1/0",

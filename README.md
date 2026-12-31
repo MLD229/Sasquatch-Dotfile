@@ -25,7 +25,7 @@
   - **Widgets sur le fond d'écran** — hôte `sasquatch-bg` installé et démarré par `install.sh`, wallpaper par défaut au premier boot, ajout/placement via le Control Center (Studio : aperçu par hôte, sélection, scroll, placement par hôte, chevauchement CC refusé)
   - **IA locale avec vision (optionnelle, en développement)** — llama.cpp + Qwen2.5-VL, capture de zone → description ; CUDA et les dépendances sont **skippables** à l'installation
   - **MPD local** — socket user isolé, now-playing partout, cava synchronisé, Shazam intégré
-  - **Raccourcis éditables** depuis le panneau Settings (66 binds, sans toucher aux fichiers)
+  - **Raccourcis éditables** depuis le panneau Settings (67 binds, sans toucher aux fichiers)
 
 </details>
 
@@ -75,7 +75,7 @@ Sans ça : `iwctl station wlan0 connect <SSID>` associe le WiFi mais aucune IP n
 | [Hyprland](https://github.com/hyprwm/Hyprland) | The compositor (window manager) |
 | `cc/bar` (Quickshell) | Barre verticale — localisée, toggle FR (waybar archivée dans `_archive/waybar/`, plus utilisée) |
 | [Quickshell](https://github.com/Quickshell/Quickshell) | Widget system — Control Center, Settings, Aiko, Playlist, wallpaper picker |
-| [Rofi](https://github.com/lbonn/rofi) | Launcher, powermenu, OSD, aide-mémoire |
+| [Rofi](https://github.com/lbonn/rofi) | Launcher fallback (Super+Alt+L), powermenu, OSD, aide-mémoire |
 | [Mako](https://github.com/emersion/mako) | Notifications |
 | [Fcitx5 + Mozc](https://github.com/fcitx/fcitx5) | Japanese input method (IME, `Ctrl+Espace` / `Super+Espace`) |
 | [Kitty + Fish + Starship](https://github.com/kovidgoyal/kitty) | Terminal / Shell / Prompt |
@@ -150,11 +150,12 @@ les anciens `hypr/keybinds.conf` et `hypr/conf.d/*.conf` sont archivés dans `_a
 
 | Touche | Action |
 |--------|--------|
-| **Super** (seule) | Launcher rofi (toggle) |
+| **Super** (seule) | Launcher Quickshell maison : apps, calcul direct, actions, `> commande` (toggle) |
+| **Super + Alt + L** | Launcher rofi (fallback) |
 | **Super + ,** | Aide-mémoire des raccourcis (toggle) |
 | **Super + T / W / E / O** | Terminal / Brave / Dolphin / VS Code |
 | **Super + G / I / N** | Control Center / Settings / Sidebar Aiko |
-| **Super + U / V** | Calculatrice rofi (qalc) / Presse-papier (cliphist) |
+| **Super + U / V** | Calculatrice maison (évaluateur sans outil tiers) / Presse-papier (cliphist) |
 | **Super + C** | Sidebar Quickshell (slide bar) |
 | **Super + B** | Bluetooth (blueman, wrapper anti-crash) |
 | **Super + L / Escape** | Verrouiller / Powermenu |
@@ -212,7 +213,7 @@ premier boot.
 
 **⚙️ Panneau Settings — `Super+I`**
 Sections : **VEILLE** (timeouts hypridle), **APPARENCE** (palette auto/manuelle),
-**HORLOGE** (format hyprlock ; les anciens champs waybar sont sans effet, waybar étant archivée), **RACCOURCIS** (66 binds éditables, parsés depuis `hypr/hyprland.lua` →
+**HORLOGE** (format hyprlock ; les anciens champs waybar sont sans effet, waybar étant archivée), **RACCOURCIS** (67 binds éditables, parsés depuis `hypr/hyprland.lua` →
 overrides dans `hypr/keybinds-user.lua`), **CONTROL PANEL**, **SYSTÈME** (gaps,
 rounding, animations). Sauvegarde automatique dans `settings/settings.json`.
 

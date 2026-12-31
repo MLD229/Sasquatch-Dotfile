@@ -103,7 +103,7 @@ function calcResult(text) {
     var t = (text || "").trim();
     if (!t) return null;
     var hasDigit = /[0-9]/.test(t);
-    var hasFunc = /\b(pi|tau|sqrt|sin|cos|tan|log|ln)\b/i.test(t);
+    var hasFunc = /\b(pi|tau|e|sqrt|sin|cos|tan|log|ln|abs|round|floor|ceil)\b/i.test(t);
     if (!hasDigit && !hasFunc) return null;
     if (!/[+\-*/%^()]/.test(t) &&
         !/\b(sqrt|sin|cos|tan|log|ln|abs|round|floor|ceil)\s*\(/i.test(t))

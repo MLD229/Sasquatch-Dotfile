@@ -43,7 +43,7 @@ class Evaluator(unittest.TestCase):
                 mod.evaluate(expr)
 
     def test_looks_like_calc(self):
-        for text in ["2+2", "(1+2)*3", "sqrt(9)", "pi*2"]:
+        for text in ["2+2", "(1+2)*3", "sqrt(9)", "pi*2", "floor(e)"]:
             self.assertTrue(mod.looks_like_calc(text), text)
         for text in ["firefox", "42", "reboot", "pizza", "sincère", ""]:
             self.assertFalse(mod.looks_like_calc(text), text)

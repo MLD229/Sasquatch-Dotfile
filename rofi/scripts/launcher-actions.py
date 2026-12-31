@@ -181,7 +181,7 @@ def looks_like_calc(text):
     """
     t = text.strip()
     if not t or not re.search(r"[0-9]", t) and not re.search(
-            r"\b(pi|tau|sqrt|sin|cos|tan|log|ln)\b", t, re.I):
+            r"\b(pi|tau|e|sqrt|sin|cos|tan|log|ln|abs|round|floor|ceil)\b", t, re.I):
         return False
     if not re.search(r"[+\-*/%^()]|\b(sqrt|sin|cos|tan|log|ln|abs|round|floor|ceil)\s*\(", t, re.I):
         return False

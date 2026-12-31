@@ -339,10 +339,11 @@ class TestVraiHyprlandLua(unittest.TestCase):
     def setUpClass(cls):
         cls.binds = settings._parse_keybinds()
 
-    def test_66_binds_ids_uniques(self):
-        # 58 lignes hl.bind dont 2 templates de boucle dépliés en 10.
-        self.assertEqual(len(self.binds), 66)
-        self.assertEqual(len({b["id"] for b in self.binds}), 66)
+    def test_67_binds_ids_uniques(self):
+        # 59 lignes hl.bind dont 2 templates de boucle dépliés en 10
+        # (le 67e : Super+Alt+L, fallback rofi du launcher maison).
+        self.assertEqual(len(self.binds), 67)
+        self.assertEqual(len({b["id"] for b in self.binds}), 67)
         self.assertTrue(all(b["section"] for b in self.binds))
 
     def test_binds_connus(self):
@@ -350,6 +351,8 @@ class TestVraiHyprlandLua(unittest.TestCase):
         super_l = by_key(self.binds, "Super_L")
         self.assertEqual((super_l["type"], super_l["mods"]),
                          ("bindr", "SUPER"))
+        self.assertIn("rofi/scripts/launcher.sh",
+                      by_key(self.binds, "L", "SUPER ALT")["arg"])
         self.assertEqual((by_key(self.binds, "Left", "SUPER")["dispatcher"],
                           by_key(self.binds, "Left", "SUPER")["arg"]),
                          ("lua", "ws_clamp(-1)"))
