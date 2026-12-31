@@ -49,7 +49,7 @@ Rectangle {
         anchors.margins: -2
         radius: pill.radius + 2
         color: "transparent"
-        border.width: 1
+        border.width: 0
         border.color: BarPalette.accent
         opacity: pill.focused ? 1.0 : 0.0
         Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }

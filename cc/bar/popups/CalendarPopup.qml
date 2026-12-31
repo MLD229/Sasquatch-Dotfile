@@ -72,7 +72,7 @@ PanelWindow {
         anchors.fill: parent
         radius: 16
         color: BarPalette.a(BarPalette.bgSolid, 0.94)
-        border.width: 1
+        border.width: 0
         border.color: BarPalette.border
 
         Column {
@@ -169,7 +169,7 @@ PanelWindow {
                             height: 26
                             radius: 13
                             color: cell.today ? BarPalette.a(BarPalette.accent, 0.25) : "transparent"
-                            border.width: cell.today ? 1 : 0
+                            border.width: 0
                             border.color: BarPalette.accent
                         }
                         Text {

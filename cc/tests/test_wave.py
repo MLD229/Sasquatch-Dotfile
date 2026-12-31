@@ -88,5 +88,18 @@ class WaveTest(unittest.TestCase):
                         self.assertRegex(page, r"\b%s: Lang\.t\(" % value)
 
 
+
+class Regression20261231(unittest.TestCase):
+    def test_no_valueless_property_and_no_bar_border(self):
+        import re
+        from pathlib import Path
+        for qml in Path(CC).rglob("*.qml"):
+            src = qml.read_text()
+            self.assertIsNone(re.search(r"(?m)^\s*property\s+\w+\s+\w+:\s*$", src), str(qml))
+        for qml in (Path(CC) / "bar").rglob("*.qml"):
+            for m in re.finditer(r"border\.width:\s*([^\n]+)", qml.read_text()):
+                self.assertEqual(m.group(1).strip(), "0", str(qml))
+
+
 if __name__ == "__main__":
     unittest.main()

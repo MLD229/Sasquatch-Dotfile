@@ -41,12 +41,22 @@ Item {
     property bool updateRunning: false
     Process {
         id: updateProc
-        command: [Quickshell.env("HOME") + "/.config/scripts/update.sh"]
+        command: ["bash", Quickshell.env("HOME") + "/.config/scripts/update.sh"]
+        stderr: StdioCollector {
+            onStreamFinished: {
+                var t = (this.text || "").trim();
+                if (t.length)
+                    sysPage.updateState = t.split("\n").pop();
+            }
+        }
         stdout: StdioCollector {
             onStreamFinished: {
-                var lines = (this.text || "").trim().split("\n");
-                if (lines.length)
-                    sysPage.updateState = lines[lines.length - 1];
+                var lines = (this.text || "").trim().split("\n").filter(function (l) { return l.trim().length; });
+                for (var i = 0; i < lines.length; ++i)
+                    if (/Refus|Échec|partiel|Déjà à jour|Update terminé/.test(lines[i]))
+                        sysPage.updateState = lines[i];
+                if (!lines.length)
+                    sysPage.updateState = "Aucune sortie";
             }
         }
         onExited: function (code, status) {

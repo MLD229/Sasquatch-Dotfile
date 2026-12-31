@@ -146,7 +146,7 @@ PanelWindow {
         anchors.fill: parent
         radius: 16
         color: BarPalette.a(BarPalette.bgSolid, 0.94)
-        border.width: 1
+        border.width: 0
         border.color: BarPalette.border
 
         ColumnLayout {
@@ -181,7 +181,7 @@ PanelWindow {
                 Layout.preferredHeight: Config.hitMin
                 radius: 10
                 color: BarPalette.a(BarPalette.card, Config.cardAlpha)
-                border.width: 1
+                border.width: 0
                 border.color: searchField.activeFocus ? BarPalette.borderHover : BarPalette.border
 
                 Text {

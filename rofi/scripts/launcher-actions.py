@@ -264,6 +264,10 @@ def run_command(argv):
     if DRYRUN:
         print("DRYRUN exec:", " ".join(argv))
         return 0
+    if argv and argv[0] == "kitty":  # update : long, détaché, jamais tué à 10 s
+        subprocess.Popen(argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         stdin=subprocess.DEVNULL, start_new_session=True)
+        return 0
     try:
         rc = subprocess.run(argv, stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL, timeout=10).returncode

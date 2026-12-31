@@ -99,7 +99,7 @@ WidgetBase {
         property string caption: ""
         property bool withCaption: true
         property string centerText: ""
-        property string subText:
+        property string subText: ""
 
         readonly property real captionH: ring.withCaption
             ? Math.max(9, Math.round(ring.height * 0.18)) : 0

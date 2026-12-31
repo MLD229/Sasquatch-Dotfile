@@ -18,9 +18,14 @@ DOTDIR="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 cd "$DOTDIR" || exit 1
 say() { printf '%s\n' "$*"; }
 
-if [ -n "$(git status --porcelain)" ]; then
-  say "Refus : arbre sale, modifications locales présentes. Commit ou stash d'abord."
-  git status -sb; exit 1
+# Fichiers régénérés par le thème (palette wallpaper) : sales en permanence
+# chez l'utilisateur, ils ne doivent pas bloquer l'update. On les restaure
+# avant pull, theme-apply les régénère.
+GENERATED="kitty/kitty.conf hypr/theme.lua hypr/hyprlock.conf mako/config rofi/themes/colors.rasi fastfetch/config.jsonc"
+DIRTY="$(git status --porcelain | grep -vE '^.. (kitty/kitty\.conf|hypr/theme\.lua|hypr/hyprlock\.conf|mako/config|rofi/themes/colors\.rasi|fastfetch/config\.jsonc|cc/bar/bar\.json)$' || true)"
+if [ -n "$DIRTY" ]; then
+  say "Refus : arbre sale, modifications locales présentes (commit ou stash d'abord) :"
+  printf '%s\n' "$DIRTY"; exit 1
 fi
 OLD="$(git rev-parse HEAD)"
 BRANCH="$(git branch --show-current)"
@@ -37,10 +42,11 @@ fi
 
 STATE="$HOME/.local/state/sasquatch"; mkdir -p "$STATE"
 printf '%s %s\n' "$(date -Is)" "$OLD" >> "$STATE/update-history.tsv"
+git checkout -- $GENERATED 2>/dev/null || true
 [ "$OLD" != "$NEW" ] && { git merge --ff-only --quiet "$NEW" || { say "Échec pull ff."; exit 1; }; }
 
 # Relink seulement : mêmes paires que doctor/install, aucun effet système.
-DRY_RUN=0; source "$DOTDIR/install-lib.sh"
+DRY_RUN=0; ASSUME_YES=1; source "$DOTDIR/install-lib.sh"
 FAIL=0
 for pair in hypr\|hypr rofi\|rofi mako\|mako kitty\|kitty fcitx5\|fcitx5 \
             fish\|fish fastfetch\|fastfetch starship.toml\|starship.toml \
@@ -50,10 +56,8 @@ for pair in hypr\|hypr rofi\|rofi mako\|mako kitty\|kitty fcitx5\|fcitx5 \
             mimeapps.list\|mimeapps.list; do
   link "$DOTDIR/${pair#*|}" "$HOME/.config/${pair%%|*}" || FAIL=1
 done
-if [ "$FAIL" = 1 ]; then
-  say "Échec relink : rollback vers ${OLD:0:7}"
-  git reset --hard --quiet "$OLD"; exit 1
-fi
+# Un lien refusé/ignoré ne doit pas annuler la mise à jour : dégradé, pas rollback.
+[ "$FAIL" = 1 ] && say "Relink partiel : certains liens ignorés (voir ci-dessus), mise à jour conservée."
 
 # Services user ciblés : seulement ceux actifs, jamais la session.
 if [ "$RESTART" = 1 ] && command -v systemctl >/dev/null; then
@@ -72,4 +76,4 @@ if [ "$SESSION" = 1 ]; then
   say "--session demandé : fermeture Hyprland, reconnecte-toi."
   command -v hyprctl >/dev/null && hyprctl dispatch exit
 fi
-[ "$DOC" = 0 ] && exit 0 || exit 2
+[ "$DOC" = 0 ] && [ "$FAIL" = 0 ] && exit 0 || exit 2
