@@ -7,6 +7,7 @@ toujours là) en conflit avec le clic de fermeture, et fermeture sans
 démappage préalable. Garde statique, QML réel non testable ici.
 """
 import os
+import re
 import unittest
 
 CC = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -45,6 +46,25 @@ class FermetureTest(unittest.TestCase):
         # cc.sh attend la disparition puis purge un éventuel orphelin
         self.assertIn("window_open || break", self.sh)
         self.assertGreaterEqual(self.sh.count('pkill -f "[q]uickshell.*cc/main.qml"'), 2)
+
+    def test_main_qml_une_seule_racine(self):
+        # Régression 2026-12-31 23:17 : le retrait du RowLayout avait
+        # laissé son accolade fermante, la racine se fermait avant les
+        # Component et le CC ne se lançait plus (parse error QML).
+        # La profondeur d'accolades ne doit retomber à 0 qu'à la fin.
+        src = re.sub(r'"(?:\\.|[^"\\])*"', '""', self.main)
+        src = re.sub(r"//.*", "", src)
+        depth = 0
+        opened = False
+        lines = src.splitlines()
+        for i, line in enumerate(lines):
+            depth += line.count("{") - line.count("}")
+            opened = opened or depth > 0
+            self.assertGreaterEqual(depth, 0, f"accolade en trop ligne {i+1}")
+            if opened and depth == 0:
+                self.assertEqual(i, len(lines) - 1,
+                                 f"racine fermée trop tôt ligne {i+1}")
+        self.assertEqual(depth, 0)
 
     def test_nav_horizontale_en_haut_stable(self):
         # InkNav : rangée horizontale, sceau glissant en x

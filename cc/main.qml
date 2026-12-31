@@ -481,7 +481,6 @@ FloatingWindow {
                     }
 
                 }
-            }
 
             // Navigation des quatre espaces : horizontale, en haut,
             // centrée sur l'écran — position stable quelle que soit la
