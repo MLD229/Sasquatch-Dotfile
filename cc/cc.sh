@@ -50,11 +50,26 @@ if window_open; then
     # disparu — le dispatcher est désormais du Lua (hl.dsp.window.close).
     printf -v __code 'hl.dispatch(hl.dsp.window.close({window = "title:^(%s)$"}))' "$WIN_TITLE"
     hyprctl eval "$__code" >/dev/null 2>&1
+    # Attendre la disparition réelle : un process caché derrière une
+    # fenêtre démapée garderait l'input plein écran en invisible
+    # (bug signalé par Moha le 2026-12-31). S'il traîne, on le purge.
+    for _ in $(seq 1 10); do
+        window_open || break
+        sleep 0.1
+    done
+    if window_open; then
+        pkill -f "[q]uickshell.*cc/main.qml" >/dev/null 2>&1 || true
+    fi
     exit 0
 fi
 
-# Purge des instances quickshell orphelines de ce panneau.
+# Purge des instances quickshell orphelines de ce panneau, puis attendre
+# leur sortie avant d'en lancer une nouvelle (pas de double instance).
 pkill -f "[q]uickshell.*cc/main.qml" >/dev/null 2>&1 || true
+for _ in $(seq 1 10); do
+    pgrep -f "[q]uickshell.*cc/main.qml" >/dev/null 2>&1 || break
+    sleep 0.1
+done
 
 # Garantir le serveur backend (service systemd user, idempotent).
 if ! systemctl --user is-active --quiet sasquatch-cc; then

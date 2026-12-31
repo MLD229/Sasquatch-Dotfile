@@ -33,6 +33,9 @@ FloatingWindow {
     property bool suppressQuit: false
     // true while a screenshot request is in flight; blocks double-click.
     property bool shotBusy: false
+    // Fermeture en cours : garde anti-réentrance (clic extérieur, Échap,
+    // croix, closewindow Hyprland et onVisibleChanged convergent ici).
+    property bool closing: false
     // Stats partagées (Env, refcount) : demandées seulement fenêtre visible.
     readonly property var stats: Env.stats
     // Page affichée : "home" (board de widgets) | "widgets" (Studio, l'espace
@@ -42,11 +45,24 @@ FloatingWindow {
 
     // ---------- helpers ----------
     function quit() {
+        if (root.closing)
+            return;
+        root.closing = true;
         // Le serveur backend est un service systemd user (sasquatch-cc) :
         // il vit en permanence, le CC ne fait que se fermer. NE PAS appeler
         // /api/close (ça tuerait le serveur → restart inutile à chaque
         // ouverture + perte de la synchro musique).
+        // Démapper AVANT de quitter : l'input est rendu au bureau tout de
+        // suite, même si la sortie du process prend un instant. Sans ça,
+        // la fenêtre plein écran invisible continuait de capter les clics.
+        root.visible = false;
         Qt.quit();
+    }
+    // closewindow (toggle Super+G) : ne jamais laisser un process caché
+    // derrière une fenêtre démapée, il bloquerait l'écran en invisible.
+    onClosing: function (close) {
+        close.accepted = true;
+        root.quit();
     }
 
     // Hide the panel, take a screenshot, then restore. The panel must not
@@ -91,9 +107,6 @@ FloatingWindow {
     readonly property real washAlpha: Math.max(root.compo.alpha, root.wide ? 0.6 : 0,
                                                root.painted ? 0 : 0.82)
     Binding { target: Theme; property: "backdrop"; value: root.compo.backdrop }
-
-    // Maintenir le clic sur la peinture : l'encre s'efface pour la regarder.
-    property bool peek: false
 
     // ---------- heure, phrase, état ----------
     property date clock: new Date()
@@ -251,6 +264,8 @@ FloatingWindow {
     Shortcut { sequence: "Ctrl+4"; onActivated: root.go("tools") }
     Shortcut { sequence: "Ctrl+Up"; onActivated: inkNav.step(-1) }
     Shortcut { sequence: "Ctrl+Down"; onActivated: inkNav.step(1) }
+    Shortcut { sequence: "Ctrl+Left"; onActivated: inkNav.step(-1) }
+    Shortcut { sequence: "Ctrl+Right"; onActivated: inkNav.step(1) }
     Shortcut { sequence: "Ctrl+K"; onActivated: fude.focusInput() }
     Shortcut {
         sequence: "Escape"
@@ -297,18 +312,17 @@ FloatingWindow {
             opacity: root.painted ? 1 : 0
             Behavior on opacity { NumberAnimation { duration: 220 } }
         }
+        // Clic extérieur = fermeture, dès l'appui (pas au relâcher) :
+        // l'ancien maintien pour regarder la peinture (peek) effaçait
+        // l'encre pendant que la fenêtre plein écran gardait l'input,
+        // d'où un CC invisible qui bloquait tout puis réapparaissait.
         MouseArea {
             anchors.fill: parent
-            onClicked: root.quit()
-            onPressAndHold: root.peek = true
-            onReleased: root.peek = false
-            onCanceled: root.peek = false
+            onPressed: root.quit()
         }
 
         Item {
             anchors.fill: parent
-            opacity: root.peek ? 0 : 1
-            Behavior on opacity { NumberAnimation { duration: 180 } }
 
             // ---------- うすずみ : le voile, juste assez dense, sous l'encre seule ----------
             Rectangle {
@@ -343,21 +357,16 @@ FloatingWindow {
             Item {
                 id: column
                 x: root.colX
-                y: root.margin
+                // Sous la barre de navigation horizontale fixe (en haut,
+                // centrée, même place sur toutes les pages).
+                y: root.margin + 52
                 width: root.colW
-                height: root.height - 2 * root.margin
+                height: root.height - root.margin - (root.margin + 52)
 
                 MouseArea { anchors.fill: parent }   // un clic dans le texte ne ferme pas
 
-                RowLayout {
-                    anchors.fill: parent
-                    spacing: 28
-                    // l'index reste entre l'encre et le sujet de l'image
-                    layoutDirection: (root.side === "right" || root.side === "full") ? Qt.RightToLeft : Qt.LeftToRight
-
-                    ColumnLayout {
-                        Layout.fillWidth: true
-                        Layout.fillHeight: true
+                ColumnLayout {
+                        anchors.fill: parent
                         spacing: 14
 
                         RowLayout {
@@ -471,18 +480,21 @@ FloatingWindow {
                         }
                     }
 
-                    InkNav {
-                        id: inkNav
-                        Layout.alignment: Qt.AlignTop
-                        Layout.topMargin: 12
-                        Layout.preferredWidth: implicitWidth
-                        Layout.preferredHeight: implicitHeight
-                        items: root.spaces
-                        current: root.page
-                        online: root.serverOk
-                        onPicked: function (id) { root.go(id); }
-                    }
                 }
+            }
+
+            // Navigation des quatre espaces : horizontale, en haut,
+            // centrée sur l'écran — position stable quelle que soit la
+            // page ou le côté choisi par la composition yohaku.
+            InkNav {
+                id: inkNav
+                anchors.top: parent.top
+                anchors.topMargin: root.margin - 14
+                anchors.horizontalCenter: parent.horizontalCenter
+                items: root.spaces
+                current: root.page
+                online: root.serverOk
+                onPicked: function (id) { root.go(id); }
             }
         }
     }
