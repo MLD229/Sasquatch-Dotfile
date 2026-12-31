@@ -11,6 +11,28 @@ declare -F info >/dev/null || info() { echo "[INFO]  $1"; }
 declare -F success >/dev/null || success() { echo "[OK]    $1"; }
 declare -F warning >/dev/null || warning() { echo "[WARN]  $1"; }
 
+
+# ask_yn MESSAGE DEFAULT(yes|no) — choix toujours à l'utilisateur :
+# terminal -> prompt y/n ; bouton/launcher sans terminal -> menu rofi
+# Oui/Non ; sans rofi -> défaut sûr annoncé, jamais de blocage stdin.
+ask_yn() {
+    local msg="$1" def="${2:-no}" explicit="${3:-}" ans=""
+    if [ -t 0 ]; then
+        if [ "$def" = yes ]; then read -rp "  $msg [Y/n] " ans || return 1
+        else read -rp "  $msg [y/N] " ans || return 1; fi
+        [ -z "$ans" ] && { [ "$def" = yes ]; return; }
+        [[ "$ans" =~ ^[YyOo]$ ]]
+        return
+    fi
+    if command -v rofi >/dev/null 2>&1 && [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
+        ans=$(printf 'Oui\nNon\n' | rofi -dmenu -i -p "$msg" 2>/dev/null) || ans=""
+        [ "$ans" = "Oui" ]
+        return
+    fi
+    warning "Choix impossible sans terminal ni rofi, défaut sûr appliqué : $msg"
+    [ "$def" = yes ] && [ "$explicit" != explicit ]
+}
+
 # Chemin de sauvegarde libre à côté de $1 : <dst>.sasquatch-backup-<date>,
 # suffixe numérique si déjà pris. Ne supprime jamais rien.
 backup_path_for() {
@@ -67,16 +89,12 @@ link() {
     if [ -L "$dst" ]; then
         # Lien vers une autre cible (ou mort) : retirer le lien seul.
         if [ "$ASSUME_YES" != 1 ]; then
-            local confirm
-            read -rp "  ⚠ '$dst' est un lien vers $(readlink "$dst"). Le remplacer ? [y/N] " confirm || confirm=""
-            [[ "$confirm" =~ ^[Yy]$ ]] || { warning "Ignoré : $dst"; LINKS_SKIPPED+=("$dst"); return 1; }
+            ask_yn "⚠ '$dst' est un lien vers $(readlink "$dst"). Le remplacer ?" no || { warning "Ignoré : $dst"; LINKS_SKIPPED+=("$dst"); return 1; }
         fi
         rm -f "$dst" || { warning "Lien impossible à retirer : $dst"; LINKS_SKIPPED+=("$dst"); return 1; }
     elif [ -e "$dst" ]; then
         if [ "$ASSUME_YES" != 1 ]; then
-            local confirm
-            read -rp "  ⚠ '$dst' existe déjà. Le sauvegarder puis lier ? [y/N] " confirm || confirm=""
-            [[ "$confirm" =~ ^[Yy]$ ]] || { warning "Ignoré : $dst"; LINKS_SKIPPED+=("$dst"); return 1; }
+            ask_yn "⚠ '$dst' existe déjà. Le sauvegarder puis lier ?" no || { warning "Ignoré : $dst"; LINKS_SKIPPED+=("$dst"); return 1; }
         fi
         local backup
         backup="$(backup_path_for "$dst")"

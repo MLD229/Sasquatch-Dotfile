@@ -76,11 +76,7 @@ done
 # l'utilisateur (réservé à --clean, qui déplace ~/.config).
 confirm_yes() { # confirm_yes "message" [explicit]
     if [ "$ASSUME_YES" = 1 ] && [ "${2:-}" != "explicit" ]; then return 0; fi
-    local ans
-    # EOF (stdin fermé) n'est pas un Entrée : pas de consentement implicite
-    # pour --clean/chsh. Entrée au clavier = read réussit, ans vide = OUI.
-    read -rp "  $1 [Y/n] " ans || return 1
-    [[ ! "$ans" =~ ^[Nn]$ ]]
+    ask_yn "$1" yes "${2:-}"
 }
 
 # Prompt NON par défaut (Entrée = NON) — pour les options skippables (IA locale).
@@ -91,9 +87,7 @@ confirm_no() { # confirm_no "message"
         info "--yes : défaut NON conservé, sans prompt — $1"
         return 1
     fi
-    local ans
-    read -rp "  $1 [y/N] " ans || return 1
-    [[ "$ans" =~ ^[Yy]$ ]]
+    ask_yn "$1" no
 }
 
 # Si --clean : backup complet puis dossier vide (réinstall propre).
