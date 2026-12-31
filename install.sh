@@ -842,7 +842,7 @@ if [ "$DRY_RUN" = 1 ]; then
 else
 _chmod_ok=1
 for _pat in scripts/*.sh hypr/scripts/*.sh rofi/scripts/*.sh cc/*.sh \
-            cc/bar/*.sh cc/background/*.sh cc/launcher/*.sh cc/sidebar/*.sh aiko/*.sh settings/*.sh pl/*.sh \
+            cc/bar/*.sh cc/background/*.sh cc/sidebar/*.sh aiko/*.sh settings/*.sh pl/*.sh \
             wp/*.sh subpage/*.sh subpage/*.py subpage/tests/*.sh set-wall.sh; do
     # Glob sans correspondance = motif littéral passé à chmod = échec visible.
     chmod +x "$DOTDIR"/$_pat || _chmod_ok=0
@@ -893,7 +893,7 @@ done
 if [ -n "$_calc" ]; then
     success "plugin rofi-calc : $_calc/libcalc.so (Super = apps + calculatrice)"
 else
-    warning "plugin rofi-calc ABSENT : le lanceur s'ouvrira en apps seules → sudo pacman -S rofi-calc"
+    warning "plugin rofi-calc ABSENT : pas de calcul instantane (apps + actions seules) → sudo pacman -S rofi-calc"
 fi
 if [ "$_rofi_ok" = 1 ]; then
     success "Lanceur rofi opérationnel"

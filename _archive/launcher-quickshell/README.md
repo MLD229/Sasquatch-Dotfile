@@ -1,6 +1,12 @@
-# Launcher Quickshell maison
+# Launcher Quickshell maison — ARCHIVE, DESACTIVE
 
-Super ouvre ce launcher (éphémère, aucun process permanent, aucun polling) :
+Desactive le 2026-12-31 sur decision de Moha : rofi redevient le launcher
+principal (Super, calcul instantane via plugin rofi-calc). Ce dossier est
+conserve tel quel dans `_archive/`, aucun bind ni service ne le lance.
+Pour le reactiver : le remettre sous `cc/launcher/` et rebrancher Super
+dans `hypr/hyprland.lua`.
+
+Historique : Super ouvrait ce launcher (éphémère, aucun process permanent, aucun polling) :
 
 - **Apps** `.desktop` avec icônes, recherche fuzzy, Entrée lance.
 - **Calcul direct pendant la frappe** : `2+2`, `(3+4)*5`, `sqrt(16)`,
@@ -14,8 +20,7 @@ Super ouvre ce launcher (éphémère, aucun process permanent, aucun polling) :
 Encre yohaku : palette du fond lue une fois à l'ouverture
 (`/api/palette`, secours lisibles si backend absent).
 
-## Fallback rofi
+## Fallback rofi (historique)
 
-Rofi reste installé et documenté tant que ce launcher n'est pas confirmé
-chez Moha : `launcher.sh` bascule sur `rofi/scripts/launcher.sh` si
-quickshell est absent, et **Super+Alt+L** ouvre rofi directement.
+`launcher.sh` basculait sur `rofi/scripts/launcher.sh` si quickshell
+était absent, et **Super+Alt+L** ouvrait rofi directement.

@@ -5,8 +5,9 @@
 #  (la même que celle du launcher, mode « calc »).
 #
 #  Moteur maison (launcher-actions.py via calc-modi.sh) : aucun outil
-#  tiers, ni plugin rofi-calc ni qalc. Le launcher (Super) fait pareil
-#  dans son combi ; Super+U reste la calculatrice dédiée + historique.
+#  tiers, ni plugin rofi-calc ni qalc. Le launcher rofi (Super) affiche
+#  le calcul instantane via le plugin rofi-calc ; Super+U reste la
+#  calculatrice maison dediee + historique.
 #
 #  Utilisation : SUPER+U → on tape 2+2 → Entrée → le résultat est copié et
 #  affiché (notification). La liste propose les 5 derniers calculs : Entrée

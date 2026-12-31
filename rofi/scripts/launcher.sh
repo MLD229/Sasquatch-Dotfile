@@ -1,18 +1,21 @@
 #!/usr/bin/env bash
 # ─────────────────────────────────────────────────────────────
-#  Sasquatch · Launcher rofi (combi : applis + actions + calcul)
-#  Une seule instance, aucun outil tiers de calcul :
+#  Sasquatch · Launcher rofi PRINCIPAL (Super)
+#  combi : applis + calcul instantane + actions
 #    · app              → Entrée lance (drun)
+#    · calcul (2+2)     → resultat INSTANTANE pendant la frappe
+#                         (plugin natif rofi-calc/qalc, seul moyen :
+#                         un modi script n'est jamais appele pendant
+#                         la frappe) ; Entrée copie le resultat
 #    · reboot/poweroff/suspend/lock/logout (ou en français)
-#                       → action dans la liste, confirmation pour
+#                       → action dans la liste (modi maison
+#                         launcher-actions.py), confirmation pour
 #                         reboot, poweroff et logout
-#    · calcul (2+2)     → Entrée affiche le résultat en tête,
-#                         Entrée le copie (évaluateur maison)
 #    · > commande       → Entrée propose, Entrée exécute
-#  Le modi « actions » est un script du dotfile
-#  (launcher-actions.py). Limite rofi : un modi script n'est pas
-#  appelé pendant la frappe, donc pas de résultat en direct —
-#  c'est le prix de ne dépendre ni du plugin rofi-calc ni de qalc.
+#  Plugin rofi-calc absent : repli propre, apps + actions seules
+#  (le calcul maison du modi actions reste dispo sur Entrée).
+#  Launcher Quickshell maison : desactive/archive dans
+#  _archive/launcher-quickshell/ (decision Moha 2026-12-31).
 # ─────────────────────────────────────────────────────────────
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -28,8 +31,18 @@ if ! command -v rofi >/dev/null 2>&1; then
     exit 127
 fi
 
-MODI="combi,drun,run,window,actions:$ACTIONS"
-COMBIS="drun,actions"
+# Calcul instantane : plugin natif rofi-calc si present (libcalc.so).
+CALC_MODI=""
+for d in /usr/lib/rofi /usr/lib64/rofi "$HOME/.local/lib/rofi"; do
+    [ -f "$d/libcalc.so" ] && { CALC_MODI="calc"; break; }
+done
+if [ -n "$CALC_MODI" ]; then
+    MODI="combi,drun,run,window,calc,actions:$ACTIONS"
+    COMBIS="drun,calc,actions"
+else
+    MODI="combi,drun,run,window,actions:$ACTIONS"
+    COMBIS="drun,actions"
+fi
 ARGS=(-show combi -modi "$MODI" -combi-modes "$COMBIS"
       -combi-display-format "{text}"
       -theme "$THEME"

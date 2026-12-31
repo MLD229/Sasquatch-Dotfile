@@ -1,4 +1,5 @@
-"""Launcher Quickshell : logique pure JS testée sous node.
+"""Launcher Quickshell ARCHIVE (_archive/launcher-quickshell, desactive
+le 31/12/2026, rofi principal) : logique pure JS testée sous node.
 
 Le pragma library QML est retiré à la lecture ; le reste du fichier est
 du JS standard, exactement celui chargé par shell.qml.
@@ -10,8 +11,8 @@ import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-LOGIC = ROOT / "cc" / "launcher" / "LauncherLogic.js"
-SHELL = ROOT / "cc" / "launcher" / "shell.qml"
+LOGIC = ROOT / "_archive" / "launcher-quickshell" / "LauncherLogic.js"
+SHELL = ROOT / "_archive" / "launcher-quickshell" / "shell.qml"
 
 
 def run_js(expr):
@@ -76,7 +77,7 @@ class LauncherShell(unittest.TestCase):
         self.assertIn("../bar/appindex.json", shell)
         self.assertIn("Chargement des apps", shell)
         self.assertIn("ouvrir rofi", shell)
-        sh = (ROOT / "cc" / "launcher" / "launcher.sh").read_text(
+        sh = (ROOT / "_archive" / "launcher-quickshell" / "launcher.sh").read_text(
             encoding="utf-8")
         self.assertIn("rofi/scripts/launcher.sh", sh)
 

@@ -341,7 +341,7 @@ class TestVraiHyprlandLua(unittest.TestCase):
 
     def test_67_binds_ids_uniques(self):
         # 59 lignes hl.bind dont 2 templates de boucle dépliés en 10
-        # (le 67e : Super+Alt+L, fallback rofi du launcher maison).
+        # (le 67e : Super+Alt+L, secours rofi, maison archive).
         self.assertEqual(len(self.binds), 67)
         self.assertEqual(len({b["id"] for b in self.binds}), 67)
         self.assertTrue(all(b["section"] for b in self.binds))

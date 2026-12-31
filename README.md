@@ -150,8 +150,8 @@ les anciens `hypr/keybinds.conf` et `hypr/conf.d/*.conf` sont archivés dans `_a
 
 | Touche | Action |
 |--------|--------|
-| **Super** (seule) | Launcher Quickshell maison : apps, calcul direct, actions, `> commande` (toggle) |
-| **Super + Alt + L** | Launcher rofi (fallback) |
+| **Super** (seule) | Launcher rofi : apps, calcul instantané (rofi-calc), actions, `> commande` (toggle) |
+| **Super + Alt + L** | Launcher rofi (secours, même launcher) |
 | **Super + ,** | Aide-mémoire des raccourcis (toggle) |
 | **Super + T / W / E / O** | Terminal / Brave / Dolphin / VS Code |
 | **Super + G / I / N** | Control Center / Settings / Sidebar Aiko |

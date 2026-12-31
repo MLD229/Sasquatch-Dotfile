@@ -3,13 +3,13 @@
 #
 # Affiche la liste des raccourcis du dotfile dans rofi (menu simple, non
 # interactif — juste un aide-mémoire visuel). Bindé sur Super+virgule.
-# Le launcher Quickshell maison vit sur Super seule (release) ;
-# rofi reste le fallback sur Super+Alt+L.
+# Launcher rofi principal sur Super seule (release) ;
+# Super+Alt+L = meme rofi en secours. Maison archive dans _archive/.
 
 ROFI_THEME="$HOME/.config/rofi/themes/sasquatch.rasi"
 
-LIST="Super          → Launcher maison (apps, calcul direct, actions)
-Super + Alt+L    → Launcher rofi (fallback)
+LIST="Super          → Launcher rofi (apps, calcul instantané, actions)
+Super + Alt+L    → Launcher rofi (secours)
 Super + ,        → Aide-mémoire des raccourcis (ce menu)
 Super + T        → Terminal (kitty)
 Super + W        → Navigateur Brave (extension CC)
