@@ -4,9 +4,10 @@
 #  Interface inchangée :
 #    calc-modi.sh --eval "2+2"      → affiche « 2+2 = 4 » (ou rien)
 #    calc-modi.sh --copy "2+2 = 4"  → copie « 4 » (wl-copy)
-#  Moteur : l'évaluateur de launcher-actions.py (même que le
-#  launcher), aucun outil tiers — qalc/libqalculate ne sont plus
-#  utilisés. Pas un modi rofi : rofi n'appelle un mode script
+#  Moteur : l'évaluateur de launcher-actions.py, aucun outil tiers
+#  pour Super+U — qalc/libqalculate ne servent qu'au calcul
+#  instantané du launcher Super (plugin rofi-calc). Pas un modi
+#  rofi : rofi n'appelle un mode script
 #  qu'à la sélection, sans la requête tapée pendant la frappe.
 # ─────────────────────────────────────────────────────────────
 

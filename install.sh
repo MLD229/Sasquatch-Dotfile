@@ -156,7 +156,7 @@ PKGS_ESSENTIAL=(
     brightnessctl
     playerctl
     mpc                     # client MPD (autostart.sh : mpc clear au boot)
-    libqalculate       # calculatrice rofi (calc.sh, SUPER+C)
+    libqalculate       # backend qalc du plugin rofi-calc (launcher Super)
     python-pillow
 
     # Presse-papier (clipboard.sh, SUPER+V) + captures (grim/slurp)
