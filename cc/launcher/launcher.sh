@@ -25,4 +25,13 @@ if ! command -v quickshell >/dev/null 2>&1; then
     exec "$HOME/.config/rofi/scripts/launcher.sh"
 fi
 
-exec quickshell -p "$SCRIPT_DIR/shell.qml"
+start=$SECONDS
+quickshell -p "$SCRIPT_DIR/shell.qml"
+rc=$?
+# Échec rapide (erreur QML, quickshell cassé) : repli rofi, jamais un
+# Super mort. rc 0 = fermeture normale, 143/15 = toggle (second Super).
+if [ "$rc" -ne 0 ] && [ "$rc" -ne 143 ] && [ "$rc" -ne 15 ] \
+        && [ $((SECONDS - start)) -lt 5 ]; then
+    exec "$HOME/.config/rofi/scripts/launcher.sh"
+fi
+exit "$rc"

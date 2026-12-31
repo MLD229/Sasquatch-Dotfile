@@ -64,9 +64,21 @@ class LauncherShell(unittest.TestCase):
         shell = SHELL.read_text(encoding="utf-8")
         logic = LOGIC.read_text(encoding="utf-8")
         self.assertNotIn("eval(", logic)
-        # Un seul Timer : la fermeture différée après lancement, pas de poll.
-        self.assertEqual(shell.count("Timer {"), 1)
+        self.assertEqual(shell.count("Timer {"), 0)
         self.assertIn("sasquatch-launcher", shell)
+
+    def test_launch_detached_and_cache_first(self):
+        # Régression 31/12 : running + Qt.quit(150 ms) tuait l'enfant,
+        # rien ne se lançait ; liste vide pendant le scan sans cache.
+        shell = SHELL.read_text(encoding="utf-8")
+        self.assertIn("runner.startDetached()", shell)
+        self.assertNotIn("/usr/bin/hyprctl", shell)
+        self.assertIn("../bar/appindex.json", shell)
+        self.assertIn("Chargement des apps", shell)
+        self.assertIn("ouvrir rofi", shell)
+        sh = (ROOT / "cc" / "launcher" / "launcher.sh").read_text(
+            encoding="utf-8")
+        self.assertIn("rofi/scripts/launcher.sh", sh)
 
 
 if __name__ == "__main__":

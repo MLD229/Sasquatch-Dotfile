@@ -24,6 +24,8 @@ ShellRoot {
     property var apps: []          // [{id, name, icon, system}]
     property var results: []       // lignes affichées
     property string confirmId: ""  // action destructive en attente
+    property bool scanDone: false
+    property string loadError: ""
 
     readonly property string appindexPath: {
         var u = Qt.resolvedUrl("../bar/appindex.py").toString().replace("file://", "");
@@ -76,10 +78,57 @@ ShellRoot {
                     label: app.name, hint: "", icon: app.icon } });
         }
         scored.sort(function (x, y) { return y.score - x.score; });
-        var limit = q ? 8 : 8;
+        var limit = 8;
         for (i = 0; i < Math.min(scored.length, limit); i++)
             rows.push(scored[i].row);
+        if (rows.length === 0) {
+            if (!root.scanDone && root.apps.length === 0)
+                rows.push({ kind: "loading", id: "",
+                            label: "Chargement des apps…", hint: "", icon: "" });
+            else
+                rows.push({ kind: "rofi", id: "",
+                            label: root.apps.length === 0
+                                ? "Aucune app trouvée — ouvrir rofi"
+                                : "Aucun résultat — ouvrir rofi",
+                            hint: "Entrée", icon: "" });
+        }
         root.results = rows;
+    }
+
+    function applyIndex(text) {
+        try {
+            var d = JSON.parse(text || "{}");
+            if (!d.apps) throw new Error("apps absent");
+            var list = [];
+            for (var id in d.apps)
+                list.push({ id: id, name: d.apps[id].name || id,
+                            icon: d.apps[id].icon || "",
+                            system: !!d.apps[id].system });
+            list.sort(function (x, y) {
+                return x.name.localeCompare(y.name); });
+            if (list.length > 0) {
+                root.apps = list;
+                root.loadError = "";
+            }
+            return list.length;
+        } catch (e) {
+            root.loadError = "appindex illisible";
+            console.warn("launcher: appindex illisible");
+            return 0;
+        }
+    }
+
+    // Cache d'abord (écrit par la barre / appindex --json) : liste
+    // immédiate, le scan ci-dessous ne fait que rafraîchir. Sans ça,
+    // le launcher restait vide pendant tout le scan .desktop+icônes.
+    FileView {
+        path: Qt.resolvedUrl("../bar/appindex.json")
+        watchChanges: false
+        printErrors: false
+        onLoaded: {
+            if (root.apps.length === 0 && root.applyIndex(this.text()) > 0)
+                root.rebuild(input.text);
+        }
     }
 
     Process {
@@ -87,52 +136,50 @@ ShellRoot {
         command: ["/usr/bin/python3", root.appindexPath, "--json"]
         stdout: StdioCollector {
             onStreamFinished: {
-                try {
-                    var d = JSON.parse(this.text || "{}");
-                    var list = [];
-                    for (var id in d.apps)
-                        list.push({ id: id, name: d.apps[id].name || id,
-                                    icon: d.apps[id].icon || "",
-                                    system: !!d.apps[id].system });
-                    list.sort(function (x, y) {
-                        return x.name.localeCompare(y.name); });
-                    root.apps = list;
-                } catch (e) { console.warn("launcher: appindex illisible"); }
+                root.applyIndex(this.text || "");
+                root.scanDone = true;
+                root.rebuild(input.text);
+            }
+        }
+        onExited: function (exitCode) {
+            if (exitCode !== 0) {
+                root.scanDone = true;
+                root.loadError = "appindex code " + exitCode;
                 root.rebuild(input.text);
             }
         }
     }
 
     Process { id: runner; command: ["/usr/bin/true"] }
-    function run(argv, quitAfter) {
+    // startDetached : l'enfant survit à Qt.quit(). L'ancien
+    // running=true + quit après 150 ms tuait hyprctl/app avant
+    // l'exécution — rien ne se lançait.
+    function runDetached(argv) {
         runner.command = argv;
-        runner.running = true;
-        if (quitAfter) quitTimer.start();
+        runner.startDetached();
+        Qt.quit();
     }
-    Timer { id: quitTimer; interval: 150; onTriggered: Qt.quit() }
 
     function dispatchExec(cmd) {
-        // Détaché par Hyprland : survit à la fermeture du launcher.
-        root.run(["/usr/bin/hyprctl", "eval",
-                  'hl.dispatch(hl.dsp.exec_cmd(' + JSON.stringify(cmd) + '))'], true);
+        root.runDetached(["/bin/sh", "-c", cmd]);
     }
 
     function doAction(id) {
         var session = Quickshell.env("XDG_SESSION_ID") || "";
         if (id === "reboot" || id === "poweroff") {
             var method = id === "reboot" ? "Reboot" : "PowerOff";
-            root.run(["dbus-send", "--system", "--print-reply",
+            root.runDetached(["dbus-send", "--system", "--print-reply",
                       "--dest=org.freedesktop.login1", "/org/freedesktop/login1",
                       "org.freedesktop.login1.Manager." + method,
-                      "boolean:false"], true);
+                      "boolean:false"]);
         } else if (id === "suspend") {
-            root.run(["systemctl", "suspend"], true);
+            root.runDetached(["systemctl", "suspend"]);
         } else if (id === "lock") {
             root.dispatchExec("loginctl lock-session" + (session ? " " + session : ""));
         } else if (id === "logout") {
             // Sans session résolue, ne pas deviner (cf. launcher-actions.py).
             if (session)
-                root.run(["loginctl", "terminate-session", session], true);
+                root.runDetached(["loginctl", "terminate-session", session]);
             else
                 Qt.quit();
         }
@@ -151,9 +198,12 @@ ShellRoot {
             root.dispatchExec("printf %s " + JSON.stringify(row.id) + " | wl-copy");
         else if (row.kind === "shell")
             root.dispatchExec(row.id);
+        else if (row.kind === "rofi")
+            root.runDetached(["/bin/sh", "-c",
+                              "exec \"$HOME/.config/rofi/scripts/launcher.sh\""]);
         else if (row.kind === "app")
-            root.dispatchExec("/usr/bin/python3 " + JSON.stringify(root.appindexPath)
-                              + " --launch " + JSON.stringify(row.id));
+            root.runDetached(["/usr/bin/python3", root.appindexPath,
+                              "--launch", row.id]);
     }
 
     Component.onCompleted: {
@@ -182,6 +232,7 @@ ShellRoot {
         WlrLayershell.namespace: "sasquatch-launcher"
         WlrLayershell.layer: WlrLayer.Overlay
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
+        onVisibleChanged: if (visible) input.forceActiveFocus()
 
         MouseArea { anchors.fill: parent; onClicked: Qt.quit() }
 
