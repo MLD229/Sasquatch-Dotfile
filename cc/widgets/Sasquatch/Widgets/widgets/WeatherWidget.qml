@@ -3,7 +3,8 @@
 // Variantes :
 //   compact  220x64   température + icône (glyphe météo)
 //   normal   360x180  + ville + libellé
-//   hero     560x260  + ligne 3 jours SI la donnée existe
+//   hero     560x260  + courbe horaire 3 jours (rendu carte nuit de Moha,
+//                     31/12 : lune, condition kana, ligne fine, repères jours)
 //
 // Règle tenue : aucun widget ne sonde. Tout vient de Env.weather (poll 10 min
 // dans Env), qui reflète /api/weather {ok, city, temp, code, label, age_s}.
@@ -82,9 +83,11 @@ WidgetBase {
         id: wx
 
         property int kind: 0
+        property bool night: false
         property color tint: root.tone(Theme.vizA)
 
         onKindChanged: requestPaint()
+        onNightChanged: requestPaint()
         onTintChanged: requestPaint()
         onWidthChanged: requestPaint()
         onHeightChanged: requestPaint()
@@ -118,6 +121,26 @@ WidgetBase {
                 }
             }
 
+            function moon(x, y, r) {
+                // Croissant : arc extérieur puis arc intérieur en retour.
+                ctx.beginPath();
+                ctx.arc(x, y, r, Math.PI * 0.35, Math.PI * 1.65);
+                ctx.arc(x + r * 0.55, y - r * 0.12, r * 0.82,
+                        Math.PI * 1.55, Math.PI * 0.45, true);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            function flake(x, y, r) {
+                for (var i = 0; i < 3; ++i) {
+                    var a = i * Math.PI / 3;
+                    ctx.beginPath();
+                    ctx.moveTo(x - Math.cos(a) * r, y - Math.sin(a) * r);
+                    ctx.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r);
+                    ctx.stroke();
+                }
+            }
+
             function cloud(x, y, r) {
                 ctx.beginPath();
                 ctx.arc(x - r * 0.9, y, r * 0.62, Math.PI * 0.5, Math.PI * 1.5);
@@ -129,10 +152,16 @@ WidgetBase {
 
             switch (wx.kind) {
             case 1:
-                sun(cx, cy, S * 0.20);
+                if (wx.night)
+                    moon(cx, cy, S * 0.30);
+                else
+                    sun(cx, cy, S * 0.20);
                 break;
             case 2:
-                sun(cx + S * 0.17, cy - S * 0.17, S * 0.12);
+                if (wx.night)
+                    moon(cx + S * 0.20, cy - S * 0.18, S * 0.17);
+                else
+                    sun(cx + S * 0.17, cy - S * 0.17, S * 0.12);
                 cloud(cx - S * 0.06, cy + S * 0.12, S * 0.28);
                 break;
             case 3:
@@ -156,11 +185,17 @@ WidgetBase {
                 }
                 break;
             case 6:
-                cloud(cx, cy - S * 0.12, S * 0.28);
-                for (var d6 = 0; d6 < 3; ++d6) {
-                    ctx.beginPath();
-                    ctx.arc(cx - S * 0.18 + d6 * S * 0.17, cy + S * 0.28, Math.max(1, S * 0.035), 0, Math.PI * 2);
-                    ctx.fill();
+                if (wx.night) {
+                    // Carte de Moha : lune + flocon, pas de nuage.
+                    moon(cx - S * 0.14, cy + S * 0.04, S * 0.30);
+                    flake(cx + S * 0.26, cy - S * 0.24, S * 0.13);
+                } else {
+                    cloud(cx, cy - S * 0.12, S * 0.28);
+                    for (var d6 = 0; d6 < 3; ++d6) {
+                        ctx.beginPath();
+                        ctx.arc(cx - S * 0.18 + d6 * S * 0.17, cy + S * 0.28, Math.max(1, S * 0.035), 0, Math.PI * 2);
+                        ctx.fill();
+                    }
                 }
                 break;
             case 7:
@@ -212,6 +247,15 @@ WidgetBase {
     }
 
     readonly property int kind: root.kindFor(root.code)
+    readonly property bool isDay: root.w.is_day !== false
+    // Condition en kana, comme la carte de Moha (ゆき -1ど).
+    readonly property string kanaLabel: ["てんき", "はれ", "くもりときどきはれ", "くもり",
+                                         "きり", "あめ", "ゆき", "にわかあめ", "かみなり"][root.kind]
+    readonly property string condText: Lang.t(root.kanaLabel, root.label)
+    readonly property string tempDo: root.hasTemp
+        ? Lang.t(Math.round(root.w.temp) + "ど", Math.round(root.w.temp) + "°") : "—"
+    readonly property var hourly: Array.isArray(root.w.hourly) ? root.w.hourly : []
+    readonly property bool hasCurve: root.hourly.length >= 12
 
     readonly property color tint: root.ok ? root.tone(Theme.vizA) : root.inkDim
 
@@ -325,6 +369,7 @@ WidgetBase {
             height: root.iconSide
             anchors.verticalCenter: parent.verticalCenter
             kind: root.kind
+            night: !root.isDay
             tint: root.tint
         }
 
@@ -334,121 +379,71 @@ WidgetBase {
         }
     }
 
-    // ── normal : titre, température au centre, sous-titre en pied ─────────
-    // Répartition verticale (constat brief §2 : le bas de la carte était vide).
-    // Titre `Météo`, sous-titre `Lyon · plutôt dégagé` (spec copy).
+    // ── normal + hero : carte lune de Moha (31/12) ────────────────────────
+    // En-tête icône + condition kana à gauche, température à droite,
+    // courbe horaire fine 3 jours, repères きょう / あす / あさって.
+    // Sans donnée horaire (ancien serveur) : repli ville + libellé, rien
+    // d'inventé.
+    component Curve: Canvas {
+        id: cv
+        property color line: root.tone(Theme.vizA)
+        property color dot: root.inkDim
+        onLineChanged: requestPaint()
+        onWidthChanged: requestPaint()
+        onHeightChanged: requestPaint()
+        Component.onCompleted: requestPaint()
+        Connections {
+            target: Env
+            function onWeatherChanged() { cv.requestPaint(); }
+        }
+        onPaint: {
+            var ctx = getContext("2d");
+            ctx.reset();
+            var pts = root.hourly;
+            if (pts.length < 2 || width < 20 || height < 12)
+                return;
+            var mn = 1e9, mx = -1e9;
+            for (var i = 0; i < pts.length; ++i) {
+                mn = Math.min(mn, pts[i].temp);
+                mx = Math.max(mx, pts[i].temp);
+            }
+            if (mx - mn < 2) { mx += 1; mn -= 1; }
+            var padY = height * 0.14;
+            function X(i) { return i / (pts.length - 1) * (width - 2) + 1; }
+            function Y(t) { return padY + (mx - t) / (mx - mn) * (height - 2 * padY); }
+            // Ligne fine, encre adaptative, aucun remplissage lourd.
+            ctx.strokeStyle = cv.line;
+            ctx.lineWidth = 1.4;
+            ctx.lineJoin = "round";
+            ctx.beginPath();
+            for (var j = 0; j < pts.length; ++j) {
+                if (j === 0) ctx.moveTo(X(j), Y(pts[j].temp));
+                else ctx.lineTo(X(j), Y(pts[j].temp));
+            }
+            ctx.stroke();
+            // Points de repère au début de chaque jour (0 h, 24 h, 48 h).
+            ctx.fillStyle = cv.dot;
+            for (var d = 0; d < 3; ++d) {
+                var idx = Math.min(pts.length - 1, d * 24);
+                ctx.beginPath();
+                ctx.arc(X(idx), Y(pts[idx].temp), 2.2, 0, Math.PI * 2);
+                ctx.fill();
+            }
+        }
+    }
+
     Item {
         id: block
-        visible: !root.compact && !root.hero && !root.blank
+        visible: !root.compact && !root.blank
         anchors.fill: parent
         anchors.margins: root.pad
 
-        Text {
-            id: nTitle
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            height: Math.round(root.labelSize * 1.4)
-            text: Lang.t("てんき", "Météo")
-            color: root.inkDim
-            font.pixelSize: root.labelSize
-            font.weight: Font.Medium
-            elide: Text.ElideRight
-            wrapMode: Text.NoWrap
-            verticalAlignment: Text.AlignTop
-        }
-
-        Text {
-            id: nSub
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: parent.bottom
-            height: Math.round(root.citySize * 1.4)
-            visible: root.subtitle.length > 0 && !root.loading && !root.unavailable
-            text: root.subtitle
-            color: root.ink
-            font.pixelSize: root.citySize
-            font.weight: Font.Medium
-            elide: Text.ElideRight
-            wrapMode: Text.NoWrap
-            verticalAlignment: Text.AlignBottom
-        }
-
-        // Ligne 3 jours : uniquement si la donnée existe réellement.
-        Days {
-            id: nDays
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.bottom: nSub.top
-        }
-
-        Item {
-            id: nMidArea
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: nTitle.bottom
-            anchors.bottom: root.hasDays ? nDays.top : (nSub.visible ? nSub.top : parent.bottom)
-
-            Row {
-                anchors.verticalCenter: parent.verticalCenter
-                width: parent.width
-                spacing: Math.round(root.pad * 0.6)
-
-                WxIcon {
-                    width: root.iconSide
-                    height: root.iconSide
-                    anchors.verticalCenter: parent.verticalCenter
-                    kind: root.kind
-                    tint: root.tint
-                }
-
-                Temp {
-                    size: root.tempSize
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-            }
-        }
-
-        // État explicite, jamais une carte muette (§1 du brief).
-    }
-
-    // ── hero : hauteur RÉPARTIE (correctif v1c-2) ─────────────────────────
-    // Icône + température en haut, ville + libellé au milieu de la place
-    // restante, date des données en pied. Le serveur ne fournit pas de
-    // prévision : sans cette répartition la carte hero avait une moitié
-    // basse entièrement vide.
-    Item {
-        id: heroBlock
-        visible: root.hero && !root.blank
-        anchors.left: parent.left
-        anchors.right: parent.right
-        anchors.top: parent.top
-        anchors.bottom: parent.bottom
-        anchors.leftMargin: root.pad
-        anchors.rightMargin: root.pad
-        anchors.topMargin: root.pad
-        anchors.bottomMargin: root.pad + root.ageH
-
-        Text {
-            id: heroTitle
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: parent.top
-            height: Math.round(root.labelSize * 1.4)
-            text: Lang.t("てんき", "Météo")
-            color: root.inkDim
-            font.pixelSize: root.labelSize
-            font.weight: Font.Medium
-            elide: Text.ElideRight
-            wrapMode: Text.NoWrap
-        }
-
         Row {
-            id: heroHead
+            id: head
             anchors.left: parent.left
             anchors.right: parent.right
-            anchors.top: heroTitle.bottom
-            height: root.iconSide
+            anchors.top: parent.top
+            height: Math.max(root.iconSide, Math.round(root.tempSize * 1.15))
             spacing: Math.round(root.pad * 0.6)
 
             WxIcon {
@@ -456,97 +451,104 @@ WidgetBase {
                 height: root.iconSide
                 anchors.verticalCenter: parent.verticalCenter
                 kind: root.kind
+                night: !root.isDay
                 tint: root.tint
             }
 
-            Temp {
-                size: root.tempSize
-                anchors.verticalCenter: parent.verticalCenter
-            }
-        }
-
-        // Zone restante sous l'entête : le bloc ville/libellé y est centré,
-        // donc l'écart au-dessus et en dessous est le même (pas de vide
-        // collé au pied).
-        Item {
-            id: heroMidArea
-            anchors.left: parent.left
-            anchors.right: parent.right
-            anchors.top: heroHead.bottom
-            anchors.bottom: parent.bottom
-
             Column {
-                id: heroMid
-                anchors.left: parent.left
-                anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                spacing: Math.round(root.innerH * 0.02)
-
-                Text {
-                    width: parent.width
-                    text: root.subtitle
-                    color: root.ink
-                    font.pixelSize: root.citySize + 3
-                    font.weight: Font.Medium
-                    elide: Text.ElideRight
-                    wrapMode: Text.NoWrap
-                    visible: !root.loading && !root.unavailable && text.length > 0
-                }
-
-
-                Days {}
-            }
-        }
-    }
-
-    // Ligne « 3 jours » partagée par normal et hero : un seul endroit.
-    component Days: Row {
-        id: days
-        width: parent.width
-        visible: root.hasDays
-        height: visible ? Math.round(root.innerH * (root.hero ? 0.24 : 0.18)) : 0
-        spacing: Theme.spacing
-
-        Repeater {
-            model: root.dayCount
-
-            delegate: Column {
-                width: Math.max(1, (days.width - (root.dayCount - 1) * days.spacing)
-                                   / Math.max(1, root.dayCount))
-                height: days.height
+                width: Math.max(0, parent.width - root.iconSide - tempRight.width
+                                   - 2 * head.spacing)
                 spacing: 1
 
                 Text {
                     width: parent.width
-                    text: root.dayName(modelData, index)
+                    text: root.condText
+                    color: root.ink
+                    font.pixelSize: Math.max(13, Math.round(root.tempSize * 0.52))
+                    font.weight: Font.Medium
+                    elide: Text.ElideRight
+                    wrapMode: Text.NoWrap
+                }
+
+                Text {
+                    width: parent.width
+                    visible: root.city !== "—"
+                    text: root.city
                     color: root.inkDim
                     font.pixelSize: root.labelSize
                     elide: Text.ElideRight
                     wrapMode: Text.NoWrap
                 }
+            }
 
-                Row {
-                    width: parent.width
-                    height: root.dayIconSide + 2
-                    spacing: 4
+            Column {
+                id: tempRight
+                anchors.verticalCenter: parent.verticalCenter
+                spacing: 0
 
-                    WxIcon {
-                        width: root.dayIconSide
-                        height: root.dayIconSide
-                        anchors.verticalCenter: parent.verticalCenter
-                        kind: root.kindFor(root.dayCode(modelData))
-                        tint: root.tint
-                    }
+                Text {
+                    anchors.right: parent.right
+                    text: root.tempDo
+                    color: root.ink
+                    font.pixelSize: Math.max(15, Math.round(root.tempSize * 0.62))
+                    font.weight: Font.Light
+                }
 
-                    Text {
-                        width: Math.max(0, parent.width - root.dayIconSide - 4)
-                        anchors.verticalCenter: parent.verticalCenter
-                        text: root.dayRange(modelData)
-                        color: root.ink
-                        font.pixelSize: root.labelSize
-                        elide: Text.ElideRight
-                        wrapMode: Text.NoWrap
-                    }
+                Text {
+                    anchors.right: parent.right
+                    visible: root.hasDays && root.dayRange(root.days[0]).length > 0
+                    text: root.hasDays ? root.dayRange(root.days[0]) : ""
+                    color: root.inkDim
+                    font.pixelSize: root.labelSize
+                }
+            }
+        }
+
+        Curve {
+            id: curve
+            visible: root.hasCurve
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: head.bottom
+            anchors.topMargin: Math.round(root.pad * 0.5)
+            anchors.bottom: dayLabels.top
+            anchors.bottomMargin: 2
+        }
+
+        Text {
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.top: head.bottom
+            anchors.bottom: dayLabels.top
+            visible: !root.hasCurve
+            text: root.subtitle
+            color: root.inkDim
+            font.pixelSize: root.citySize
+            verticalAlignment: Text.AlignVCenter
+            elide: Text.ElideRight
+            wrapMode: Text.NoWrap
+        }
+
+        Row {
+            id: dayLabels
+            anchors.left: parent.left
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            height: Math.round(root.labelSize * 1.5)
+            visible: root.hasCurve
+
+            Repeater {
+                model: [Lang.t("きょう", "aujourd'hui"),
+                        Lang.t("あす", "demain"),
+                        Lang.t("あさって", "après-demain")]
+                delegate: Text {
+                    width: dayLabels.width / 3
+                    text: "● " + modelData
+                    color: root.inkDim
+                    font.pixelSize: root.labelSize
+                    elide: Text.ElideRight
+                    wrapMode: Text.NoWrap
                 }
             }
         }

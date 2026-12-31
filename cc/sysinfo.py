@@ -244,7 +244,9 @@ def _get_json(url, timeout=6):
 
 
 def weather(city=None):
-    """{ok, city, temp, code, label, lat, lon, age_s}. open-meteo, cache 10 min
+    """{ok, city, temp, code, label, is_day, hourly, daily, lat, lon, age_s}.
+    hourly = [{time, temp, code}] 3 jours, daily = [{date, code, min, max}].
+    open-meteo, cache 10 min
     (60 s seulement après un échec : un hoquet réseau ne doit pas figer
     « indisponible » pendant 10 minutes)."""
     city = (city or "").strip() or "Lyon"
@@ -270,12 +272,33 @@ def _weather_locked(city):
             raise ValueError("ville introuvable")
         f = _get_json("https://api.open-meteo.com/v1/forecast?"
                       + urllib.parse.urlencode({"latitude": lat, "longitude": lon,
-                                                "current": "temperature_2m,weather_code",
+                                                "current": "temperature_2m,weather_code,is_day",
+                                                "hourly": "temperature_2m,weather_code",
+                                                "daily": "weather_code,temperature_2m_max,temperature_2m_min",
+                                                "forecast_days": 3,
                                                 "timezone": "auto"}))
         cur = f.get("current") or {}
         code = int(cur.get("weather_code") or 0)
+        hourly = []
+        h = f.get("hourly") or {}
+        for t, tp, cd in zip(h.get("time") or [], h.get("temperature_2m") or [],
+                             h.get("weather_code") or []):
+            if isinstance(tp, (int, float)):
+                hourly.append({"time": t, "temp": round(tp, 1),
+                               "code": int(cd) if isinstance(cd, (int, float)) else code})
+        daily = []
+        dly = f.get("daily") or {}
+        for dt, cd, mx, mn in zip(dly.get("time") or [], dly.get("weather_code") or [],
+                                  dly.get("temperature_2m_max") or [],
+                                  dly.get("temperature_2m_min") or []):
+            daily.append({"date": dt,
+                          "code": int(cd) if isinstance(cd, (int, float)) else code,
+                          "max": round(mx) if isinstance(mx, (int, float)) else None,
+                          "min": round(mn) if isinstance(mn, (int, float)) else None})
         data = {"ok": True, "city": nom, "temp": round(cur.get("temperature_2m") or 0),
                 "code": code, "label": WMO.get(code, "—"),
+                "is_day": cur.get("is_day") != 0,
+                "hourly": hourly, "daily": daily,
                 "lat": lat, "lon": lon}
     except Exception as exc:  # noqa: BLE001
         data = {"ok": False, "city": city, "erreur": repr(exc)[:120],
