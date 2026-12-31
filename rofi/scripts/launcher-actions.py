@@ -205,6 +205,8 @@ ACTIONS = {
                  "lock verrouiller serrure", False),
     "logout":   ("󰍃  Déconnexion (logout)", "system-log-out",
                  "logout déconnexion deconnexion quitter session", True),
+    "update":   ("󰚰  Mettre à jour Sasquatch (update)", "system-software-update",
+                 "update mise à jour maj sasquatch", True),
 }
 ALIASES = {
     "reboot": "reboot", "redémarrer": "reboot", "redemarrer": "reboot",
@@ -214,6 +216,7 @@ ALIASES = {
     "suspend": "suspend", "veille": "suspend", "sleep": "suspend",
     "lock": "lock", "verrouiller": "lock",
     "logout": "logout", "déconnexion": "logout", "deconnexion": "logout",
+    "update": "update", "maj": "update",
 }
 
 
@@ -250,6 +253,10 @@ def action_command(action):
         # Sans session résolue, ne pas deviner : terminate-user tuerait
         # aussi les sessions TTY/SSH du même compte (cf. powermenu.sh).
         return ["loginctl", "terminate-session", session] if session else None
+    if action == "update":
+        script = os.path.expanduser("~/.config/scripts/update.sh")
+        return ["kitty", "-e", "bash", "-c",
+                f"{script}; echo; read -p 'Entrée pour fermer…'"]
     return None
 
 

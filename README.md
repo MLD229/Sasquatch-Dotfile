@@ -132,6 +132,8 @@ Sans ça : `iwctl station wlan0 connect <SSID>` associe le WiFi mais aucune IP n
 **Dolphin + playlist MPD (`Super+P`) — playlist cliquable, toggles random/repeat/single, recherche**
 ![image](screenshots/dolphin-playlist.png)
 
+**Mise à jour en un clic** — bouton « Mettre à jour » dans CC Système (ou taper `update` dans le launcher) : pull fast-forward seulement, relink, redémarrage des services Sasquatch, doctor, sans fermer la session. Terminal : `scripts/update.sh [--dry-run|--no-restart|--session]`.
+
 **Aide-mémoire des raccourcis (`Super+,`) — tous les binds dans un launcher rofi**
 ![image](screenshots/rofi-raccourcis.png)
 

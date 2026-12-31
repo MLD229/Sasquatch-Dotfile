@@ -6,6 +6,8 @@
 // « 0 % » (mesure réelle) et « Non mesuré » (donnée absente).
 import QtQuick
 import QtQuick.Layouts
+import Quickshell
+import Quickshell.Io
 import "../qml"
 import Sasquatch.Widgets 1.0
 
@@ -33,6 +35,26 @@ Item {
     readonly property bool hasRam: !!(stats && stats.ram && stats.ram.pct !== undefined)
     readonly property bool hasGpu: !!(stats && stats.gpu && stats.gpu.util !== undefined)
     readonly property var st: stats || ({})
+
+    // Bouton update cliquable : lance scripts/update.sh, état affiché ici.
+    property string updateState: "Prêt"
+    property bool updateRunning: false
+    Process {
+        id: updateProc
+        command: [Quickshell.env("HOME") + "/.config/scripts/update.sh"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                var lines = (this.text || "").trim().split("\n");
+                if (lines.length)
+                    sysPage.updateState = lines[lines.length - 1];
+            }
+        }
+        onExited: function (code, status) {
+            sysPage.updateRunning = false;
+            if (code !== 0)
+                sysPage.updateState = "Échec ou dégradé (code " + code + ") — " + sysPage.updateState;
+        }
+    }
 
     // Même empilement serré que la page Outils (brief bugs §4) : Column, écart
     // Theme.spacing, aucune carte étirée sur la hauteur restante.
@@ -119,6 +141,44 @@ Item {
                             }
                         }
                     }
+                }
+            }
+        }
+
+        GlassCard {
+            width: cards.width
+            title: "Mise à jour"
+            subtitle: "Sasquatch · sans fermer la session"
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 14
+                Rectangle {
+                    Layout.preferredWidth: 150
+                    Layout.preferredHeight: 36
+                    radius: 18
+                    color: sysPage.updateRunning ? Theme.inkDim : Theme.accent
+                    Text {
+                        anchors.centerIn: parent
+                        text: sysPage.updateRunning ? "En cours…" : "Mettre à jour"
+                        color: Theme.bg
+                        font.pixelSize: 12
+                    }
+                    MouseArea {
+                        anchors.fill: parent
+                        enabled: !sysPage.updateRunning
+                        onClicked: {
+                            sysPage.updateRunning = true;
+                            sysPage.updateState = "Mise à jour en cours…";
+                            updateProc.running = true;
+                        }
+                    }
+                }
+                Text {
+                    Layout.fillWidth: true
+                    text: sysPage.updateState
+                    color: Theme.inkDim
+                    font.pixelSize: 11
+                    wrapMode: Text.Wrap
                 }
             }
         }
