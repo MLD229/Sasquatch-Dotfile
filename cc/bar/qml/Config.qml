@@ -40,7 +40,7 @@ QtObject {
         appearance: {
             panelAlpha: 0.0, blockAlpha: 0.0, cardAlpha: 0.86,
             hoverAlpha: 0.16, activeAlpha: 0.30,
-            borderAlpha: 0.0, borderHoverAlpha: 0.18,
+            borderAlpha: 0.0, borderHoverAlpha: 0.0,
             iconSize: 15, appIconSize: 19, clockSize: 15, netSize: 9
         },
         // Nombre d'apps en cours affichées avant défilement (panneau Settings).
@@ -171,7 +171,7 @@ QtObject {
     readonly property real hoverAlpha: cfg.optNum(cfg.appearance, "hoverAlpha", 0.16, 0.0, 1.0)
     readonly property real activeAlpha: cfg.optNum(cfg.appearance, "activeAlpha", 0.30, 0.05, 1.0)
     readonly property real borderAlpha: cfg.optNum(cfg.appearance, "borderAlpha", 0.0, 0.0, 1.0)
-    readonly property real borderHoverAlpha: cfg.optNum(cfg.appearance, "borderHoverAlpha", 0.18, 0.0, 1.0)
+    readonly property real borderHoverAlpha: cfg.optNum(cfg.appearance, "borderHoverAlpha", 0.0, 0.0, 1.0)
     // Tailles : glyphes d'icônes, icônes d'app, chiffres de l'horloge, débit.
     readonly property int iconSize: cfg.optInt(cfg.appearance, "iconSize", 15, 12, 32)
     readonly property int appIconSize: cfg.optInt(cfg.appearance, "appIconSize", 19, 12, 32)

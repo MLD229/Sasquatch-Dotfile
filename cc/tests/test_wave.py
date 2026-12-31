@@ -34,6 +34,9 @@ for (let i = 0; i < 80; i++) d = W.step(d, [0, 0], 4, 90, 100);
 assert.strictEqual(d[0], 0);
 assert.strictEqual(W.step([], [1], 3, 0, 250)[0], 1);
 assert(W.same([0, 0], [0, 0.001]) && !W.same([0], [0.1]));
+// nombre fixe : étirer grossit les barres existantes
+assert(W.barWidth(480, 24, 0.55) > W.barWidth(240, 24, 0.55) * 1.9);
+assert(Math.abs(W.barX(480, 24, 0.55, 23) + W.barWidth(480, 24, 0.55) - 480) < 10);
 """
 
 
@@ -49,6 +52,19 @@ class WaveTest(unittest.TestCase):
         self.assertIn("onWaveKeyChanged: root.vizSync", src)
         self.assertIn("Music.wantViz(root.waveKey", src)
         self.assertNotRegex(src, r"\bTimer\b|wantStatus|Api\.|Animation\b")
+
+    def test_barre_sans_contour_et_ressources_valeurs(self):
+        bar = read(CC, "bar", "bar.json")
+        self.assertIn('"borderAlpha": 0.0', bar)
+        self.assertIn('"borderHoverAlpha": 0.0', bar)
+        pill = code(CC, "bar", "qml", "Pill.qml")
+        self.assertIn("border.width: 0", pill)
+        res = code(MODULE, "widgets", "ResourcesWidget.qml")
+        self.assertIn("gibPair(root.ramUsed, root.ramTotal)", res)
+        self.assertIn("gibPair(root.vramUsed, root.vramTotal)", res)
+        self.assertIn('valueMode !== "percent"', res)
+        media = code(MODULE, "widgets", "MediaWidget.qml")
+        self.assertIn("var slot = w / n", media)
 
     def test_encres_des_autres_familles(self):
         for name in ("Apps", "Calendar", "Connectivity", "Notes", "Notifications",

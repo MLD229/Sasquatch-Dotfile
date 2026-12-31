@@ -58,6 +58,12 @@ WidgetBase {
     readonly property var history: (root.s.history && Array.isArray(root.s.history.cpu))
                                    ? root.s.history.cpu : []
 
+    readonly property bool showValues: !root.options || root.options.valueMode !== "percent"
+    readonly property real vramUsed: root.num(root.s.gpu ? root.s.gpu.vram_used : undefined, 0)
+    readonly property real vramTotal: root.num(root.s.gpu ? root.s.gpu.vram_total : undefined, 0)
+    function gibPair(used, total) {
+        return total > 0 ? (used / 1024).toFixed(1) + "/" + (total / 1024).toFixed(0) : "";
+    }
     readonly property bool showSpark: !(root.options && root.options.showSparkline === false)
     readonly property bool showTemp: !(root.options && root.options.showTemp === false)
 
@@ -92,6 +98,8 @@ WidgetBase {
         property color strokeColor: root.tone(Theme.vizA)
         property string caption: ""
         property bool withCaption: true
+        property string centerText: ""
+        property string subText:
 
         readonly property real captionH: ring.withCaption
             ? Math.max(9, Math.round(ring.height * 0.18)) : 0
@@ -150,14 +158,31 @@ WidgetBase {
                 }
             }
 
-            Text {
+            Column {
                 anchors.centerIn: parent
-                text: ring.measured ? (Math.round(arc.v) + "") : "—"
-                color: ring.measured ? root.ink : root.inkDim
-                font.pixelSize: Math.max(9, Math.round(arc.width * 0.30))
-                font.weight: Font.Medium
-                elide: Text.ElideRight
-                wrapMode: Text.NoWrap
+                width: arc.width * 0.86
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    width: parent.width
+                    horizontalAlignment: Text.AlignHCenter
+                    text: !ring.measured ? "—"
+                          : (ring.centerText.length > 0 ? ring.centerText : Math.round(arc.v) + "")
+                    color: ring.measured ? root.ink : root.inkDim
+                    fontSizeMode: Text.HorizontalFit
+                    minimumPixelSize: 8
+                    font.pixelSize: Math.max(9, Math.round(arc.width * 0.26))
+                    font.weight: Font.Medium
+                    elide: Text.ElideRight
+                    wrapMode: Text.NoWrap
+                }
+                Text {
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    visible: ring.measured && ring.subText.length > 0
+                    text: ring.subText
+                    color: root.inkDim
+                    font.pixelSize: Math.max(8, Math.round(arc.width * 0.15))
+                    wrapMode: Text.NoWrap
+                }
             }
         }
 
@@ -241,6 +266,7 @@ WidgetBase {
             width: (parent.width - 2 * parent.spacing) / 3
             height: parent.height
             value: root.cpu
+            subText: "%"
             measured: root.cpuMeasured
             strokeColor: root.tone(Theme.vizA)
             withCaption: false
@@ -249,6 +275,8 @@ WidgetBase {
             width: (parent.width - 2 * parent.spacing) / 3
             height: parent.height
             value: root.ramPct
+            centerText: root.showValues ? root.gibPair(root.ramUsed, root.ramTotal) : ""
+            subText: root.showValues && root.ramTotal > 0 ? Math.round(root.ramPct) + "%" : ""
             measured: root.ramMeasured
             strokeColor: Theme.mix(root.tone(Theme.vizA), root.ink, 0.35)
             withCaption: false
@@ -257,6 +285,8 @@ WidgetBase {
             width: (parent.width - 2 * parent.spacing) / 3
             height: parent.height
             value: root.gpu
+            centerText: root.showValues ? root.gibPair(root.vramUsed, root.vramTotal) : ""
+            subText: root.showValues && root.vramTotal > 0 ? Math.round(root.gpu) + "%" : ""
             measured: root.gpuMeasured
             strokeColor: Theme.mix(root.tone(Theme.vizA), root.ink, 0.62)
             withCaption: false
@@ -333,6 +363,7 @@ WidgetBase {
                 width: (parent.width - 2 * parent.spacing) / 3
                 height: parent.height
                 value: root.cpu
+                subText: "%"
                 measured: root.cpuMeasured
                 strokeColor: root.tone(Theme.vizA)
                 caption: Lang.t("しーぴーゆー", "Processeur")
@@ -342,6 +373,8 @@ WidgetBase {
                 width: (parent.width - 2 * parent.spacing) / 3
                 height: parent.height
                 value: root.ramPct
+                centerText: root.showValues ? root.gibPair(root.ramUsed, root.ramTotal) : ""
+                subText: root.showValues && root.ramTotal > 0 ? Math.round(root.ramPct) + "%" : ""
                 measured: root.ramMeasured
                 strokeColor: Theme.mix(root.tone(Theme.vizA), root.ink, 0.35)
                 caption: Lang.t("めもり", "Mémoire")
@@ -351,6 +384,8 @@ WidgetBase {
                 width: (parent.width - 2 * parent.spacing) / 3
                 height: parent.height
                 value: root.gpu
+                centerText: root.showValues ? root.gibPair(root.vramUsed, root.vramTotal) : ""
+                subText: root.showValues && root.vramTotal > 0 ? Math.round(root.gpu) + "%" : ""
                 measured: root.gpuMeasured
                 strokeColor: Theme.mix(root.tone(Theme.vizA), root.ink, 0.62)
                 caption: (root.width < 360 ? Lang.t("じーぴーゆー", "GPU") : Lang.t("ぐらふぃっく", "Carte graphique"))

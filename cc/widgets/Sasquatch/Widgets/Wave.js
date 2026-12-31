@@ -35,6 +35,17 @@ function same(a, b) {
     return true;
 }
 
+// Géométrie des barres : nombre FIXE (réglage), étirer grossit les barres
+// existantes, n'en ajoute jamais (Moha 2026-12-31).
+function barWidth(width, bars, thick) {
+    var slot = width / Math.max(1, bars);
+    return Math.max(1.5, slot * thick);
+}
+function barX(width, bars, thick, i) {
+    var slot = width / Math.max(1, bars);
+    return i * slot + (slot - barWidth(width, bars, thick)) / 2;
+}
+
 // Crêtes : retiennent le maximum, puis retombent d'un cran par image reçue.
 function hold(peaks, levels, drop) {
     return levels.map(function (v, i) {

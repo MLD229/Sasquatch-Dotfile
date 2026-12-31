@@ -98,6 +98,7 @@ Flickable {
                   showAdd: Lang.t("ついかの らん", "Champ d’ajout"),
                   showSparkline: Lang.t("うごきの せん", "Courbe d’historique"),
                   showTemp: Lang.t("おんど", "Températures"),
+                  valueMode: Lang.t("すうちの だしかた", "Valeurs affichées"),
                   showDay: Lang.t("いちにちの せん", "Trait du jour"),
                   peaks: Lang.t("やまの しるし", "Repères de crête"),
                   count: Lang.t("ばしょの かず", "Nombre d’espaces"),
@@ -119,7 +120,8 @@ Flickable {
                       stroke: Lang.t("ふで", "Trait"), bars: Lang.t("ぼう", "Barres"),
                       mirror: Lang.t("かがみ", "Miroir"), circle: Lang.t("わ", "Cercle"),
                       ink: Lang.t("すみ", "Encre"), accent: Lang.t("あくせんと", "Accent"),
-                      duo: Lang.t("ふたいろ", "Deux teintes") };
+                      duo: Lang.t("ふたいろ", "Deux teintes"), values: Lang.t("すうち", "Valeurs (Go)"),
+                      percent: Lang.t("ぱーせんと", "Pourcentage") };
         return (spec.values || []).map(function (v) { return { value: v, label: names[v] || v }; });
     }
 

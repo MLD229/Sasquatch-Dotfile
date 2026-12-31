@@ -18,7 +18,7 @@ Rectangle {
     height: 12
     radius: height / 2
     color: BarPalette.accent
-    border.width: 1
+    border.width: 0
     border.color: BarPalette.a(BarPalette.bg, 0.65)
 
     // Micro-pop unique quand le nombre change (une fois, jamais en boucle).

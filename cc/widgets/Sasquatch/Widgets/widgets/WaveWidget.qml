@@ -77,10 +77,10 @@ WidgetBase {
             delegate: Rectangle {
                 required property int index
                 readonly property real level: root.levels[index] || 0
-                width: Math.max(1.5, area.slot * root.thick)
+                width: Wave.barWidth(area.width, root.bars, root.thick)
                 height: Math.max(width, level * area.height)
                 radius: width / 2
-                x: index * area.slot + (area.slot - width) / 2
+                x: Wave.barX(area.width, root.bars, root.thick, index)
                 y: root.shape === "mirror" ? (area.height - height) / 2 : area.height - height
                 color: root.colorAt(index)
             }
@@ -91,10 +91,10 @@ WidgetBase {
                 required property int index
                 readonly property real level: root.peaks[index] || 0
                 visible: level > 0.02
-                width: Math.max(1.5, area.slot * root.thick)
+                width: Wave.barWidth(area.width, root.bars, root.thick)
                 height: 2
                 radius: 1
-                x: index * area.slot + (area.slot - width) / 2
+                x: Wave.barX(area.width, root.bars, root.thick, index)
                 y: (root.shape === "mirror" ? (area.height - level * area.height) / 2
                                             : area.height - level * area.height) - 5
                 color: root.ink

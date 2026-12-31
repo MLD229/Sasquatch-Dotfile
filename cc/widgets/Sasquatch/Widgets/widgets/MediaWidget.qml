@@ -199,13 +199,13 @@ WidgetBase {
             if (w <= 4 || h <= 4)
                 return;
             var n = Math.max(1, cava.count);
-            var bw = 2;                     // largeur imposée (brief v1b)
-            var gapPx = 2;                  // écart imposé
-            var need = n * bw + (n - 1) * gapPx;
-            if (need > w)                   // carte étroite : on ne rogne pas les barres
-                gapPx = Math.max(0.5, (w - n * bw) / Math.max(1, n - 1));
-            var total = n * bw + (n - 1) * gapPx;
-            var x0 = Math.max(0, (w - total) / 2);
+            // Nombre fixe (réglage) : étirer grossit les barres, jamais
+            // n'en ajoute (Moha 2026-12-31). Écart proportionnel au slot.
+            var slot = w / n;
+            var bw = Math.max(1.5, slot * 0.55);
+            var gapPx = slot - bw;
+            var total = w;
+            var x0 = 0;
 
             var src = cava.vals;
 
@@ -248,7 +248,7 @@ WidgetBase {
                 // Barres visibles (2 px mini) : un cava figé (valeurs non
                 // nulles, lecture en pause) reste lisible.
                 var bh = Math.max(2, Math.round(vals[i] * h));
-                cava.barPath(ctx, x0 + i * (bw + gapPx), h - bh, bw, bh, 1);
+                cava.barPath(ctx, x0 + i * slot + gapPx / 2, h - bh, bw, bh, Math.min(3, bw / 2));
             }
         }
 

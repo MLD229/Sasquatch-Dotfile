@@ -54,6 +54,16 @@ WidgetBase {
     readonly property real side: Math.max(24, Math.min(root.width, root.height) - 2 * root.pad)
     readonly property real lw: root.side * (root.weight === "fin" ? 0.04 : root.weight === "epais" ? 0.11 : 0.072)
     readonly property real radiusRing: root.side / 2 - root.lw
+    readonly property bool showValues: !root.options || root.options.valueMode !== "percent"
+    readonly property string gibText: {
+        if (!root.showValues) return "";
+        var used = root.metric === "ram" && root.s.ram ? root.s.ram.used
+                 : root.metric === "gpu" && root.s.gpu ? root.s.gpu.vram_used : undefined;
+        var total = root.metric === "ram" && root.s.ram ? root.s.ram.total
+                  : root.metric === "gpu" && root.s.gpu ? root.s.gpu.vram_total : undefined;
+        return (typeof used === "number" && typeof total === "number" && total > 0)
+            ? (used / 1024).toFixed(1) + "/" + (total / 1024).toFixed(0) : "";
+    }
     readonly property string caption: root.metric === "gpu" ? Lang.t("じーぴーゆー", "GPU")
                                     : root.metric === "ram" ? Lang.t("めもり", "RAM")
                                     : Lang.t("しーぴーゆー", "CPU")
@@ -112,10 +122,22 @@ WidgetBase {
             anchors.centerIn: parent
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter
-                text: root.measured ? Math.round(root.shown) + "%" : "—"
+                width: root.side * 0.78
+                horizontalAlignment: Text.AlignHCenter
+                text: !root.measured ? "—"
+                      : (root.gibText.length > 0 ? root.gibText : Math.round(root.shown) + "%")
                 color: root.ink
                 font.family: Theme.serif
+                fontSizeMode: Text.HorizontalFit
+                minimumPixelSize: 10
                 font.pixelSize: Math.round(root.side * 0.22)
+            }
+            Text {
+                anchors.horizontalCenter: parent.horizontalCenter
+                visible: root.measured && root.gibText.length > 0
+                text: visible ? Math.round(root.shown) + "% · Go" : ""
+                color: root.inkDim
+                font.pixelSize: Math.max(8, Math.round(root.side * 0.075))
             }
             Text {
                 anchors.horizontalCenter: parent.horizontalCenter

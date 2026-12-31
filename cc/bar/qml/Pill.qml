@@ -36,13 +36,11 @@ Rectangle {
     // Bordure : toujours 1 px, seule sa COULEUR change (transition de couleur
     // uniquement, pas de largeur animée). Au repos elle vaut BarPalette.border,
     // donc alpha = bar.json borderAlpha (0 = invisible, aucun hex ajouté).
-    border.width: pill.strokeWidth
-    border.color: pill.strokeColor.a > 0 ? pill.strokeColor
-                  : (pill.active ? BarPalette.accentBar
-                     : (pill.hovered ? BarPalette.borderHover : BarPalette.border))
+    // Moha 2026-12-31 : aucun contour, même au survol/actif (le fond suffit).
+    border.width: 0
+    border.color: "transparent"
 
     Behavior on color { ColorAnimation { duration: 140; easing.type: Easing.OutCubic } }
-    Behavior on border.color { ColorAnimation { duration: 140; easing.type: Easing.OutCubic } }
     Behavior on radius { NumberAnimation { duration: 140; easing.type: Easing.OutCubic } }
 
     // Anneau de focus clavier : visible seulement si `focused` (fondu 120 ms).

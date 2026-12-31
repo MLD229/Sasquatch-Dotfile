@@ -109,8 +109,7 @@ ShellRoot {
             anchors.fill: parent
             radius: Config.radius
             color: (Config.panelAlpha > 0 || Config.blur) ? BarPalette.barBg : "transparent"
-            border.width: Config.borderAlpha > 0 ? 1 : 0
-            border.color: BarPalette.border
+            border.width: 0
         }
 
         // Clic sur une zone vide de la barre : referme la popup ouverte (v4 §7).
@@ -455,8 +454,7 @@ ShellRoot {
             opacity: Tip.visible ? 1.0 : 0.0
             Behavior on opacity { NumberAnimation { duration: 120; easing.type: Easing.OutCubic } }
             color: BarPalette.a(BarPalette.bgSolid, 0.95)
-            border.width: 1
-            border.color: BarPalette.border
+            border.width: 0
 
             Text {
                 id: tipLabel

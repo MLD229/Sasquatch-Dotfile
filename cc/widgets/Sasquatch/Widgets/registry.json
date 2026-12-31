@@ -83,7 +83,8 @@
             },
             "options": {
                 "showSparkline": { "type": "bool", "default": true },
-                "showTemp": { "type": "bool", "default": true }
+                "showTemp": { "type": "bool", "default": true },
+                "valueMode": { "type": "enum", "values": ["values", "percent"], "default": "values" }
             }
         },
         {
@@ -315,7 +316,8 @@
         "showTemp": { "type": "bool", "default": true },
                 "metric": { "scope": "instance", "type": "enum", "values": ["cpu", "gpu", "ram"], "default": "cpu" },
                 "stroke": { "type": "enum", "values": ["fin", "normal", "epais"], "default": "normal" },
-                "showLabel": { "type": "bool", "default": true }
+                "showLabel": { "type": "bool", "default": true },
+                "valueMode": { "type": "enum", "values": ["values", "percent"], "default": "values" }
             }
         },
     {
