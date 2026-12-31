@@ -842,7 +842,7 @@ if [ "$DRY_RUN" = 1 ]; then
 else
 _chmod_ok=1
 for _pat in scripts/*.sh hypr/scripts/*.sh rofi/scripts/*.sh cc/*.sh \
-            cc/bar/*.sh cc/background/*.sh cc/sidebar/*.sh aiko/*.sh settings/*.sh pl/*.sh \
+            cc/bar/*.sh cc/background/*.sh cc/launcher/*.sh cc/sidebar/*.sh aiko/*.sh settings/*.sh pl/*.sh \
             wp/*.sh subpage/*.sh subpage/*.py subpage/tests/*.sh set-wall.sh; do
     # Glob sans correspondance = motif littéral passé à chmod = échec visible.
     chmod +x "$DOTDIR"/$_pat || _chmod_ok=0

@@ -358,6 +358,7 @@ hl.layer_rule({ name = "aiko-blur", match = { namespace = "^(aiko)$" }, blur = t
 -- theme-apply.py ; l'OSD est a 0.88). Si bg-window passe un jour sous 0.5,
 -- baisser ce seuil en dessous, sinon la fenetre perd son flou.
 hl.layer_rule({ name = "rofi-blur", match = { namespace = "^(rofi)$" }, blur = true, ignore_alpha = 0.5 })
+hl.layer_rule({ name = "launcher-blur", match = { namespace = "^(sasquatch-launcher)$" }, blur = true, ignore_alpha = 0.5 })
 
 -- workspace rules
 hl.workspace_rule({ workspace = "special:subpage", gaps_out = 16, gaps_in = 6 })
@@ -381,8 +382,10 @@ hl.bind(mod .. " + w", hl.dsp.exec_cmd("brave --load-extension=~/.config/cc/brow
 hl.bind(mod .. " + H", hl.dsp.exec_cmd("~/.config/scripts/obsidian-toggle.sh"))
 hl.bind(mod .. " + S", hl.dsp.exec_cmd("~/.config/subpage/subpage.sh"))
 hl.bind(mod .. " + ALT + S", hl.dsp.exec_cmd("~/.config/subpage/send.sh"))
--- Super seule (relachement) = launcher rofi
-hl.bind(mod .. " + Super_L", hl.dsp.exec_cmd("pkill rofi || ~/.config/rofi/scripts/launcher.sh"), { release = true })
+-- Super seule (relachement) = launcher Quickshell maison (calcul direct)
+-- Super+Alt+L = fallback rofi tant que le maison n'est pas confirme
+hl.bind(mod .. " + Super_L", hl.dsp.exec_cmd("~/.config/cc/launcher/launcher.sh"), { release = true })
+hl.bind(mod .. " + ALT + L", hl.dsp.exec_cmd("pkill rofi || ~/.config/rofi/scripts/launcher.sh"))
 hl.bind(mod .. " + comma", hl.dsp.exec_cmd("pkill rofi || ~/.config/scripts/keybinds-reminder.sh"))
 hl.bind(mod .. " + L", hl.dsp.exec_cmd("hyprlock"))
 hl.bind(mod .. " + Q", hl.dsp.window.close())
