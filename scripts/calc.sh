@@ -4,9 +4,9 @@
 #  Toute la logique de calcul vit dans rofi/scripts/calc-modi.sh
 #  (la même que celle du launcher, mode « calc »).
 #
-#  Pourquoi -dmenu et pas le modi « calc » du plugin rofi-calc : mesuré ici,
-#  libcalc.so (~/.local/lib/rofi) affiche « Add to history » mais ne calcule
-#  rien avec ce rofi 2.0 → repli sur un dmenu piloté par calc-modi.sh.
+#  Moteur maison (launcher-actions.py via calc-modi.sh) : aucun outil
+#  tiers, ni plugin rofi-calc ni qalc. Le launcher (Super) fait pareil
+#  dans son combi ; Super+U reste la calculatrice dédiée + historique.
 #
 #  Utilisation : SUPER+U → on tape 2+2 → Entrée → le résultat est copié et
 #  affiché (notification). La liste propose les 5 derniers calculs : Entrée
@@ -18,9 +18,6 @@ CALC_MODE="$SCRIPT_DIR/../rofi/scripts/calc-modi.sh"
 THEME="$SCRIPT_DIR/../rofi/themes/sasquatch.rasi"
 HIST="$HOME/.cache/sasquatch-calc.hist"
 PIDFILE="${XDG_RUNTIME_DIR:-/tmp}/sasquatch-calc.pid"
-
-# qalc vit dans /usr/sbin, souvent absent du PATH d'une session Hyprland
-export PATH="/usr/sbin:/sbin:$PATH"
 
 [ -x "$CALC_MODE" ] || { echo "calc-modi.sh introuvable: $CALC_MODE" >&2; exit 1; }
 
