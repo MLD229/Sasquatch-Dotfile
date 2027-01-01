@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""server.py — backend HTTP de 愛子 (aiko). Port 8791.
+"""server.py — backend HTTP de あいこ (aiko). Port 8791.
 
 Responsabilités :
   - chatter avec llama-server en streaming (NDJSON, token par token) ;
@@ -97,7 +97,7 @@ def log(*a):
 def notify(msg: str) -> None:
     """Notification utilisateur (best-effort, jamais bloquante)."""
     try:
-        subprocess.run(["notify-send", "-t", "5000", "愛子 (aiko)", msg],
+        subprocess.run(["notify-send", "-t", "5000", "あいこ (aiko)", msg],
                        timeout=3, capture_output=True)
     except Exception:
         pass
@@ -129,7 +129,7 @@ MANAGER = llm.LlamaManager(CFG, log=log)
 # survit pas, ce choix-là oui). Jamais d'exception ici : repli sur le défaut.
 PREF_PROFILE, PREF_NOTE = llm.resolve_profile(CFG)
 
-SYSTEM_PROMPT = """Tu es 愛子 (Aiko), l'assistante locale du dotfile Hyprland de momo (Arch Linux, Hyprland, kitty, fish, barre Quickshell cc/bar, mako, quickshell).
+SYSTEM_PROMPT = """Tu es あいこ (Aiko), l'assistante locale du dotfile Hyprland de momo (Arch Linux, Hyprland, kitty, fish, barre Quickshell cc/bar, mako, quickshell).
 Règles :
 - Réponds en français, court et direct : 5 lignes max sauf demande explicite.
 - Toute commande shell va dans UN bloc ```bash``` (une commande par bloc, sans "$").

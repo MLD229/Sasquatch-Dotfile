@@ -52,7 +52,8 @@ else
     echo "FAIL: 'Configuration Loaded' absent"; fail=1
 fi
 polls=$(( after - before ))
-if [ "$polls" -ge 5 ]; then
+# au repos : une lecture d'état toutes les 2 s (500 ms si un chrono est affiché)
+if [ "$polls" -ge 3 ]; then
     echo "OK   : $polls requêtes /api/state pendant ${DURATION}s (panneau vivant)"
 else
     echo "FAIL: seulement $polls requêtes /api/state — le QML ne tourne pas"; fail=1

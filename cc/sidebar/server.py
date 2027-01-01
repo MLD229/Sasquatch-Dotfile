@@ -316,6 +316,22 @@ def get_brightness():
             "error": "" if out else "brightnessctl: sortie vide"}
 
 
+# /api/state est relu toutes les 0,5 à 2 s : sans cache, chaque lecture lançait
+# wpctl ET brightnessctl. Un écart extérieur apparaît donc au plus 5 s après.
+_LEVELS: dict = {}
+LEVEL_TTL = 5.0
+
+
+def level(key, read):
+    now = time.monotonic()
+    hit = _LEVELS.get(key)
+    if hit and now - hit[0] < LEVEL_TTL:
+        return hit[1]
+    value = read()
+    _LEVELS[key] = (now, value)
+    return value
+
+
 def set_brightness(value):
     if not shutil.which("brightnessctl"):
         return {"ok": False, "error": "brightnessctl absent"}
@@ -519,7 +535,8 @@ class Handler(guard.GuardMixin, BaseHTTPRequestHandler):
                 subprocess.run(["pgrep", "-u", str(os.getuid()),
                                 "-x", "hyprsunset"], capture_output=True,
                                timeout=3).returncode == 0)
-            env.update({"volume": get_volume(), "brightness": get_brightness()})
+            env.update({"volume": level("volume", get_volume),
+                        "brightness": level("brightness", get_brightness)})
             self._json(env)
             return
         if path == "/api/state":
@@ -536,8 +553,8 @@ class Handler(guard.GuardMixin, BaseHTTPRequestHandler):
                 snap["modes"] = dict(STATE.get("modes", {}))
                 snap["events"] = [e for e in snap["events"] if e["id"] > since]
                 snap["server"] = True
-            snap["volume"] = get_volume()
-            snap["brightness"] = get_brightness()
+            snap["volume"] = level("volume", get_volume)
+            snap["brightness"] = level("brightness", get_brightness)
             self._json(snap)
             return
         if path == "/api/clipboard":
@@ -600,6 +617,7 @@ class Handler(guard.GuardMixin, BaseHTTPRequestHandler):
                 res = set_volume(value)
             elif target == "brightness":
                 res = set_brightness(value)
+            _LEVELS.pop(target, None)      # la valeur réglée se relit aussitôt
         elif path == "/api/media":
             act = guard.opt_str(body, "action", "", max_len=16)
             cmd = {"playpause": ["playerctl", "play-pause"],

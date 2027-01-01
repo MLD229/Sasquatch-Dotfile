@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""llm.py — cycle de vie de llama-server pour 愛子 (aiko).
+"""llm.py — cycle de vie de llama-server pour あいこ (aiko).
 
 Rôle unique : porter un process llama-server de la naissance à la mort.
   - start(profile)  : lance le binaire, attend /health, mesure le cold start
@@ -650,6 +650,18 @@ class LlamaManager:
                     pass
 
     # ── état ──────────────────────────────────────────────────────────────
+    def _vram(self, pid):
+        """nvidia-smi au plus toutes les 5 s ; un changement d'état invalide."""
+        key = (pid, self.state, self.profile)
+        now = time.monotonic()
+        cache = self.__dict__.setdefault("_vram_cache", {})
+        hit = cache.get(pid)
+        if hit and hit[0] == key and now - hit[1] < 5.0:
+            return hit[2]
+        value = vram_used_mib(pid) if pid else vram_used_mib()
+        cache[pid] = (key, now, value)
+        return value
+
     def status(self, light: bool = False) -> dict:
         alive = self.proc is not None and self.proc.poll() is None
         if alive and self.state == "loading":
@@ -668,8 +680,8 @@ class LlamaManager:
             "alive": alive,
             "pid": (self.proc.pid if (alive and self.proc is not None) else None),
             "cold_start_ms": self.cold_start_ms,
-            "vram_mib": vram_used_mib(self.proc.pid) if alive and self.proc else 0,
-            "vram_gpu_mib": vram_used_mib(),
+            "vram_mib": self._vram(self.proc.pid) if alive and self.proc else 0,
+            "vram_gpu_mib": self._vram(None),
             "pgrep": pgrep_llama_server(),
             "idle_seconds": self.idle_seconds,
             "error": self.last_error,
