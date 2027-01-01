@@ -588,7 +588,8 @@ link "$DOTDIR/mimeapps.list"            "$CONFIG/mimeapps.list"   # associations
 if [ "$DRY_RUN" = 1 ]; then
     header "Services et .desktop (plan)"
     info "[dry-run] patcherait brave-browser.desktop si Brave présent (extension CC)"
-    info "[dry-run] proposerait l'activation système iwd/systemd-networkd/bluetooth (consentement explicite)"
+    info "[dry-run] réseau : détecterait le gestionnaire actuel (NetworkManager/iwd/networkd, lecture seule) ; NetworkManager présent = conservé, rien remplacé ; sinon proposerait iwd+systemd-networkd avec déploiement DHCP .network avant activation (consentement explicite)"
+    info "[dry-run] proposerait l'activation bluetooth (consentement explicite)"
     info "[dry-run] activerait les services user : mpd, audio, sasquatch-cc, sasquatch-sidebar, sasquatch-bar, sasquatch-bg, fcitx5 (+ tablette si paquet présent) ; aiko lié jamais activé ; waybar arrêtée/désactivée si présente"
 else
 # ─── .desktop Brave + extension CC ────────
@@ -626,25 +627,65 @@ header "Activation des services systemd"
 
 # Services système : sudo requis, donc sautés en --no-packages (test du
 # câblage sans effet système). Lecture seule is-enabled conservée pour info.
-_sys_missing=()
-for svc in iwd systemd-networkd bluetooth; do
-    systemctl is-enabled "$svc" &>/dev/null || _sys_missing+=("$svc")
-done
-if [ ${#_sys_missing[@]} -eq 0 ]; then
-    success "Services système iwd/systemd-networkd/bluetooth déjà activés"
+# Réseau : détecter d'abord, ne jamais remplacer le gestionnaire actuel
+# en silence. NetworkManager présent = on le garde, iwd/networkd ne sont
+# ni activés ni configurés. Sans gestionnaire, iwd+networkd seulement sur
+# choix explicite, config DHCP .network déployée AVANT activation (sinon
+# Wi-Fi associé sans IP). Rollback : sudo systemctl disable --now
+# iwd systemd-networkd ; sudo rm /etc/systemd/network/20-sasquatch-*.network
+_net_managers="$(detect_network_managers)"
+_net_dir="${SASQUATCH_NETWORK_DIR:-/etc/systemd/network}"
+if printf '%s\n' "$_net_managers" | grep -qx networkmanager; then
+    success "Réseau : NetworkManager détecté, conservé tel quel (iwd/networkd non touchés)"
 elif [ "$NO_PACKAGES" = 1 ]; then
-    warning "Services système non activés (${_sys_missing[*]}) — sautés (--no-packages, aucun sudo)"
-elif confirm_yes "Activer les services système : ${_sys_missing[*]} ?" explicit; then
-    for svc in "${_sys_missing[@]}"; do
-        if sudo systemctl enable --now "$svc"; then
-            success "$svc activé"
+    warning "Réseau : gestionnaires détectés [${_net_managers:-aucun}] — activation iwd/networkd sautée (--no-packages, aucun sudo)"
+elif printf '%s\n' "$_net_managers" | grep -qx iwd && printf '%s\n' "$_net_managers" | grep -qx networkd; then
+    success "Réseau : iwd + systemd-networkd déjà en place"
+    if networkd_config_exists "$_net_dir"; then
+        info "Config .network existante conservée dans $_net_dir"
+    elif confirm_yes "Aucune config .network : déployer le DHCP Sasquatch dans $_net_dir ?" explicit; then
+        deploy_networkd_dhcp "$_net_dir" sudo && sudo systemctl restart systemd-networkd || { warning "Déploiement DHCP réseau en échec"; SYSTEM_FAILED+=("réseau DHCP"); }
+    else
+        warning "Sans .network, le Wi-Fi peut s'associer sans adresse IP — config à faire à la main"
+    fi
+elif confirm_yes "Aucun gestionnaire réseau complet détecté [${_net_managers:-aucun}]. Activer iwd + systemd-networkd et déployer le DHCP .network ?" explicit; then
+    if deploy_networkd_dhcp "$_net_dir" sudo; then
+        for svc in iwd systemd-networkd; do
+            if sudo systemctl enable --now "$svc"; then
+                success "$svc activé"
+            else
+                warning "Échec activation $svc"
+                SYSTEM_FAILED+=("service $svc")
+            fi
+        done
+        # Vérification lecture seule, sans casser : route par défaut ?
+        if ip route show default 2>/dev/null | grep -q .; then
+            success "Réseau : route par défaut présente ($(ip route show default 2>/dev/null | head -1))"
         else
-            warning "Échec activation $svc"
-            SYSTEM_FAILED+=("service $svc")
+            warning "Réseau : pas encore de route par défaut — connecte le Wi-Fi (iwctl) puis vérifie : ip route ; rollback : sudo systemctl disable --now iwd systemd-networkd"
         fi
-    done
+    else
+        warning "Déploiement DHCP réseau en échec — iwd/networkd NON activés"
+        SYSTEM_FAILED+=("réseau DHCP")
+    fi
 else
-    warning "Services système refusés (${_sys_missing[*]}) — réseau/bluetooth à gérer à la main"
+    warning "Réseau refusé — gestionnaire à choisir à la main, rien n'a été remplacé"
+fi
+
+# Bluetooth : consentement séparé du réseau.
+if systemctl is-enabled bluetooth &>/dev/null; then
+    success "bluetooth déjà activé"
+elif [ "$NO_PACKAGES" = 1 ]; then
+    warning "bluetooth non activé — sauté (--no-packages, aucun sudo)"
+elif confirm_yes "Activer le service système bluetooth ?" explicit; then
+    if sudo systemctl enable --now bluetooth; then
+        success "bluetooth activé"
+    else
+        warning "Échec activation bluetooth"
+        SYSTEM_FAILED+=("service bluetooth")
+    fi
+else
+    warning "bluetooth refusé — à gérer à la main"
 fi
 
 # Service USER mpd (lecteur du CC). Peut échouer hors session graphique

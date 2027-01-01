@@ -144,3 +144,71 @@ detect_gpu_vendors() {
     [ "$seen" = " " ] && printf 'inconnu\n'
     return 0
 }
+
+# --- Réseau : jamais remplacer le gestionnaire en silence -----------------
+# Lecture seule. Affiche un token par gestionnaire actif OU activé :
+# networkmanager | iwd | networkd. systemctl surchargeable pour les tests
+# (SASQUATCH_SYSTEMCTL, chemin d'un stub) — aucun effet système ici.
+detect_network_managers() {
+    local ctl="${SASQUATCH_SYSTEMCTL:-systemctl}" svc token
+    command -v "$ctl" >/dev/null 2>&1 || return 0
+    for svc in NetworkManager iwd systemd-networkd; do
+        case "$svc" in
+            NetworkManager) token=networkmanager ;;
+            iwd) token=iwd ;;
+            systemd-networkd) token=networkd ;;
+        esac
+        if "$ctl" is-active --quiet "$svc" 2>/dev/null || "$ctl" is-enabled --quiet "$svc" 2>/dev/null; then
+            printf '%s\n' "$token"
+        fi
+    done
+}
+
+# Contenu DHCP networkd pour un type d'interface (wlan|ether).
+networkd_dhcp_content() {
+    printf '[Match]\nType=%s\n\n[Network]\nDHCP=yes\n' "$1"
+}
+
+# deploy_networkd_dhcp DIR [SUDO] — écrit les .network DHCP Sasquatch dans
+# DIR seulement s'ils sont absents. Un fichier existant différent est
+# sauvegardé horodaté, jamais écrasé en silence. SUDO vide = écriture
+# directe (tests, dossier temporaire) ; SUDO=sudo en install réelle.
+deploy_networkd_dhcp() {
+    local dir="$1" sudo_cmd="${2:-}" type name dst tmp
+    if [ -n "$sudo_cmd" ]; then
+        $sudo_cmd mkdir -p "$dir" || return 1
+    else
+        mkdir -p "$dir" || return 1
+    fi
+    for type in wlan ether; do
+        name="20-sasquatch-$type.network"
+        dst="$dir/$name"
+        tmp="$(mktemp)" || return 1
+        networkd_dhcp_content "$type" > "$tmp"
+        if [ -e "$dst" ] && cmp -s "$tmp" "$dst" 2>/dev/null; then
+            info "Config réseau déjà en place : $dst"
+            rm -f "$tmp"; continue
+        fi
+        if [ -e "$dst" ]; then
+            local backup="$dst.sasquatch-backup-$(date +%Y%m%d-%H%M%S)"
+            if [ -n "$sudo_cmd" ]; then $sudo_cmd cp -a "$dst" "$backup" || { rm -f "$tmp"; return 1; }
+            else cp -a "$dst" "$backup" || { rm -f "$tmp"; return 1; }; fi
+            info "Config réseau existante sauvegardée : $backup"
+        fi
+        if [ -n "$sudo_cmd" ]; then
+            $sudo_cmd install -m 644 "$tmp" "$dst" || { rm -f "$tmp"; return 1; }
+        else
+            install -m 644 "$tmp" "$dst" || { rm -f "$tmp"; return 1; }
+        fi
+        rm -f "$tmp"
+        success "Config DHCP déployée : $dst"
+    done
+}
+
+# Vrai si un .network quelconque existe déjà dans DIR (config utilisateur
+# ou autre outil : on ne déploie pas par-dessus sans le dire).
+networkd_config_exists() {
+    local dir="$1" f
+    for f in "$dir"/*.network; do [ -e "$f" ] && return 0; done
+    return 1
+}

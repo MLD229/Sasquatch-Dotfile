@@ -51,18 +51,14 @@ s'affichent sur le bureau dès l'installation.
 <details>
   <summary>⚠️ Réseau (machine neuve)</summary>
 
-`install.sh` active `systemd-networkd` + `iwd`, mais il faut un fichier
-`/etc/systemd/network/*.network` pour obtenir une IP. Exemple WiFi minimal :
-
-```ini
-# /etc/systemd/network/20-wlan.network
-[Match]
-Name=wlan0
-[Network]
-DHCP=yes
-```
-
-Sans ça : `iwctl station wlan0 connect <SSID>` associe le WiFi mais aucune IP n'est attribuée.
+`install.sh` détecte d'abord le gestionnaire réseau actuel, en lecture
+seule. NetworkManager présent = conservé tel quel, rien n'est remplacé.
+Sans gestionnaire complet, il propose explicitement `iwd` +
+`systemd-networkd` et déploie avant activation le DHCP
+`/etc/systemd/network/20-sasquatch-{wlan,ether}.network` (`DHCP=yes`),
+sans écraser une config existante (sauvegarde horodatée si différente).
+Rollback : `sudo systemctl disable --now iwd systemd-networkd` puis
+`sudo rm /etc/systemd/network/20-sasquatch-*.network`.
 </details>
 
 </details>

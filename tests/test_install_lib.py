@@ -121,5 +121,60 @@ class TestInstallShStatique(unittest.TestCase):
         self.assertIn("install-lib.sh", texte)
 
 
+class TestReseau(unittest.TestCase):
+    def stub_systemctl(self, actifs):
+        tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
+        stub = Path(tmp.name) / "systemctl"
+        cases = "|".join(actifs) if actifs else "aucun"
+        stub.write_text(f'#!/bin/sh\ncase "$3" in {cases}) exit 0;; *) exit 1;; esac\n')
+        stub.chmod(0o755)
+        return str(stub)
+
+    def test_detecte_networkmanager(self):
+        r = run_bash("detect_network_managers", {"SASQUATCH_SYSTEMCTL": self.stub_systemctl(["NetworkManager"])})
+        self.assertEqual(r.stdout.split(), ["networkmanager"])
+
+    def test_detecte_iwd_networkd(self):
+        r = run_bash("detect_network_managers", {"SASQUATCH_SYSTEMCTL": self.stub_systemctl(["iwd", "systemd-networkd"])})
+        self.assertEqual(r.stdout.split(), ["iwd", "networkd"])
+
+    def test_detecte_aucun(self):
+        r = run_bash("detect_network_managers", {"SASQUATCH_SYSTEMCTL": self.stub_systemctl([])})
+        self.assertEqual(r.stdout.strip(), "")
+
+    def test_deploye_dhcp_et_idempotent(self):
+        with tempfile.TemporaryDirectory() as d:
+            r = run_bash(f'deploy_networkd_dhcp "{d}"; deploy_networkd_dhcp "{d}"')
+            self.assertEqual(r.returncode, 0, r.stderr)
+            for t in ("wlan", "ether"):
+                c = (Path(d) / f"20-sasquatch-{t}.network").read_text()
+                self.assertIn(f"Type={t}", c); self.assertIn("DHCP=yes", c)
+            self.assertIn("déjà en place", r.stdout)
+            self.assertEqual(list(Path(d).glob("*.sasquatch-backup-*")), [])
+
+    def test_existant_different_sauvegarde(self):
+        with tempfile.TemporaryDirectory() as d:
+            f = Path(d) / "20-sasquatch-wlan.network"; f.write_text("perso\n")
+            r = run_bash(f'deploy_networkd_dhcp "{d}"')
+            self.assertEqual(r.returncode, 0, r.stderr)
+            backups = list(Path(d).glob("*.sasquatch-backup-*"))
+            self.assertEqual(len(backups), 1)
+            self.assertEqual(backups[0].read_text(), "perso\n")
+            self.assertIn("DHCP=yes", f.read_text())
+
+    def test_config_exists(self):
+        with tempfile.TemporaryDirectory() as d:
+            r = run_bash(f'networkd_config_exists "{d}"; echo rc=$?')
+            self.assertIn("rc=1", r.stdout)
+            (Path(d) / "10-perso.network").write_text("x")
+            r = run_bash(f'networkd_config_exists "{d}"; echo rc=$?')
+            self.assertIn("rc=0", r.stdout)
+
+    def test_install_ne_remplace_pas_networkmanager(self):
+        texte = (ROOT / "install.sh").read_text()
+        self.assertIn("NetworkManager détecté, conservé", texte)
+        self.assertIn("deploy_networkd_dhcp", texte)
+        self.assertNotIn("for svc in iwd systemd-networkd bluetooth", texte)
+
 if __name__ == "__main__":
     unittest.main()
