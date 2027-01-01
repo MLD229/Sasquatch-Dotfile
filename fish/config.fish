@@ -11,8 +11,14 @@ end
 if command -q nvim
     set -gx EDITOR nvim
 end
-set -gx BROWSER firefox
-set -gx TERMINAL kitty
+# Même garde que EDITOR : install partielle sans firefox/kitty, un
+# BROWSER/TERMINAL pointant dans le vide casse xdg-open et consorts.
+if command -q firefox
+    set -gx BROWSER firefox
+end
+if command -q kitty
+    set -gx TERMINAL kitty
+end
 
 # ── MPD : socket unix PAR USER (mpd.conf bind_to_address) ────────
 # mpc / ncmpc pointent vers SON socket (pas de port TCP partagé).
@@ -40,11 +46,13 @@ alias rm   'rm -Iv'
 alias ..   'cd ..'
 alias ...  'cd ../..'
 
-# Yay
-alias yays 'yay -Ss'
-alias yayi 'yay -S'
-alias yayu 'yay -Syu'
-alias yayr 'yay -Rns'
+# Yay (optionnel et manuel, cf. install.sh : sans lui, pas d'alias morts)
+if command -q yay
+    alias yays 'yay -Ss'
+    alias yayi 'yay -S'
+    alias yayu 'yay -Syu'
+    alias yayr 'yay -Rns'
+end
 
 # ── Fastfetch au démarrage ───────────────────
 if status is-interactive; and command -q fastfetch
