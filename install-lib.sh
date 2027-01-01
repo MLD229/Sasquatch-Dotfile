@@ -147,26 +147,86 @@ detect_gpu_vendors() {
 
 # --- Réseau : jamais remplacer le gestionnaire en silence -----------------
 # Lecture seule. Affiche un token par gestionnaire actif OU activé :
-# networkmanager | iwd | networkd. systemctl surchargeable pour les tests
-# (SASQUATCH_SYSTEMCTL, chemin d'un stub) — aucun effet système ici.
+# networkmanager | dhcpcd | connman | iwd | networkd. dhcpcd et connman
+# gèrent DHCP et DNS eux-mêmes : les détecter évite d'activer
+# iwd+networkd par-dessus et de casser un réseau qui marchait.
+# systemctl surchargeable pour les tests (SASQUATCH_SYSTEMCTL, chemin
+# d'un stub) — aucun effet système ici.
 detect_network_managers() {
     local ctl="${SASQUATCH_SYSTEMCTL:-systemctl}" svc token
     command -v "$ctl" >/dev/null 2>&1 || return 0
-    for svc in NetworkManager iwd systemd-networkd; do
+    for svc in NetworkManager dhcpcd connman iwd systemd-networkd; do
         case "$svc" in
             NetworkManager) token=networkmanager ;;
+            dhcpcd) token=dhcpcd ;;
+            connman) token=connman ;;
             iwd) token=iwd ;;
             systemd-networkd) token=networkd ;;
         esac
         if "$ctl" is-active --quiet "$svc" 2>/dev/null || "$ctl" is-enabled --quiet "$svc" 2>/dev/null; then
+            printf '%s\n' "$token"
+        elif [ "$svc" = dhcpcd ] && { "$ctl" list-units --all --no-legend 'dhcpcd@*.service' 2>/dev/null; "$ctl" list-unit-files --no-legend 'dhcpcd@*.service' 2>/dev/null; } | grep -q '^dhcpcd@'; then
+            # dhcpcd@wlan0 (forme Arch documentée) : is-enabled dhcpcd
+            # répond non, mais le DHCP/DNS tourne quand même.
             printf '%s\n' "$token"
         fi
     done
 }
 
 # Contenu DHCP networkd pour un type d'interface (wlan|ether).
+# Match restreint aux noms d'interfaces physiques prévisibles (wl*,
+# en*/eth*) : Type=ether seul matcherait aussi les interfaces
+# virtuelles (veth, docker, bridges), qui recevraient un DHCP parasite.
 networkd_dhcp_content() {
-    printf '[Match]\nType=%s\n\n[Network]\nDHCP=yes\n' "$1"
+    local names
+    case "$1" in
+        wlan) names='wl*' ;;
+        ether) names='en* eth*' ;;
+        *) return 1 ;;
+    esac
+    printf '[Match]\nName=%s\nType=%s\n\n[Network]\nDHCP=yes\n' "$names" "$1"
+}
+
+# --- DNS pour iwd+networkd : systemd-resolved ---------------------------
+# networkd reçoit les DNS du DHCP mais ne les publie que via
+# systemd-resolved ; sans lui (et sans lien /etc/resolv.conf vers son
+# stub), IP et route marchent et les noms sont morts. Ces fonctions ne
+# sont appelées que dans les branches iwd+networkd consenties : jamais
+# quand NetworkManager/dhcpcd/connman gère resolv.conf.
+RESOLVED_STUB="/run/systemd/resolve/stub-resolv.conf"
+
+# resolv_conf_state PATH -> resolved | autre | absent (lecture seule).
+resolv_conf_state() {
+    local path="$1" target
+    if [ -L "$path" ]; then
+        target="$(readlink "$path")"
+        case "$target" in
+            "$RESOLVED_STUB"|/run/systemd/resolve/resolv.conf|*/run/systemd/resolve/stub-resolv.conf|*/run/systemd/resolve/resolv.conf) printf 'resolved\n' ;;
+            *) printf 'autre\n' ;;
+        esac
+    elif [ -e "$path" ]; then
+        printf 'autre\n'
+    else
+        printf 'absent\n'
+    fi
+}
+
+# deploy_resolved_resolv PATH [SUDO] — lien PATH -> stub resolved.
+# Idempotent si déjà resolved ; un resolv.conf existant (fichier ou lien
+# vers ailleurs) est déplacé en sauvegarde horodatée, jamais écrasé.
+# SUDO vide = écriture directe (tests) ; SUDO=sudo en install réelle.
+deploy_resolved_resolv() {
+    local path="$1" sudo_cmd="${2:-}" backup
+    [ "$(resolv_conf_state "$path")" = resolved ] && { info "DNS : $path pointe déjà sur systemd-resolved"; return 0; }
+    if [ -e "$path" ] || [ -L "$path" ]; then
+        backup="$(backup_path_for "$path")"
+        if [ -n "$sudo_cmd" ]; then $sudo_cmd mv "$path" "$backup" || return 1
+        else mv "$path" "$backup" || return 1; fi
+        info "DNS : ancien $path sauvegardé : $backup"
+    fi
+    if [ -n "$sudo_cmd" ]; then $sudo_cmd ln -s "$RESOLVED_STUB" "$path" || { [ -n "${backup:-}" ] && $sudo_cmd mv "$backup" "$path"; return 1; }
+    else ln -s "$RESOLVED_STUB" "$path" || { [ -n "${backup:-}" ] && mv "$backup" "$path"; return 1; }; fi
+    success "DNS : $path -> $RESOLVED_STUB (systemd-resolved)"
 }
 
 # deploy_networkd_dhcp DIR [SUDO] — écrit les .network DHCP Sasquatch dans

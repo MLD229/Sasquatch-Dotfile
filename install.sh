@@ -588,7 +588,7 @@ link "$DOTDIR/mimeapps.list"            "$CONFIG/mimeapps.list"   # associations
 if [ "$DRY_RUN" = 1 ]; then
     header "Services et .desktop (plan)"
     info "[dry-run] patcherait brave-browser.desktop si Brave présent (extension CC)"
-    info "[dry-run] réseau : détecterait le gestionnaire actuel (NetworkManager/iwd/networkd, lecture seule) ; NetworkManager présent = conservé, rien remplacé ; sinon proposerait iwd+systemd-networkd avec déploiement DHCP .network avant activation (consentement explicite)"
+    info "[dry-run] réseau : détecterait le gestionnaire actuel (NetworkManager/dhcpcd/connman/iwd/networkd, lecture seule) ; gestionnaire complet présent = conservé, rien remplacé ; sinon proposerait iwd+systemd-networkd+systemd-resolved avec déploiement DHCP .network et lien resolv.conf (sauvegarde) avant activation (consentement explicite)"
     info "[dry-run] proposerait l'activation bluetooth (consentement explicite)"
     info "[dry-run] activerait les services user : mpd, audio, sasquatch-cc, sasquatch-sidebar, sasquatch-bar, sasquatch-bg, fcitx5 (+ tablette si paquet présent) ; aiko lié jamais activé ; waybar arrêtée/désactivée si présente"
 else
@@ -628,15 +628,20 @@ header "Activation des services systemd"
 # Services système : sudo requis, donc sautés en --no-packages (test du
 # câblage sans effet système). Lecture seule is-enabled conservée pour info.
 # Réseau : détecter d'abord, ne jamais remplacer le gestionnaire actuel
-# en silence. NetworkManager présent = on le garde, iwd/networkd ne sont
-# ni activés ni configurés. Sans gestionnaire, iwd+networkd seulement sur
-# choix explicite, config DHCP .network déployée AVANT activation (sinon
-# Wi-Fi associé sans IP). Rollback : sudo systemctl disable --now
-# iwd systemd-networkd ; sudo rm /etc/systemd/network/20-sasquatch-*.network
+# en silence. NetworkManager, dhcpcd ou connman présent = on le garde
+# (ils gèrent DHCP et DNS), iwd/networkd/resolved ne sont ni activés ni
+# configurés, resolv.conf intouché. Sans gestionnaire complet,
+# iwd+networkd+resolved seulement sur choix explicite, config DHCP
+# .network déployée AVANT activation (sinon Wi-Fi associé sans IP) et
+# resolv.conf lié au stub resolved avec sauvegarde (sinon IP sans DNS).
+# Rollback : sudo systemctl disable --now iwd systemd-networkd
+# systemd-resolved ; sudo rm /etc/systemd/network/20-sasquatch-*.network
+# /etc/resolv.conf ; restaurer /etc/resolv.conf.sasquatch-backup-* si présent.
 _net_managers="$(detect_network_managers)"
 _net_dir="${SASQUATCH_NETWORK_DIR:-/etc/systemd/network}"
-if printf '%s\n' "$_net_managers" | grep -qx networkmanager; then
-    success "Réseau : NetworkManager détecté, conservé tel quel (iwd/networkd non touchés)"
+_resolv_conf="${SASQUATCH_RESOLV_CONF:-/etc/resolv.conf}"
+if printf '%s\n' "$_net_managers" | grep -qxE 'networkmanager|dhcpcd|connman'; then
+    success "Réseau : gestionnaire existant détecté [$(printf '%s' "$_net_managers" | tr '\n' ' ')], conservé tel quel (iwd/networkd/resolved non touchés)"
 elif [ "$NO_PACKAGES" = 1 ]; then
     warning "Réseau : gestionnaires détectés [${_net_managers:-aucun}] — activation iwd/networkd sautée (--no-packages, aucun sudo)"
 elif printf '%s\n' "$_net_managers" | grep -qx iwd && printf '%s\n' "$_net_managers" | grep -qx networkd; then
@@ -648,24 +653,47 @@ elif printf '%s\n' "$_net_managers" | grep -qx iwd && printf '%s\n' "$_net_manag
     else
         warning "Sans .network, le Wi-Fi peut s'associer sans adresse IP — config à faire à la main"
     fi
-elif confirm_yes "Aucun gestionnaire réseau complet détecté [${_net_managers:-aucun}]. Activer iwd + systemd-networkd et déployer le DHCP .network ?" explicit; then
+    # DNS : networkd publie les DNS du DHCP via resolved seulement.
+    if "${SASQUATCH_SYSTEMCTL:-systemctl}" is-enabled --quiet systemd-resolved 2>/dev/null && "${SASQUATCH_SYSTEMCTL:-systemctl}" is-active --quiet systemd-resolved 2>/dev/null && [ "$(resolv_conf_state "$_resolv_conf")" = resolved ]; then
+        success "DNS : systemd-resolved actif, $_resolv_conf lié à son stub"
+    elif confirm_yes "DNS : activer systemd-resolved et lier $_resolv_conf à son stub (ancien fichier sauvegardé) ?" explicit; then
+        if sudo systemctl enable --now systemd-resolved && deploy_resolved_resolv "$_resolv_conf" sudo; then
+            sudo systemctl restart systemd-networkd || warning "Redémarrage networkd en échec — DNS publiés au prochain bail DHCP"
+            success "DNS : systemd-resolved en place"
+        else
+            warning "DNS : mise en place systemd-resolved en échec — les noms peuvent ne pas résoudre"
+            SYSTEM_FAILED+=("DNS resolved")
+        fi
+    else
+        warning "DNS refusé — sans resolved, IP et route peuvent marcher mais pas les noms"
+    fi
+elif confirm_yes "Aucun gestionnaire réseau complet détecté [${_net_managers:-aucun}]. Activer iwd + systemd-networkd + systemd-resolved (DNS), déployer le DHCP .network et lier $_resolv_conf au stub resolved (sauvegarde) ?" explicit; then
     if deploy_networkd_dhcp "$_net_dir" sudo; then
-        for svc in iwd systemd-networkd; do
+        _resolved_ok=0
+        for svc in iwd systemd-networkd systemd-resolved; do
             if sudo systemctl enable --now "$svc"; then
                 success "$svc activé"
+                [ "$svc" = systemd-resolved ] && _resolved_ok=1
             else
                 warning "Échec activation $svc"
                 SYSTEM_FAILED+=("service $svc")
             fi
         done
+        # resolv.conf seulement une fois resolved réellement actif :
+        # sinon lien vers un stub mort et DNS cassé sans retour.
+        if [ "$_resolved_ok" = 1 ]; then
+            deploy_resolved_resolv "$_resolv_conf" sudo || { warning "DNS : lien $_resolv_conf en échec — ancien fichier conservé/restauré"; SYSTEM_FAILED+=("DNS resolv.conf"); }
+        else
+            warning "DNS : systemd-resolved non activé, $_resolv_conf laissé intact"
+        fi
         # Vérification lecture seule, sans casser : route par défaut ?
         if ip route show default 2>/dev/null | grep -q .; then
             success "Réseau : route par défaut présente ($(ip route show default 2>/dev/null | head -1))"
         else
-            warning "Réseau : pas encore de route par défaut — connecte le Wi-Fi (iwctl) puis vérifie : ip route ; rollback : sudo systemctl disable --now iwd systemd-networkd"
+            warning "Réseau : pas encore de route par défaut — connecte le Wi-Fi (iwctl) puis vérifie : ip route ; rollback : sudo systemctl disable --now iwd systemd-networkd systemd-resolved, restaurer $_resolv_conf.sasquatch-backup-* si présent"
         fi
     else
-        warning "Déploiement DHCP réseau en échec — iwd/networkd NON activés"
+        warning "Déploiement DHCP réseau en échec — iwd/networkd/resolved NON activés, $_resolv_conf intact"
         SYSTEM_FAILED+=("réseau DHCP")
     fi
 else

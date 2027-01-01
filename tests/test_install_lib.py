@@ -126,7 +126,11 @@ class TestReseau(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory(); self.addCleanup(tmp.cleanup)
         stub = Path(tmp.name) / "systemctl"
         cases = "|".join(actifs) if actifs else "aucun"
-        stub.write_text(f'#!/bin/sh\ncase "$3" in {cases}) exit 0;; *) exit 1;; esac\n')
+        templates = " ".join(a for a in actifs if "@" in a)
+        stub.write_text(
+            '#!/bin/sh\n'
+            f'case "$1" in list-*) for u in {templates or "aucun"}; do echo "$u enabled"; done; exit 0;; esac\n'
+            f'case "$3" in {cases}) exit 0;; *) exit 1;; esac\n')
         stub.chmod(0o755)
         return str(stub)
 
@@ -146,9 +150,11 @@ class TestReseau(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             r = run_bash(f'deploy_networkd_dhcp "{d}"; deploy_networkd_dhcp "{d}"')
             self.assertEqual(r.returncode, 0, r.stderr)
-            for t in ("wlan", "ether"):
+            for t, noms in (("wlan", "Name=wl*"), ("ether", "Name=en* eth*")):
                 c = (Path(d) / f"20-sasquatch-{t}.network").read_text()
                 self.assertIn(f"Type={t}", c); self.assertIn("DHCP=yes", c)
+                # Match restreint : pas de DHCP sur interfaces virtuelles.
+                self.assertIn(noms, c)
             self.assertIn("déjà en place", r.stdout)
             self.assertEqual(list(Path(d).glob("*.sasquatch-backup-*")), [])
 
@@ -170,10 +176,65 @@ class TestReseau(unittest.TestCase):
             r = run_bash(f'networkd_config_exists "{d}"; echo rc=$?')
             self.assertIn("rc=0", r.stdout)
 
-    def test_install_ne_remplace_pas_networkmanager(self):
+    def test_detecte_dhcpcd_connman(self):
+        # Gestionnaires complets : install doit les conserver, pas
+        # activer iwd+networkd par-dessus.
+        for svc, token in (("dhcpcd", "dhcpcd"), ("connman", "connman")):
+            r = run_bash("detect_network_managers", {"SASQUATCH_SYSTEMCTL": self.stub_systemctl([svc])})
+            self.assertEqual(r.stdout.split(), [token])
+
+    def test_detecte_dhcpcd_template(self):
+        # dhcpcd@wlan0 seul : is-enabled dhcpcd répond non, détection
+        # par les unités template.
+        r = run_bash("detect_network_managers", {"SASQUATCH_SYSTEMCTL": self.stub_systemctl(["dhcpcd@wlan0"])})
+        self.assertEqual(r.stdout.split(), ["dhcpcd"])
+
+    def test_resolv_conf_lien_relatif_resolved(self):
+        with tempfile.TemporaryDirectory() as d:
+            rc = Path(d) / "resolv.conf"; rc.symlink_to("../run/systemd/resolve/stub-resolv.conf")
+            r = run_bash(f'resolv_conf_state "{rc}"; deploy_resolved_resolv "{rc}"')
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout.splitlines()[0], "resolved")
+            self.assertEqual(list(Path(d).glob("*.sasquatch-backup-*")), [])
+
+    def test_resolv_conf_absent_puis_idempotent(self):
+        with tempfile.TemporaryDirectory() as d:
+            rc = Path(d) / "resolv.conf"
+            r = run_bash(f'resolv_conf_state "{rc}"; deploy_resolved_resolv "{rc}"; resolv_conf_state "{rc}"; deploy_resolved_resolv "{rc}"')
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout.splitlines()[0], "absent")
+            self.assertIn("resolved", r.stdout)
+            self.assertEqual(os.readlink(rc), "/run/systemd/resolve/stub-resolv.conf")
+            self.assertEqual(list(Path(d).glob("*.sasquatch-backup-*")), [])
+
+    def test_resolv_conf_existant_sauvegarde(self):
+        with tempfile.TemporaryDirectory() as d:
+            rc = Path(d) / "resolv.conf"; rc.write_text("nameserver 9.9.9.9\n")
+            r = run_bash(f'resolv_conf_state "{rc}"; deploy_resolved_resolv "{rc}"')
+            self.assertEqual(r.returncode, 0, r.stderr)
+            self.assertEqual(r.stdout.splitlines()[0], "autre")
+            backups = list(Path(d).glob("resolv.conf.sasquatch-backup-*"))
+            self.assertEqual(len(backups), 1)
+            self.assertEqual(backups[0].read_text(), "nameserver 9.9.9.9\n")
+            self.assertEqual(os.readlink(rc), "/run/systemd/resolve/stub-resolv.conf")
+
+    def test_resolv_conf_lien_autre_sauvegarde(self):
+        with tempfile.TemporaryDirectory() as d:
+            rc = Path(d) / "resolv.conf"; rc.symlink_to("/etc/NetworkManager/resolv.conf")
+            r = run_bash(f'deploy_resolved_resolv "{rc}"')
+            self.assertEqual(r.returncode, 0, r.stderr)
+            backups = list(Path(d).glob("resolv.conf.sasquatch-backup-*"))
+            self.assertEqual(len(backups), 1)
+            self.assertEqual(os.readlink(backups[0]), "/etc/NetworkManager/resolv.conf")
+            self.assertEqual(os.readlink(rc), "/run/systemd/resolve/stub-resolv.conf")
+
+    def test_install_ne_remplace_pas_gestionnaire_existant(self):
         texte = (ROOT / "install.sh").read_text()
-        self.assertIn("NetworkManager détecté, conservé", texte)
+        self.assertIn("gestionnaire existant détecté", texte)
+        self.assertIn("networkmanager|dhcpcd|connman", texte)
         self.assertIn("deploy_networkd_dhcp", texte)
+        self.assertIn("deploy_resolved_resolv", texte)
+        self.assertIn("systemd-resolved", texte)
         self.assertNotIn("for svc in iwd systemd-networkd bluetooth", texte)
 
 if __name__ == "__main__":
