@@ -142,7 +142,7 @@ def main():
     group.add_argument("--monitor", action="store_true", help="moniteur qui l'affiche")
     group.add_argument("--json", action="store_true", help="état en JSON")
     group.add_argument("--watch", action="store_true", help="surveille et imprime les changements")
-    parser.add_argument("--interval", type=float, default=0.15, help="période de --watch (s)")
+    parser.add_argument("--interval", type=float, default=0.5, help="période de --watch (s)")
     args = parser.parse_args()
 
     if args.watch:

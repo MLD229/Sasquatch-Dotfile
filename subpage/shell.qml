@@ -135,7 +135,7 @@ ShellRoot {
         }
     }
 
-    // Suivi continu (150 ms) : ~1 hyprctl, négligeable, et les surfaces se
+    // Suivi continu (500 ms) : ~1 hyprctl, négligeable, et les surfaces se
     // synchronisent même si la page est fermée autrement.
     Process {
         id: stateWatcher

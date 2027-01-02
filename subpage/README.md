@@ -39,8 +39,8 @@ que la teinte chaude est en `background` pour ne jamais passer par-dessus les
 fenêtres. Une fenêtre vraiment plein écran (jeu) recouvre l'étiquette —
 comportement voulu ; les surfaces n'existent pas quand la page est fermée.
 
-Visibilité : `state.py --watch` interroge Hyprland toutes les 150 ms. Fermer la
-page autrement qu'avec le script fait disparaître la décoration en ~150 ms ;
+Visibilité : `state.py --watch` interroge Hyprland toutes les 500 ms. Fermer la
+page autrement qu'avec le script fait disparaître la décoration en ~500 ms ;
 5 s après fermeture, le process quickshell s'arrête seul.
 
 ## Tester
