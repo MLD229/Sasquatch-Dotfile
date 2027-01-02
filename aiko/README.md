@@ -1,4 +1,4 @@
-# 愛子 (Aiko) v2 — sidebar gauche + LLM local éphémère
+# あいこ (Aiko) v2 — sidebar gauche + LLM local éphémère
 
 Panneau **ancré à gauche**, style verre (identique à `cc/sidebar`), qui répond
 avec un **LLM local** chargé au premier message et **tué à la fermeture**.
@@ -16,7 +16,9 @@ Ctrl+N    →  nouvelle conversation (vide la RAM)
 ```
 ~/.config/aiko/            (lien vers Sasquatch-Dotfile/aiko)
   shell.qml                PanelWindow GAUCHE, verre, 420 px, exclusiveZone 0
-  qml/GlassButton.qml      bouton verre 4 états (repos/survol/pressé/actif)
+  qml/Store.qml            conversation, flux NDJSON, actions (aucun rendu)
+  qml/{Header,Toolbar,MessageList,Bubble,Composer}.qml   rendu, un fichier par zone
+  qml/{Sumi,Api,GlassButton,Seal,Note}.qml   copies identiques de cc/sidebar/qml
   server.py                backend HTTP 8791 : chat NDJSON + cycle de vie + prefs
   sasquatch_guard.py       garde Host/Origin/token (copie de cc/, à synchroniser)
   llm.py                   process llama-server : start / health / stop / stream
@@ -216,7 +218,7 @@ Ports : **8791** = backend aiko, **8792** = llama-server (loopback seulement).
   Validation retenue à la place : chargement par quickshell
   (`INFO: Configuration Loaded`, **0 warning** dans `log.qslog` pendant un
   stream complet, vérifié sur capture) + `qmllint` propre (code 0) sur
-  `qml/GlassButton.qml`, qui n'a pas le pragma.
+  `qml/GlassButton.qml`.
 - `aiko.sh` est la seule source de vérité ; le `flock` de `toggle.lock` est
   rendu **avant** `exec quickshell` et le backend est lancé avec `9>&-`
   (deux bugs vécus : `exec 9>file 2>/dev/null` masque ensuite toute la sortie
@@ -232,5 +234,9 @@ Ports : **8791** = backend aiko, **8792** = llama-server (loopback seulement).
   port au login : le backend sort proprement à la première fermeture
   (`os._exit(0)`), donc le service repasse `inactive` (avec `Restart=on-failure`
   systemd ne relance pas une sortie propre) et ne revient qu'au login suivant.
-  C'est pour ça qu'`install.sh` copie l'unité **sans jamais l'activer** :
-  `aiko.sh` gère le cycle de vie.
+  C'est pour ça qu'aucun installeur n'active l'unité (`installer.sh` ne touche
+  pas à systemd) : `aiko.sh` gère le cycle de vie.
+
+## Cadences
+État du moteur toutes les 5 s (jamais pendant une réponse), palette toutes les 10 s ;
+lectures `nvidia-smi` mises en cache 5 s côté serveur. Le flux n'est lu que pendant une réponse.

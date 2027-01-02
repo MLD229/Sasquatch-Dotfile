@@ -52,3 +52,10 @@ Encre « auto » presque neutre (la teinte franche = « accent ») ; sceau de d�
 `InkState` pour les états vides et d'erreur ; textes en kana ; `style.accent` et `style.blur`
 retirés (ignorés puis effacés au prochain enregistrement) ; densité et encre dans l'atelier.
 Nouveaux réglages : horloge `showDay`, anneau `showTemp`, vague `peaks`.
+
+## Les deux sidebars
+Super+C (`cc/sidebar`) et Super+N (`aiko`) : état séparé du rendu (`qml/Store.qml`), une
+section par fichier, jetons communs `qml/Sumi.qml` (copie identique des deux côtés, testée).
+Opacité du verre calculée depuis la grille de luminance (plancher 0,68 : des fenêtres peuvent
+être derrière). Un ordonnanceur d'état par panneau (le flux aiko n'est lu que pendant
+une réponse). Routes, token et ports inchangés.

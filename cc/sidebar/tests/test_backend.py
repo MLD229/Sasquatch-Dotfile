@@ -37,8 +37,14 @@ TMP = tempfile.mkdtemp(prefix="sidebar-test-")
 
 def req(method, path, body=None, timeout=6):
     data = json.dumps(body).encode() if body is not None else None
-    r = urllib.request.Request(BASE + path, data=data, method=method,
-                               headers={"Content-Type": "application/json"})
+    # le serveur exige le token par installation (écrit dans XDG_STATE_HOME)
+    headers = {"Content-Type": "application/json"}
+    try:
+        with open(os.path.join(TMP, "sasquatch", "token"), encoding="utf-8") as f:
+            headers["X-Sasquatch-Token"] = f.read().strip()
+    except OSError:
+        pass
+    r = urllib.request.Request(BASE + path, data=data, method=method, headers=headers)
     try:
         with urllib.request.urlopen(r, timeout=timeout) as resp:
             return json.loads(resp.read().decode() or "{}")

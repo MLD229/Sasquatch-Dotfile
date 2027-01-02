@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# aiko.sh — toggle la sidebar 愛子 (Super+N).  Panneau GAUCHE, LLM éphémère.
+# aiko.sh — toggle la sidebar あいこ (Super+N).  Panneau GAUCHE, LLM éphémère.
 #
 # CYCLE DE VIE (ce que ce script garantit)
 #   ouvrir  : backend python (8791) lancé si absent (~50 ms). Modèle : RIEN.
@@ -43,7 +43,7 @@ sasquatch_post() { # sasquatch_post <timeout> <url>
         | curl -s -m "$1" -H @- -X POST "$2" >/dev/null 2>&1 || true
 }
 
-notify() { notify-send "愛子 (aiko)" "$1" -t "${2:-4000}" 2>/dev/null || true; }
+notify() { notify-send "あいこ (aiko)" "$1" -t "${2:-4000}" 2>/dev/null || true; }
 die()    { notify "$1" 5000; echo "aiko: $1" >&2; exit 1; }
 
 panel_open()  { pgrep -u "$UID" -f "$PATTERN" >/dev/null 2>&1; }

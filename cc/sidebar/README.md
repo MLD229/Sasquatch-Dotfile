@@ -10,9 +10,12 @@ chrono / timer / alarme, plus volume / luminosité / player / presse-papier.
 | Fichier | Rôle |
 |---|---|
 | `shell.qml` | `PanelWindow` ancré à droite (392 px, `exclusiveZone: 0`, `aboveWindows`), toutes les sections |
-| `qml/Section.qml` | carte de section (couleurs injectées) |
-| `qml/Pill.qml` | bouton de mode (actif / inactif / **indisponible**) |
-| `qml/SliderRow.qml` | slider maison (track + poignée) |
+| `qml/Store.qml` | état, actions, ordonnanceur unique (aucun rendu) |
+| `qml/Sumi.qml` | jetons « verre et encre », opacité adaptée au fond, kana / français |
+| `qml/Api.qml` | HTTP local avec token |
+| `qml/*Section.qml` | une section par fichier : modes, à faire, temps, système, copies |
+| `qml/{Header,InkTabs,Pill,SliderRow,Field,GlassButton,Seal,Note}.qml` | composants |
+| `../../aiko/qml/{Sumi,Api,GlassButton,Seal,Note}.qml` | copies identiques (vérifié par `tests/test_ui.py`) |
 | `server.py` | backend HTTP **8778** : todo, temps, modes, système |
 | `clock.py` | moteur chrono / timer / alarme (horloge absolue) |
 | `modes.py` | modes avec sauvegarde / restauration de l'état d'avant |
@@ -44,10 +47,10 @@ Aucune couleur en dur dans l'UI :
    chaque changement de wallpaper ;
 2. si l'import échoue → `GET http://127.0.0.1:8765/api/palette` (le CC) ;
 3. en dernier recours seulement, les défauts Catppuccin — **les mêmes** que
-   `cc/palette.py` (jamais un thème inventé). Ces 12 lignes sont commentées
-   comme valeurs de secours dans `shell.qml`.
+   `cc/palette.py` (jamais un thème inventé). Ces 8 valeurs de secours sont
+   dans `qml/Sumi.qml` (copie identique côté `aiko/qml/Sumi.qml`).
 
-`shell.qml` relit `/api/palette` toutes les 2 s et met à jour ses couleurs :
+La palette (`/api/palette`) est relue à l’ouverture puis toutes les 10 s :
 changer de fond d'écran change la sidebar sans la relancer.
 
 `theme-apply.py`, `apply-wallpaper.sh` et `cc/main.qml` n'ont **pas** été
@@ -63,7 +66,7 @@ tourne en service systemd user **permanent** :
 * à l'échéance, le backend écrit un événement (`events`), envoie une
   notification (`notify-send` → mako) et joue un son (`pw-play`/`paplay`),
   panneau ouvert ou non ;
-* l'UI ne fait que **lire** `/api/state` (poll 500 ms) et clignote quand un
+* l'UI ne fait que **lire** `/api/state` (toutes les 2 s, 500 ms si un chrono ou minuteur est affiché) et clignote quand un
   nouvel événement arrive.
 
 Preuve : `tests/test_backend.py` lance un timer de 3 s puis **n'envoie aucune
@@ -147,3 +150,8 @@ Non vérifiable sans session Hyprland réelle :
   extérieur non prouvé ;
 * notifications mako et son (aucune session graphique audio) ;
 * `hyprsunset` (paquet absent) et `powerprofilesctl` (absent).
+
+## Onglets et cadences
+`Ctrl+1` à `Ctrl+4` : à faire, temps, système, copies. Échap ou Super+C ferme.
+Lecteur et presse-papiers ne sont lus que si leur onglet est ouvert (4 s) ; palette et
+outils toutes les 10 s. Volume et luminosité sont mis en cache 5 s côté serveur.
