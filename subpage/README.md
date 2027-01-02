@@ -9,17 +9,18 @@ qu'on y met restent vivantes (cachées) quand la page est fermée.
 
 | fichier | rôle |
 |---|---|
-| `shell.qml` | décoration : surface **layer-shell** Quickshell (4 coins en L + étiquette サブページ). Pas une fenêtre. |
+| `shell.qml` | décoration : deux surfaces **layer-shell** Quickshell (`subpage-bg` teinte chaude en background + `subpage` étiquette サブページ et contour en top). Pas une fenêtre. |
 | `state.py` | source de vérité « la page est-elle ouverte ? » (`hyprctl monitors -j`) |
 | `subpage.sh` | toggle (`toggle` / `open` / `close` / `status`) |
 | `send.sh` | envoie la fenêtre active dans la page |
 | `tests/verify.sh` | preuves scriptées (lint, netteté, focus, layers, synchronisation) |
 | `_archive/` | ancienne version (fenêtre plein écran `main.qml`) — ne plus utiliser |
 
-## Architecture (v2, 2026-10-29)
+## Architecture (v2.3)
 
-La décoration n'est **pas une fenêtre** : c'est une surface layer-shell
-(`PanelWindow`, namespace `subpage`, layer `top`, `exclusiveZone: 0`,
+La décoration n'est **pas une fenêtre** : ce sont deux surfaces layer-shell
+(`subpage-bg`, layer `background`, teinte chaude derrière les fenêtres ;
+`subpage`, layer `top`, étiquette + contour, `exclusiveZone: 0`,
 `keyboardFocus: None`). Conséquences :
 
 - elle ne vit pas dans le workspace → **aucune windowrule**, aucun piège
@@ -27,14 +28,16 @@ La décoration n'est **pas une fenêtre** : c'est une surface layer-shell
 - aucun blur demandé → **aucun voile flou** ;
 - aucun focus clavier → **aucun vol de focus** ; `Échap` ne peut pas fermer la
   page (**fermeture = Super+S**) ;
-- la région d'entrée (`mask`) ne couvre que les traits et l'étiquette : le
-  centre de l'écran laisse 100 % passer la souris.
+- la région d'entrée (`mask`) du layer `top` couvre **toute la surface**
+  quand la page est ouverte : un clic au centre d'une page vide est absorbé
+  au lieu de tomber sur le bureau caché ; les fenêtres de la page, dessinées
+  au-dessus, restent cliquables normalement.
 
-Pourquoi un layer `top` et pas `background` : mesuré, une surface
-background/bottom est **invisible sous l'overlay du special workspace**
-(Hyprland dessine la sub page au-dessus du plan des fenêtres). En `top`, une
-fenêtre vraiment plein écran (jeu) recouvre la décoration — comportement voulu ;
-et la surface n'existe pas quand la page est fermée.
+Pourquoi deux layers : l'étiquette doit être en `top` (une surface
+background/bottom est invisible sous l'overlay du special workspace), tandis
+que la teinte chaude est en `background` pour ne jamais passer par-dessus les
+fenêtres. Une fenêtre vraiment plein écran (jeu) recouvre l'étiquette —
+comportement voulu ; les surfaces n'existent pas quand la page est fermée.
 
 Visibilité : `state.py --watch` interroge Hyprland toutes les 150 ms. Fermer la
 page autrement qu'avec le script fait disparaître la décoration en ~150 ms ;

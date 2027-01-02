@@ -44,6 +44,13 @@ if [ -z "${addr:-}" ] || [ "$addr" = "0x0" ]; then
     exit 1
 fi
 
+# L'adresse est interpolée dans du code Lua : n'accepter que la forme
+# hexadécimale renvoyée par Hyprland, rien d'autre.
+if ! [[ "$addr" =~ ^0x[0-9a-fA-F]+$ ]]; then
+    echo "subpage: adresse de fenêtre inattendue ($addr) — rien envoyé." >&2
+    exit 1
+fi
+
 if [ "${ws:-}" = "special:subpage" ]; then
     echo "subpage: la fenêtre active est déjà dans la page." >&2
     exit 0
@@ -58,4 +65,7 @@ fi
 # que l'écran courant ne bascule.
 # 0.57 : plus de `dispatch movetoworkspacesilent` — dispatcher Lua, même
 # sélecteur address: et toujours silencieux.
-hyprctl eval "hl.dispatch(hl.dsp.window.move({window = \"address:$addr\", workspace = \"special:subpage\", follow = false}))" >/dev/null 2>&1
+if ! hyprctl eval "hl.dispatch(hl.dsp.window.move({window = \"address:$addr\", workspace = \"special:subpage\", follow = false}))" >/dev/null 2>&1; then
+    echo "subpage: l'envoi de la fenêtre dans la page a échoué (hyprctl eval)." >&2
+    exit 1
+fi

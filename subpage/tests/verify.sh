@@ -8,7 +8,7 @@
 #   2. ouverture : surface `subpage` unique, en layer top
 #   5. aucun vol de focus : la décoration redémarre sans changer la fenêtre active
 #   6. aucun remplissage plein écran : le diff « avec/sans décoration » reste
-#      confiné aux 4 coins + l'étiquette
+#      confiné à la teinte, au contour et à l'étiquette
 #   7. fermeture par le script : plus aucune surface, fenêtres gardées
 #   8. synchronisation : fermeture par `hyprctl dispatch` direct ⇒ disparition
 #   9. plus aucune référence à l'ancien main.qml
@@ -190,7 +190,7 @@ a = Image.open(sys.argv[1]).convert("RGB")
 b = Image.open(sys.argv[2]).convert("RGB")
 mask = ImageChops.difference(a, b).convert("L").point(lambda v: 255 if v > 12 else 0)
 w, h = mask.size
-# la waybar (y < 42) se met à jour toute seule (horloge, CPU, cava) : hors champ
+# la barre (y < 42) se met à jour toute seule (horloge, CPU, cava) : hors champ
 mask.paste(0, (0, 0, w, 42))
 print("  bbox des différences (la décoration seule) :", mask.getbbox())
 zones = [(x, y) for y in range(0, h, 120) for x in range(0, w, 120)

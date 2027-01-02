@@ -4,14 +4,14 @@
 # La « sub page » est un special workspace Hyprland (`special:subpage`) :
 # les apps qu'on y met restent vivantes, cachées, quand la page est fermée.
 #
-# Décoration = surface layer-shell de FOND (shell.qml, Quickshell) qui ne vit
-# PAS dans le workspace. C'est ce qui supprime les 40 lignes de précautions de
-# l'ancienne version :
+# Décoration = deux surfaces layer-shell (shell.qml, Quickshell, v2.3) qui
+# ne vivent PAS dans le workspace : `subpage-bg` (background, teinte chaude
+# derrière les fenêtres) et `subpage` (top, étiquette + région d'entrée).
+# C'est ce qui supprime les précautions de l'ancienne version :
 #   • plus de windowrule → plus de piège « mapper la fenêtre pendant que le
 #     special est ouvert le FERME » : l'ordre d'ouverture n'a plus d'importance ;
-#   • plus d'`alterzorder bottom` : un layer background est TOUJOURS sous les
-#     fenêtres ;
-#   • plus de flou : on ne demande aucun blur sur ce namespace.
+#   • plus d'`alterzorder bottom` ;
+#   • plus de flou : on ne demande aucun blur sur ces namespaces.
 #
 # Usage : subpage.sh [toggle|open|close|status]      (défaut : toggle)
 
@@ -118,7 +118,10 @@ open_page() {
     # AVANT, APRÈS ou PENDANT son démarrage, ça ne la ferme plus.
     if ! page_open; then
         # 0.57 : `dispatch togglespecialworkspace` est mort → dispatcher Lua.
-        hyprctl eval 'hl.dispatch(hl.dsp.workspace.toggle_special({name = "subpage"}))' >/dev/null 2>&1
+        if ! hyprctl eval 'hl.dispatch(hl.dsp.workspace.toggle_special({name = "subpage"}))' >/dev/null 2>&1; then
+            echo "subpage: l'ouverture de la page a échoué (hyprctl eval)." >&2
+            return 1
+        fi
     fi
     # Preuve de mise en route : la surface doit apparaître dans les layers.
     for _ in $(seq 1 30); do
@@ -136,7 +139,12 @@ close_page() {
     # La décoration se cache d'elle-même (synchro sur l'état réel) ; on
     # l'arrête pour ne pas laisser un process à sonder Hyprland pour rien.
     if page_open; then
-        hyprctl eval 'hl.dispatch(hl.dsp.workspace.toggle_special({name = "subpage"}))' >/dev/null 2>&1
+        if ! hyprctl eval 'hl.dispatch(hl.dsp.workspace.toggle_special({name = "subpage"}))' >/dev/null 2>&1; then
+            # Page toujours ouverte : garder la décoration, ne pas laisser
+            # une page ouverte sans repère visuel.
+            echo "subpage: la fermeture de la page a échoué (hyprctl eval)." >&2
+            return 1
+        fi
     fi
     stop_decoration
 }
