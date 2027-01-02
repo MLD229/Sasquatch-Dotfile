@@ -9,7 +9,8 @@ Ce qui est prouvé ici, sans aucun écran :
   * le timer survit aussi à un redémarrage du serveur en cours de route ;
   * les modes échouent proprement (Hyprland/mako/hyprsunset absents) au lieu
     de mentir ou de crasher ;
-  * /api/palette renvoie EXACTEMENT les couleurs de ~/.config/cc/qml/Palette.qml.
+  * /api/palette renvoie EXACTEMENT les couleurs de la source lue par le
+    serveur (cc/qml/Palette.qml du dépôt, sinon les défauts), jamais ~/.config.
 
 Lancement : python3 tests/test_backend.py
 """
@@ -29,7 +30,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(HERE)
 PORT = int(os.environ.get("TEST_PORT", "8797"))
 BASE = "http://127.0.0.1:%d" % PORT
-PALETTE_QML = os.path.expanduser("~/.config/cc/qml/Palette.qml")
+# Le serveur lit ~/.config/cc/palette.py (CC_DIR). Le test lui donne un HOME
+# temporaire où .config/cc pointe sur le DÉPÔT : jamais la copie installée.
+CC_DIR = os.path.dirname(ROOT)
+PALETTE_QML = os.path.join(CC_DIR, "qml", "Palette.qml")
 
 PROC = None
 TMP = tempfile.mkdtemp(prefix="sidebar-test-")
@@ -66,6 +70,13 @@ def start_server():
     env["XDG_STATE_HOME"] = TMP
     env["SASQUATCH_SIDEBAR_PORT"] = str(PORT)
     env["PYTHONUNBUFFERED"] = "1"
+    env["PYTHONDONTWRITEBYTECODE"] = "1"
+    home = os.path.join(TMP, "home")
+    os.makedirs(os.path.join(home, ".config"), exist_ok=True)
+    lien = os.path.join(home, ".config", "cc")
+    if not os.path.lexists(lien):
+        os.symlink(CC_DIR, lien)
+    env["HOME"] = home
     PROC = subprocess.Popen([sys.executable, os.path.join(ROOT, "server.py")],
                             env=env, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT, text=True)
@@ -242,18 +253,21 @@ def main():
     check("anti-veille libère l'inhibiteur",
           get("/api/state")["modes"].get("nosleep") is False)
 
-    # ── 8. palette : consommation réelle de cc/qml/Palette.qml ────────────
-    print("\n[8] PALETTE — /api/palette == cc/qml/Palette.qml")
+    # ── 8. palette : le fichier du dépôt s'il existe, sinon les défauts ───
+    print("\n[8] PALETTE — /api/palette == source lue par le serveur")
     pal = get("/api/palette")
-    try:
-        src = open(PALETTE_QML, encoding="utf-8").read()
-        file_pal = dict(re.findall(r'property\s+color\s+(\w+)\s*:\s*"([^"]+)"', src))
-    except OSError:
-        file_pal = {}
-    same = bool(file_pal) and all(pal.get(k) == v for k, v in file_pal.items())
-    check("couleurs identiques au fichier régénéré par theme-apply.py", same,
-          json.dumps({k: (pal.get(k), file_pal.get(k)) for k in file_pal
-                      if pal.get(k) != file_pal.get(k)}) or "12 clés identiques")
+    sys.path.insert(0, CC_DIR)
+    import palette as cc_palette                      # noqa: E402
+    attendu = dict(cc_palette.PALETTE_DEFAULTS)
+    source = "défauts (cc/qml/Palette.qml absent)"
+    if os.path.exists(PALETTE_QML):
+        source = "cc/qml/Palette.qml"
+        with open(PALETTE_QML, encoding="utf-8") as f:
+            lu = dict(re.findall(r'property\s+color\s+(\w+)\s*:\s*"([^"]+)"', f.read()))
+        attendu.update({k: v for k, v in lu.items() if k in attendu})
+    ecarts = {k: (pal.get(k), v) for k, v in attendu.items() if pal.get(k) != v}
+    check("couleurs identiques à la source lue par le serveur", not ecarts,
+          json.dumps(ecarts) if ecarts else source)
     check("12 clés de palette", len(pal) == 12, str(len(pal)))
 
     # ── 9. divers ─────────────────────────────────────────────────────────

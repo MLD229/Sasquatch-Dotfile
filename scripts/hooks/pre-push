@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# pre-push Sasquatch : la vérification headless doit être verte avant de pousser.
+# Installer : scripts/ci.sh --install-hook   ·   Passer outre : git push --no-verify
+top="$(git rev-parse --show-toplevel)" || exit 1
+if [ ! -f "$top/scripts/ci.sh" ]; then
+    echo "pre-push : scripts/ci.sh absent de ce checkout, rien n'est vérifié" >&2
+    exit 0
+fi
+if [ -n "$(git -C "$top" status --porcelain)" ]; then
+    echo "pre-push : attention, c'est l'arbre de travail qui est testé (modifications non commitées incluses)" >&2
+fi
+exec bash "$top/scripts/ci.sh"

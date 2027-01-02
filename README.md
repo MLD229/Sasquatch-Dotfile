@@ -268,6 +268,19 @@ Sasquatch-Dotfile/
 </details>
 
 <details>
+  <summary>Vérifier avant de pousser (CI locale)</summary>
+
+```sh
+scripts/ci.sh                   # headless : suites Python, py_compile, bash -n
+scripts/ci.sh --full            # + Quickshell/Hyprland réels (intrusif)
+scripts/ci.sh --install-hook    # hook pre-push ; n'écrase pas un hook existant
+```
+
+Code ≠ 0 au moindre échec ; chaque suite est listée OK, FAIL ou SKIP avec sa raison.
+
+</details>
+
+<details>
   <summary>Veille / suspend (NVIDIA)</summary>
 
 Gel GPU au réveil corrigé par `scripts/fix-suspend.sh` (à lancer en `sudo`) :
